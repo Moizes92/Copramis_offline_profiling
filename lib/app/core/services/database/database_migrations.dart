@@ -1,0 +1,483 @@
+import 'package:flutter/foundation.dart';
+import 'package:sqflite/sqflite.dart';
+import 'database_constants.dart';
+
+/// Database migrations for version control
+class DatabaseMigrations {
+  static Future<void> onCreate(Database db, int version) async {
+    final batch = db.batch();
+    _createSyncMetadataTable(batch);
+    _createLocationsTable(batch);
+    _createServicesTable(batch);
+    _createRequiredFieldsTable(batch);
+    _createRequiredDocumentsTable(batch);
+    _createGrowerRegistrationsTable(batch);
+    _createGrowerFarmsTable(batch);
+    _createGrowerDocumentsTable(batch);
+    _createGrowerDynamicFieldsTable(batch);
+    _createSyncQueueTable(batch);
+    _createIdMappingsTable(batch);
+    _createRegistrationSessionsTable(batch);
+    _createCropsTable(batch);
+    await batch.commit(noResult: true);
+  }
+
+  static void _createSyncMetadataTable(Batch batch) {
+    batch.execute('''
+      CREATE TABLE ${DbConstants.syncMetadata} (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        agent_id TEXT NOT NULL,
+        certificate_id TEXT NOT NULL,
+        agent_name TEXT,
+        status TEXT DEFAULT 'ACTIVE',
+        assigned_ward TEXT,
+        assigned_service TEXT,
+        last_sync_date TEXT,
+        last_location_sync TEXT,
+        last_document_sync TEXT,
+        last_service_sync TEXT,
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+        updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+      )
+    ''');
+  }
+
+  static void _createLocationsTable(Batch batch) {
+    batch.execute('''
+      CREATE TABLE ${DbConstants.locations} (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        server_id TEXT NOT NULL UNIQUE,
+        name TEXT NOT NULL,
+        code TEXT,
+        level TEXT NOT NULL,
+        parent_id TEXT,
+        country_id TEXT,
+        zone_id TEXT,
+        region_id TEXT,
+        district_id TEXT,
+        council_id TEXT,
+        ward_id TEXT,
+        location_path TEXT,
+        level_number INTEGER DEFAULT 0
+      )
+    ''');
+    batch.execute(
+      'CREATE INDEX idx_locations_level ON ${DbConstants.locations}(level)',
+    );
+    batch.execute(
+      'CREATE INDEX idx_locations_parent ON ${DbConstants.locations}(parent_id)',
+    );
+  }
+
+  static void _createServicesTable(Batch batch) {
+    batch.execute('''
+      CREATE TABLE ${DbConstants.services} (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        server_id TEXT NOT NULL UNIQUE,
+        name TEXT NOT NULL,
+        description TEXT,
+        active INTEGER DEFAULT 1,
+        service_code TEXT,
+        category TEXT,
+        last_modified TEXT
+      )
+    ''');
+  }
+
+  static void _createRequiredFieldsTable(Batch batch) {
+    batch.execute('''
+      CREATE TABLE ${DbConstants.requiredFields} (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        server_id TEXT NOT NULL UNIQUE,
+        service_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        description TEXT,
+        required INTEGER DEFAULT 0,
+        field_type TEXT NOT NULL,
+        field_options TEXT,
+        validation_rules TEXT,
+        placeholder TEXT,
+        default_value TEXT,
+        display_order INTEGER DEFAULT 0,
+        FOREIGN KEY (service_id) REFERENCES ${DbConstants.services}(server_id)
+      )
+    ''');
+    batch.execute(
+      'CREATE INDEX idx_fields_service ON ${DbConstants.requiredFields}(service_id)',
+    );
+  }
+
+  static void _createRequiredDocumentsTable(Batch batch) {
+    batch.execute('''
+      CREATE TABLE ${DbConstants.requiredDocuments} (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        server_id TEXT NOT NULL UNIQUE,
+        name TEXT NOT NULL,
+        description TEXT,
+        required INTEGER DEFAULT 0,
+        validation_rules TEXT,
+        document_type TEXT NOT NULL,
+        accepted_formats TEXT,
+        max_file_size_bytes INTEGER
+      )
+    ''');
+    batch.execute(
+      'CREATE INDEX idx_required_docs_type ON ${DbConstants.requiredDocuments}(document_type)',
+    );
+  }
+
+  static void _createGrowerRegistrationsTable(Batch batch) {
+    batch.execute('''
+      CREATE TABLE ${DbConstants.growerRegistrations} (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        local_id TEXT UNIQUE,
+        server_id TEXT,
+        applicant_type TEXT NOT NULL DEFAULT 'INDIVIDUAL',
+        first_name TEXT,
+        last_name TEXT,
+        phone_number TEXT,
+        id_number TEXT,
+        email TEXT,
+        address TEXT,
+        business_name TEXT,
+        tin_number TEXT,
+        village_id TEXT,
+        sync_status TEXT DEFAULT 'PENDING',
+        session_id TEXT,
+        error_message TEXT,
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+        updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (village_id) REFERENCES ${DbConstants.locations}(server_id)
+      )
+    ''');
+    batch.execute(
+      'CREATE INDEX idx_reg_status ON ${DbConstants.growerRegistrations}(sync_status)',
+    );
+    batch.execute(
+      'CREATE INDEX idx_reg_local_id ON ${DbConstants.growerRegistrations}(local_id)',
+    );
+    batch.execute(
+      'CREATE INDEX idx_reg_session ON ${DbConstants.growerRegistrations}(session_id)',
+    );
+  }
+
+  static void _createGrowerFarmsTable(Batch batch) {
+    batch.execute('''
+      CREATE TABLE ${DbConstants.growerFarms} (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        local_id TEXT,
+        registration_id INTEGER NOT NULL,
+        farm_name TEXT,
+        farm_size REAL DEFAULT 0,
+        size_unit TEXT DEFAULT 'Acres',
+        farm_location TEXT,
+        cultivated_area REAL DEFAULT 0,
+        land_ownership TEXT,
+        current_land_use TEXT,
+        soil_type TEXT,
+        farming_type TEXT,
+        soil_tested INTEGER DEFAULT 0,
+        village_id TEXT,
+        boundary_points TEXT,
+        crops TEXT,
+        attachment_path TEXT,
+        attachment_type TEXT,
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (registration_id) REFERENCES ${DbConstants.growerRegistrations}(id) ON DELETE CASCADE
+      )
+    ''');
+    batch.execute(
+      'CREATE INDEX idx_farms_reg ON ${DbConstants.growerFarms}(registration_id)',
+    );
+    batch.execute(
+      'CREATE INDEX idx_farms_village ON ${DbConstants.growerFarms}(village_id)',
+    );
+  }
+
+  static void _createGrowerDocumentsTable(Batch batch) {
+    batch.execute('''
+      CREATE TABLE ${DbConstants.growerDocuments} (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        registration_id INTEGER NOT NULL,
+        document_type_id TEXT NOT NULL,
+        file_name TEXT NOT NULL,
+        file_path TEXT NOT NULL,
+        mime_type TEXT,
+        file_size INTEGER,
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (registration_id) REFERENCES ${DbConstants.growerRegistrations}(id) ON DELETE CASCADE,
+        FOREIGN KEY (document_type_id) REFERENCES ${DbConstants.requiredDocuments}(server_id)
+      )
+    ''');
+    batch.execute(
+      'CREATE INDEX idx_docs_reg ON ${DbConstants.growerDocuments}(registration_id)',
+    );
+    batch.execute(
+      'CREATE INDEX idx_grower_docs_type ON ${DbConstants.growerDocuments}(document_type_id)',
+    );
+  }
+
+  static void _createGrowerDynamicFieldsTable(Batch batch) {
+    batch.execute('''
+      CREATE TABLE ${DbConstants.growerDynamicFields} (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        registration_id INTEGER NOT NULL,
+        field_id TEXT NOT NULL,
+        field_value TEXT,
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (registration_id) REFERENCES ${DbConstants.growerRegistrations}(id) ON DELETE CASCADE,
+        FOREIGN KEY (field_id) REFERENCES ${DbConstants.requiredFields}(server_id)
+      )
+    ''');
+    batch.execute(
+      'CREATE INDEX idx_dynamic_reg ON ${DbConstants.growerDynamicFields}(registration_id)',
+    );
+    batch.execute(
+      'CREATE INDEX idx_dynamic_field ON ${DbConstants.growerDynamicFields}(field_id)',
+    );
+  }
+
+  static void _createSyncQueueTable(Batch batch) {
+    batch.execute('''
+      CREATE TABLE ${DbConstants.syncQueue} (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        registration_id INTEGER NOT NULL,
+        status TEXT DEFAULT 'PENDING',
+        session_id TEXT,
+        retry_count INTEGER DEFAULT 0,
+        last_attempt TEXT,
+        error_message TEXT,
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (registration_id) REFERENCES ${DbConstants.growerRegistrations}(id) ON DELETE CASCADE
+      )
+    ''');
+    batch.execute(
+      'CREATE INDEX idx_queue_status ON ${DbConstants.syncQueue}(status)',
+    );
+  }
+
+  static void _createIdMappingsTable(Batch batch) {
+    batch.execute('''
+      CREATE TABLE ${DbConstants.idMappings} (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        local_id TEXT NOT NULL UNIQUE,
+        server_id TEXT,
+        entity_type TEXT NOT NULL,
+        entity_local_pk INTEGER NOT NULL,
+        sync_status TEXT DEFAULT 'PENDING',
+        synced_at TEXT,
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP
+      )
+    ''');
+    batch.execute(
+      'CREATE INDEX idx_mappings_local ON ${DbConstants.idMappings}(local_id)',
+    );
+    batch.execute(
+      'CREATE INDEX idx_mappings_server ON ${DbConstants.idMappings}(server_id)',
+    );
+    batch.execute(
+      'CREATE INDEX idx_mappings_entity ON ${DbConstants.idMappings}(entity_type, entity_local_pk)',
+    );
+  }
+
+  static void _createRegistrationSessionsTable(Batch batch) {
+    batch.execute('''
+      CREATE TABLE ${DbConstants.registrationSessions} (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        session_id TEXT NOT NULL UNIQUE,
+        agent_id TEXT,
+        certificate_id TEXT,
+        status TEXT DEFAULT 'ACTIVE',
+        total_registrations INTEGER DEFAULT 0,
+        synced_count INTEGER DEFAULT 0,
+        started_at TEXT DEFAULT CURRENT_TIMESTAMP,
+        completed_at TEXT
+      )
+    ''');
+    batch.execute(
+      'CREATE INDEX idx_sessions_agent ON ${DbConstants.registrationSessions}(agent_id)',
+    );
+    batch.execute(
+      'CREATE INDEX idx_sessions_status ON ${DbConstants.registrationSessions}(status)',
+    );
+  }
+
+  static void _createCropsTable(Batch batch) {
+    batch.execute('''
+      CREATE TABLE ${DbConstants.crops} (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        server_id TEXT NOT NULL UNIQUE,
+        hs_code TEXT,
+        common_name TEXT NOT NULL
+      )
+    ''');
+    batch.execute(
+      'CREATE INDEX idx_crops_name ON ${DbConstants.crops}(common_name)',
+    );
+  }
+
+  static Future<void> onUpgrade(
+    Database db,
+    int oldVersion,
+    int newVersion,
+  ) async {
+    if (oldVersion < 2) {
+      await _migrateV1ToV2(db);
+    }
+    if (oldVersion < 3) {
+      await _migrateV2ToV3(db);
+    }
+    if (oldVersion < 4) {
+      await _migrateV3ToV4(db);
+    }
+    if (oldVersion < 5) {
+      await _migrateV4ToV5(db);
+    }
+    if (oldVersion < 6) {
+      await _migrateV5ToV6(db);
+    }
+    if (oldVersion < 7) {
+      await _migrateV6ToV7(db);
+    }
+    if (oldVersion < 8) {
+      await _migrateV7ToV8(db);
+    }
+  }
+
+  /// Migration from version 7 to version 8
+  /// Adds attachment_type column to grower_farms
+  static Future<void> _migrateV7ToV8(Database db) async {
+    try {
+      await db.execute(
+        'ALTER TABLE ${DbConstants.growerFarms} ADD COLUMN attachment_type TEXT',
+      );
+      debugPrint(
+        '[Migration v7→v8] Added attachment_type column to grower_farms',
+      );
+    } catch (e) {
+      debugPrint(
+        '[Migration v7→v8] attachment_type column already exists: \$e',
+      );
+    }
+  }
+
+  /// Migration from version 6 to version 7
+  /// Adds crops lookup table for synced crop data
+  static Future<void> _migrateV6ToV7(Database db) async {
+    try {
+      await db.execute('''
+        CREATE TABLE IF NOT EXISTS ${DbConstants.crops} (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          server_id TEXT NOT NULL UNIQUE,
+          hs_code TEXT,
+          common_name TEXT NOT NULL
+        )
+      ''');
+      await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_crops_name ON ${DbConstants.crops}(common_name)',
+      );
+      debugPrint('[Migration v6→v7] Created crops table');
+    } catch (e) {
+      debugPrint('[Migration v6→v7] Error creating crops table: \$e');
+    }
+  }
+
+  /// Migration from version 5 to version 6
+  /// Adds tin_number column to grower_registrations
+  static Future<void> _migrateV5ToV6(Database db) async {
+    try {
+      await db.execute(
+        'ALTER TABLE ${DbConstants.growerRegistrations} ADD COLUMN tin_number TEXT',
+      );
+      debugPrint(
+        '[Migration v5→v6] Added tin_number column to grower_registrations',
+      );
+    } catch (e) {
+      debugPrint('[Migration v5→v6] tin_number column already exists: \$e');
+    }
+  }
+
+  /// Migration from version 4 to version 5
+  /// Adds business_name column to grower_registrations
+  static Future<void> _migrateV4ToV5(Database db) async {
+    try {
+      await db.execute(
+        'ALTER TABLE \${DbConstants.growerRegistrations} ADD COLUMN business_name TEXT',
+      );
+      debugPrint(
+        '[Migration v4→v5] Added business_name column to grower_registrations',
+      );
+    } catch (e) {
+      debugPrint('[Migration v4→v5] business_name column already exists: \$e');
+    }
+  }
+
+  /// Migration from version 3 to version 4
+  /// Adds local_id column to grower_farms for offline UUID tracking
+  static Future<void> _migrateV3ToV4(Database db) async {
+    try {
+      await db.execute(
+        'ALTER TABLE ${DbConstants.growerFarms} ADD COLUMN local_id TEXT',
+      );
+      debugPrint('[Migration v3→v4] Added local_id column to grower_farms');
+    } catch (e) {
+      debugPrint('[Migration v3→v4] local_id column already exists: $e');
+    }
+  }
+
+  /// Migration from version 2 to version 3
+  /// Adds farm_location column to grower_farms (safe – ignores duplicate column)
+  static Future<void> _migrateV2ToV3(Database db) async {
+    try {
+      await db.execute(
+        'ALTER TABLE ${DbConstants.growerFarms} ADD COLUMN farm_location TEXT',
+      );
+    } catch (e) {
+      // Column already exists (e.g. device was on a schema that included
+      // farm_location in the original CREATE TABLE). Safe to ignore.
+      debugPrint('[Migration v2→v3] farm_location column already exists: $e');
+    }
+  }
+
+  /// Migration from version 1 to version 2
+  /// Adds UUID support, ID mappings, and session tracking
+  static Future<void> _migrateV1ToV2(Database db) async {
+    final batch = db.batch();
+
+    // Add local_id column to grower_registrations
+    batch.execute(
+      'ALTER TABLE ${DbConstants.growerRegistrations} ADD COLUMN local_id TEXT',
+    );
+
+    // Add indexes to grower_registrations
+    batch.execute(
+      'CREATE INDEX IF NOT EXISTS idx_reg_local_id ON ${DbConstants.growerRegistrations}(local_id)',
+    );
+    batch.execute(
+      'CREATE INDEX IF NOT EXISTS idx_reg_session ON ${DbConstants.growerRegistrations}(session_id)',
+    );
+
+    // Add indexes to existing tables
+    batch.execute(
+      'CREATE INDEX IF NOT EXISTS idx_farms_village ON ${DbConstants.growerFarms}(village_id)',
+    );
+    batch.execute(
+      'CREATE INDEX IF NOT EXISTS idx_docs_reg ON ${DbConstants.growerDocuments}(registration_id)',
+    );
+    batch.execute(
+      'CREATE INDEX IF NOT EXISTS idx_grower_docs_type ON ${DbConstants.growerDocuments}(document_type_id)',
+    );
+    batch.execute(
+      'CREATE INDEX IF NOT EXISTS idx_dynamic_reg ON ${DbConstants.growerDynamicFields}(registration_id)',
+    );
+    batch.execute(
+      'CREATE INDEX IF NOT EXISTS idx_dynamic_field ON ${DbConstants.growerDynamicFields}(field_id)',
+    );
+
+    // Create new tables
+    _createIdMappingsTable(batch);
+    _createRegistrationSessionsTable(batch);
+
+    await batch.commit(noResult: true);
+  }
+}

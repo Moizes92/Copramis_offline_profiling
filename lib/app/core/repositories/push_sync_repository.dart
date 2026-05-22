@@ -1,0 +1,267 @@
+﻿import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+import 'package:retry/retry.dart';
+import '../config/environment_config.dart';
+import '../services/storage/secure_storage_service.dart';
+import '../models/sync/push_sync_models.dart';
+
+/// Repository for push sync API operations
+/// Handles uploading offline registrations to server
+class PushSyncRepository {
+  PushSyncRepository({http.Client? client}) : _client = client ?? http.Client();
+
+  final http.Client _client;
+  final _storage = SecureStorageService();
+  static const _timeout = Duration(seconds: 60);
+  static const _basePath = '/certification/portal/api/v1/offline/upload';
+
+  String get _baseUrl => '${EnvironmentConfig.baseUrl}$_basePath';
+
+  Future<Map<String, String>> get _headers async {
+    final token = await _storage.ensureValidToken();
+    return {
+      'Content-Type': 'application/json',
+      'Authorization': 'Bearer $token',
+    };
+  }
+
+  Future<T> _retryRequest<T>(Future<T> Function() request) async {
+    final r = RetryOptions(
+      maxAttempts: 3,
+      delayFactor: const Duration(seconds: 2),
+    );
+    return await r.retry(
+      request,
+      retryIf: (e) => e is SocketException || e is TimeoutException,
+    );
+  }
+
+  Future<http.Response> _withTokenRetry(
+    Future<http.Response> Function(Map<String, String> headers) requestFn,
+  ) async {
+    final hdrs = await _headers;
+    final response = await requestFn(hdrs);
+    if (response.statusCode != 401) return response;
+
+    final newToken = await _storage.forceRefreshToken();
+    if (newToken == null) return response;
+
+    return requestFn({
+      'Content-Type': 'application/json',
+      'Authorization': 'Bearer $newToken',
+    });
+  }
+
+  Future<PushSyncResponse> submitBatch({
+    required String certificateId,
+    required List<OfflineApplicationPayload> applications,
+  }) async {
+    final url = '$_baseUrl/applications/$certificateId';
+    final body = jsonEncode(applications.map((a) => a.toJson()).toList());
+    debugPrint('[PushSyncRepo] POST $url');
+    debugPrint(
+      '[PushSyncRepo] Uploading ${applications.length} offline application(s)',
+    );
+
+    http.Response response;
+    try {
+      response = await _withTokenRetry(
+        (h) => _retryRequest(
+          () => _client
+              .post(Uri.parse(url), headers: h, body: body)
+              .timeout(_timeout),
+        ),
+      );
+    } on SocketException catch (e) {
+      throw PushSyncException(
+        'Network error: $e',
+        0,
+        isRecoverable: true,
+        operation: 'upload',
+      );
+    } on TimeoutException {
+      throw PushSyncException(
+        'Request timed out',
+        0,
+        isRecoverable: true,
+        operation: 'upload',
+      );
+    }
+
+    _logBackendResponse('Upload', url, response);
+
+    if (response.statusCode == 500 || response.statusCode == 503) {
+      final msg =
+          _extractErrorMessage(response.body) ??
+          'Server error (${response.statusCode})';
+      throw PushSyncException(
+        msg,
+        response.statusCode,
+        isRecoverable: true,
+        operation: 'upload',
+        responseBody: response.body,
+      );
+    }
+
+    if (response.statusCode != 200 && response.statusCode != 202) {
+      final msg =
+          _extractErrorMessage(response.body) ??
+          'Failed to submit batch (${response.statusCode})';
+      throw PushSyncException(msg, response.statusCode, isRecoverable: false);
+    }
+
+    return PushSyncResponse.fromJson(
+      jsonDecode(response.body) as Map<String, dynamic>,
+    );
+  }
+
+  Future<PushStatusResponse> checkStatus({
+    required String sessionId,
+    required String certificateId,
+  }) async {
+    final url = '$_baseUrl/session-status/$sessionId/$certificateId';
+    debugPrint('[PushSyncRepo] GET $url');
+
+    http.Response response;
+    try {
+      response = await _withTokenRetry(
+        (h) => _client.get(Uri.parse(url), headers: h).timeout(_timeout),
+      );
+    } on SocketException catch (e) {
+      throw PushSyncException(
+        'Network error: $e',
+        0,
+        isRecoverable: true,
+        operation: 'status_check',
+      );
+    } on TimeoutException {
+      throw PushSyncException(
+        'Status check timed out',
+        0,
+        isRecoverable: true,
+        operation: 'status_check',
+      );
+    }
+
+    _logBackendResponse('Status', url, response);
+
+    if (response.statusCode == 500 || response.statusCode == 503) {
+      final msg =
+          _extractErrorMessage(response.body) ??
+          'Server error (${response.statusCode})';
+      throw PushSyncException(
+        msg,
+        response.statusCode,
+        isRecoverable: true,
+        operation: 'status_check',
+        responseBody: response.body,
+      );
+    }
+
+    if (response.statusCode != 200) {
+      final msg =
+          _extractErrorMessage(response.body) ??
+          'Failed to check status (${response.statusCode})';
+      throw PushSyncException(msg, response.statusCode, isRecoverable: false);
+    }
+
+    return PushStatusResponse.fromJson(
+      jsonDecode(response.body) as Map<String, dynamic>,
+    );
+  }
+
+  /// Dispose the underlying HTTP client
+  void dispose() => _client.close();
+
+  String? _extractErrorMessage(String body) {
+    try {
+      final json = jsonDecode(body) as Map<String, dynamic>;
+      return json['message'] as String? ??
+          json['error'] as String? ??
+          json['detail'] as String?;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  void _logBackendResponse(
+    String operation,
+    String url,
+    http.Response response,
+  ) {
+    debugPrint('[PushSyncRepo] $operation response from $url');
+    debugPrint('[PushSyncRepo] HTTP ${response.statusCode}');
+
+    try {
+      final json = jsonDecode(response.body);
+      if (json is Map<String, dynamic>) {
+        final message =
+            json['message'] ?? json['error'] ?? json['detail'] ?? 'No message';
+        debugPrint('[PushSyncRepo] Backend message: $message');
+
+        final sessionId = json['sessionId'] ?? json['session_id'];
+        if (sessionId != null) {
+          debugPrint('[PushSyncRepo] Session ID: $sessionId');
+        }
+        return;
+      }
+    } catch (_) {
+      // Fall through to a short raw response preview for non-JSON replies.
+    }
+
+    debugPrint('[PushSyncRepo] Backend body: ${_preview(response.body)}');
+  }
+
+  String _preview(String value, {int maxLength = 320}) {
+    final compact = value.replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (compact.length <= maxLength) return compact;
+    return '${compact.substring(0, maxLength)}...';
+  }
+}
+
+/// Exception thrown by [PushSyncRepository]
+class PushSyncException implements Exception {
+  final String message;
+  final int statusCode;
+  final bool isRecoverable;
+  final String operation;
+  final String? responseBody;
+
+  const PushSyncException(
+    this.message,
+    this.statusCode, {
+    this.isRecoverable = false,
+    this.operation = 'sync',
+    this.responseBody,
+  });
+
+  String get userFriendlyMessage {
+    if (statusCode == 500) {
+      if (!_isGenericServerError) return message;
+      return operation == 'upload'
+          ? 'Server error during upload. Please try again.'
+          : 'Server error while checking status. Please try again.';
+    }
+    if (statusCode == 503) {
+      if (!_isGenericServerError) return message;
+      return 'Service temporarily unavailable. Please try again in a few minutes.';
+    }
+    if (statusCode == 0 && message.contains('Network')) {
+      return 'Network connection failed. Check your internet and try again.';
+    }
+    if (statusCode == 0 && message.contains('timed out')) {
+      return operation == 'upload'
+          ? 'Upload request timed out. Check your connection and try again.'
+          : 'Status check timed out. Your data may have been uploaded successfully.';
+    }
+    return message;
+  }
+
+  bool get _isGenericServerError => message.startsWith('Server error (');
+
+  @override
+  String toString() => 'PushSyncException: $message (HTTP $statusCode)';
+}
