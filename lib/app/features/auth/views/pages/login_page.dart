@@ -154,7 +154,7 @@ class _LoginPageState extends ConsumerState<LoginPage> with KeyboardMixin {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const SizedBox(height: 40),
+                    const SizedBox(height: 30),
 
                     // Logo
                     Image.asset(
@@ -163,7 +163,7 @@ class _LoginPageState extends ConsumerState<LoginPage> with KeyboardMixin {
                       height: 120,
                       fit: BoxFit.contain,
                     ),
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 20),
 
                     // Header
                     const Text(
@@ -176,7 +176,7 @@ class _LoginPageState extends ConsumerState<LoginPage> with KeyboardMixin {
                     ),
                     const SizedBox(height: 8),
                     const Text(
-                      'Login to start profiling growers',
+                      'Login to start profiling growers and premises',
                       style: TextStyle(
                         fontSize: 14,
                         color: AppTheme.textSecondary,
