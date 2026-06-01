@@ -9,11 +9,11 @@
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     
     <application
-        android:label="COPRA MIS offline"
+        android:label="COPRA MIS Offline"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity
-            android:name=".MainActivity"
+            android:name="com.copramis.copramis_profiling_tool.MainActivity"
             android:exported="true"
             android:launchMode="singleTop"
             android:taskAffinity=""
