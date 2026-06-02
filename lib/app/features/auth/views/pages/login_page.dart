@@ -1,6 +1,7 @@
 import 'package:copramis_tool/app/core/themes/app_theme.dart';
 import 'package:copramis_tool/app/features/auth/providers/auth_provider.dart';
 import 'package:copramis_tool/app/features/auth/controllers/login_controller.dart';
+import 'package:copramis_tool/app/features/auth/views/widgets/help_support_sheet.dart';
 import 'package:copramis_tool/app/shared/widgets/buttons/shared_button.dart';
 import 'package:copramis_tool/app/shared/widgets/forms/custom_text_field.dart';
 import 'package:copramis_tool/app/core/utils/mixins/keyboard_mixin.dart';
@@ -154,7 +155,29 @@ class _LoginPageState extends ConsumerState<LoginPage> with KeyboardMixin {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const SizedBox(height: 30),
+                    const SizedBox(height: 2),
+
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton.icon(
+                        onPressed: _showHelpSupport,
+                        icon: const Icon(Icons.help_outline, size: 18),
+                        label: const Text('Help & Support'),
+                        style: TextButton.styleFrom(
+                          foregroundColor: AppTheme.primary,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 0,
+                            vertical: 0,
+                          ),
+                          textStyle: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
+
+                    const SizedBox(height: 12),
 
                     // Logo
                     Image.asset(
@@ -313,5 +336,12 @@ class _LoginPageState extends ConsumerState<LoginPage> with KeyboardMixin {
           username: _usernameController.text,
           password: _passwordController.text,
         );
+  }
+
+  void _showHelpSupport() {
+    showCustomBottomSheet(
+      context: context,
+      child: const HelpSupportSheet(),
+    );
   }
 }

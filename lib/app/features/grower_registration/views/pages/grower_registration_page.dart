@@ -37,7 +37,7 @@ class _GrowerRegistrationPageState extends ConsumerState<GrowerRegistrationPage>
   // Incremented each time the user lands on the Farm step so the form resets
   int _farmFormKey = 0;
   late final AnimationController _shimmerController;
-  bool _requiresFarmCapture = true;
+  bool _requiresFarmCapture = false;
 
   @override
   void initState() {
@@ -85,7 +85,7 @@ class _GrowerRegistrationPageState extends ConsumerState<GrowerRegistrationPage>
       );
       if (!mounted) return;
       setState(() {
-        _requiresFarmCapture = activeService?.requiresFarmCapture ?? true;
+        _requiresFarmCapture = activeService?.requiresFarmCapture ?? false;
       });
       ref.read(stepperProvider.notifier).initializeSteps(
         _requiresFarmCapture

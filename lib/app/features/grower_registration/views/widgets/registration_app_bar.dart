@@ -14,14 +14,15 @@ class RegistrationAppBar extends ConsumerWidget
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final serviceName = ref.watch(activeServiceProvider).value?.name;
+    final service = ref.watch(activeServiceProvider).value;
+    final registrationTarget = service?.registrationTarget;
 
     return AppBar(
       backgroundColor: Colors.white,
       elevation: 0,
       automaticallyImplyLeading: false,
       title: Text(
-        'Register ${serviceName ?? 'Grower'}',
+        registrationTarget == null ? 'Register' : 'Register $registrationTarget',
         style: const TextStyle(
           fontSize: 18,
           fontWeight: FontWeight.w700,

@@ -1,14 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:copramis_tool/app/core/themes/app_theme.dart';
+import 'package:copramis_tool/app/core/providers/data_providers.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Success dialog shown after registration submission
-class RegistrationSuccessDialog extends StatelessWidget {
+class RegistrationSuccessDialog extends ConsumerWidget {
   final VoidCallback onDone;
 
   const RegistrationSuccessDialog({super.key, required this.onDone});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final target =
+        ref.watch(activeServiceProvider).value?.registrationTarget.toLowerCase()
+        ?? 'profile';
+
     return AlertDialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       content: Column(
@@ -35,7 +41,7 @@ class RegistrationSuccessDialog extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            'The grower has been successfully registered. Data will be synced when online.',
+            'The $target has been successfully registered. Data will be synced when online.',
             style: TextStyle(fontSize: 14, color: Colors.grey.shade600),
             textAlign: TextAlign.center,
           ),

@@ -28,14 +28,19 @@ class DashboardPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final hasInternet = ref.watch(hasInternetConnectionProvider);
     final growersAsync = ref.watch(registeredGrowersProvider);
-    final activeService = ref.watch(activeServiceProvider).value;
+    final activeServiceAsync = ref.watch(activeServiceProvider);
+    final activeService = activeServiceAsync.value;
     final lockAsync = ref.watch(errorLockProvider);
     final isLocked = lockAsync.value?.isLocked ?? false;
     final errorCount = lockAsync.value?.errorCount ?? 0;
-    final requiresFarmCapture = activeService?.requiresFarmCapture ?? true;
-    final registrationLabel = requiresFarmCapture
-        ? 'Register Grower'
-        : 'Register ${activeService?.name ?? 'Applicant'}';
+    final hasRegistrationService = activeService != null;
+    final registrationTarget = activeService?.registrationTarget;
+    final registrationTargetPlural = activeService?.registrationTargetPlural;
+    final registrationLabel = hasRegistrationService
+        ? 'Register $registrationTarget'
+        : activeServiceAsync.isLoading
+        ? 'Loading Service...'
+        : 'Sync Required';
 
     return Scaffold(
       backgroundColor: AppTheme.backgroundWhite,
@@ -97,56 +102,68 @@ class DashboardPage extends ConsumerWidget {
                 const SizedBox(height: 16),
               ],
 
-              // Grower List Header
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text(
-                    'Registered Growers',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                      color: AppTheme.textPrimary,
-                    ),
-                  ),
-                  growersAsync.when(
-                    data: (growers) => Text(
-                      '${growers.length} total',
-                      style: TextStyle(
-                        fontSize: 14,
-                      
+              if (hasRegistrationService) ...[
+                // Registration List Header
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Registered $registrationTargetPlural',
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                        color: AppTheme.textPrimary,
                       ),
                     ),
-                    loading: () => const SizedBox.shrink(),
-                    error: (e, st) => const SizedBox.shrink(),
-                  ),
-                ],
+                    growersAsync.when(
+                      data: (growers) => Text(
+                        '${growers.length} total',
+                        style: const TextStyle(fontSize: 14),
+                      ),
+                      loading: () => const SizedBox.shrink(),
+                      error: (e, st) => const SizedBox.shrink(),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+              ],
+
+              // Registration list
+              Expanded(
+                child: _buildRegistrationList(
+                  context,
+                  ref,
+                  growersAsync,
+                  subjectPlural: registrationTargetPlural,
+                  canRegister: hasRegistrationService,
+                ),
               ),
-
-              const SizedBox(height: 16),
-
-              // Grower list
-              Expanded(child: _buildGrowerList(context, ref, growersAsync)),
             ],
           ),
         ),
       ),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: () {
-          if (isLocked) {
-            showFailedSyncBottomSheetFromMessages(
-              context,
-              failedCount: errorCount,
-              rawMessages: lockAsync.value?.errorMessages ?? [],
-              onFixPressed: () => context.push(Routes.failedGrowers),
-            );
-          } else {
-            context.push(Routes.growerRegistration);
-          }
-        },
-        backgroundColor: isLocked ? Colors.grey.shade400 : AppTheme.primary,
+        onPressed: isLocked
+            ? () {
+                showFailedSyncBottomSheetFromMessages(
+                  context,
+                  failedCount: errorCount,
+                  rawMessages: lockAsync.value?.errorMessages ?? [],
+                  onFixPressed: () => context.push(Routes.failedGrowers),
+                );
+            }
+            : hasRegistrationService
+            ? () => context.push(Routes.growerRegistration)
+            : null,
+        backgroundColor: isLocked || !hasRegistrationService
+            ? Colors.grey.shade400
+            : AppTheme.primary,
         icon: Icon(
-          isLocked ? Icons.lock_outline_rounded : Icons.person_add,
+          isLocked
+              ? Icons.lock_outline_rounded
+              : hasRegistrationService
+              ? Icons.person_add
+              : Icons.sync_problem_rounded,
           color: Colors.white,
         ),
         label: Text(
@@ -198,15 +215,20 @@ class DashboardPage extends ConsumerWidget {
     );
   }
 
-  Widget _buildGrowerList(
+  Widget _buildRegistrationList(
     BuildContext context,
     WidgetRef ref,
-    AsyncValue<List<GrowerSummary>> growersAsync,
-  ) {
+    AsyncValue<List<GrowerSummary>> growersAsync, {
+    required String? subjectPlural,
+    required bool canRegister,
+  }) {
     return growersAsync.when(
       data: (growers) {
         if (growers.isEmpty) {
-          return const DashboardEmptyState();
+          return DashboardEmptyState(
+            subjectPlural: subjectPlural,
+            canRegister: canRegister,
+          );
         }
         return RefreshIndicator(
           onRefresh: () async {
@@ -238,7 +260,7 @@ class DashboardPage extends ConsumerWidget {
             Icon(Icons.error_outline, size: 48, color: Colors.grey.shade400),
             const SizedBox(height: 12),
             Text(
-              'Failed to load growers',
+              'Failed to load ${(subjectPlural ?? 'registrations').toLowerCase()}',
               style: TextStyle(fontSize: 16, color: Colors.grey.shade500),
             ),
             const SizedBox(height: 8),

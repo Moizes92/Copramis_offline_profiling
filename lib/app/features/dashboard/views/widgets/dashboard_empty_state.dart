@@ -2,12 +2,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 /// Dashboard Empty State Widget
-/// Shows when no growers are registered
+/// Shows when no profiles are registered for the active service.
 class DashboardEmptyState extends StatelessWidget {
-  const DashboardEmptyState({super.key});
+  const DashboardEmptyState({
+    super.key,
+    this.subjectPlural,
+    this.canRegister = true,
+  });
+
+  final String? subjectPlural;
+  final bool canRegister;
 
   @override
   Widget build(BuildContext context) {
+    final normalizedSubject = subjectPlural?.toLowerCase();
+
     return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -23,7 +32,9 @@ class DashboardEmptyState extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           Text(
-            'No growers registered yet',
+            canRegister
+                ? 'No $normalizedSubject registered yet'
+                : 'No registration service available',
             style: TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.w600,
@@ -32,7 +43,9 @@ class DashboardEmptyState extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            'Tap the button below to start\nregistering growers',
+            canRegister
+                ? 'Tap the button below to start\nregistering $normalizedSubject'
+                : 'Sync reference data before starting\nnew registrations',
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 14, color: Colors.grey.shade400),
           ),

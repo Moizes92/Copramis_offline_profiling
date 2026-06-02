@@ -61,13 +61,37 @@ class ServiceModel {
       return true;
     }
 
-    if (normalizedCategory != null && normalizedCategory.isNotEmpty) {
-      return normalizedCategory == 'GROWER';
-    }
+    return normalizedCategory == 'GROWER';
+  }
 
-    // Preserve the original app behavior for older service records without a
-    // category until the next reference-data pull refreshes their metadata.
-    return true;
+  bool get isPremiseProfiling {
+    final normalizedCategory = category?.trim().toUpperCase();
+    final normalizedCode = serviceCode?.trim().toUpperCase();
+    final normalizedName = name.trim().toUpperCase();
+
+    return normalizedCode == 'PREMISE' ||
+        normalizedCode == 'PREMISE_PROFILING' ||
+        normalizedCategory == 'PREMISE' ||
+        normalizedName.contains('PREMISE');
+  }
+
+  String get registrationTarget {
+    if (requiresFarmCapture) return 'Grower';
+    if (isPremiseProfiling) return 'Premise';
+
+    final cleanedName = name
+        .replaceAll(RegExp('profiling', caseSensitive: false), '')
+        .replaceAll(RegExp('registration', caseSensitive: false), '')
+        .trim();
+
+    return cleanedName.isEmpty ? 'Applicant' : cleanedName;
+  }
+
+  String get registrationTargetPlural {
+    final target = registrationTarget;
+    if (target.toLowerCase().endsWith('s')) return target;
+    if (target.toLowerCase() == 'premise') return 'Premises';
+    return '${target}s';
   }
 }
 
