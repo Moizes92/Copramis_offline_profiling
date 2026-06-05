@@ -70,9 +70,8 @@ class AuthNotifier extends Notifier<AuthState> {
       debugPrint('[Auth] ✅ Access token saved');
       await _storage.saveRefreshToken(response.refreshToken);
       debugPrint('[Auth] ✅ Refresh token saved');
-      // Save credentials for silent re-authentication when refresh token also expires
-      await _storage.saveCredentials(username, password);
-      debugPrint('[Auth] ✅ Credentials saved for silent re-auth');
+      await _storage.clearSavedCredentials();
+      debugPrint('[Auth] Cleared legacy saved credentials');
       if (response.idToken != null) {
         await _storage.saveIdToken(response.idToken!);
         debugPrint('[Auth] ✅ ID token saved');
@@ -124,6 +123,16 @@ class AuthNotifier extends Notifier<AuthState> {
 
         debugPrint('[Auth] ✅ Agent eligible for profiling!');
         debugPrint('[Auth] Certificate ID: ${agentInfo.certificateId}');
+      } on SyncException catch (e, stackTrace) {
+        debugPrint('[Auth] ==========================================');
+        debugPrint('[Auth] AGENT VALIDATION FAILED');
+        debugPrint('[Auth] ==========================================');
+        debugPrint('[Auth] Error Type: ${e.runtimeType}');
+        debugPrint('[Auth] Error Details: ${e.message}');
+        debugPrint('[Auth] Stack Trace: $stackTrace');
+        debugPrint('[Auth] ==========================================');
+        state = AuthNotEligible(message: e.message);
+        return;
       } catch (e, stackTrace) {
         debugPrint('[Auth] ==========================================');
         debugPrint('[Auth] ❌ AGENT VALIDATION FAILED');

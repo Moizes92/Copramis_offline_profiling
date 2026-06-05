@@ -6,6 +6,7 @@ import 'package:copramis_tool/app/core/services/sync/push_sync_manager.dart'
 import 'package:copramis_tool/app/core/themes/app_theme.dart';
 import 'package:copramis_tool/app/core/themes/app_colors.dart';
 import 'package:copramis_tool/app/core/providers/sync_providers.dart';
+import 'package:copramis_tool/app/core/repositories/sync_repository.dart';
 import 'package:copramis_tool/app/core/providers/data_providers.dart'
     as core_data;
 import 'package:copramis_tool/app/features/dashboard/providers/dashboard_providers.dart';
@@ -278,13 +279,16 @@ class DashboardSyncSection extends ConsumerWidget {
       final agent = await syncRepo.getAgentInfo();
       certificateId = agent.certificateId;
     } catch (e) {
-      notifier.endSync(error: 'Failed to get agent certificate: $e');
+      final errorMessage = e is SyncException
+          ? e.message
+          : 'Failed to get agent certificate';
+      notifier.endSync(error: errorMessage);
       // Dismiss the overlay via the pushSyncStateProvider listener.
-      pushNotifier.endSync(error: 'Failed to get agent certificate');
+      pushNotifier.endSync(error: errorMessage);
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Failed to get agent certificate: $e'),
+            content: Text(errorMessage),
             backgroundColor: AppColors.destructive,
             behavior: SnackBarBehavior.floating,
             shape: RoundedRectangleBorder(

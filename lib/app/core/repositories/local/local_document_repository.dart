@@ -19,7 +19,13 @@ class LocalDocumentRepository {
       batch.insert(
         DbConstants.requiredDocuments,
         doc.toDbMap(),
-        conflictAlgorithm: ConflictAlgorithm.replace,
+        conflictAlgorithm: ConflictAlgorithm.ignore,
+      );
+      batch.update(
+        DbConstants.requiredDocuments,
+        doc.toDbMap(),
+        where: 'server_id = ?',
+        whereArgs: [doc.serverId],
       );
     }
     await batch.commit(noResult: true);
@@ -35,10 +41,9 @@ class LocalDocumentRepository {
     debugPrint(
       '[LocalDocumentRepo] 📋 Table: ${DbConstants.requiredDocuments}',
     );
-    debugPrint('[LocalDocumentRepo] Clearing existing documents...');
+    debugPrint('[LocalDocumentRepo] Updating existing documents...');
     final db = await _db.database;
-    final deleted = await db.delete(DbConstants.requiredDocuments);
-    debugPrint('[LocalDocumentRepo] ✅ Deleted $deleted old documents');
+    debugPrint('[LocalDocumentRepo] Preserving referenced documents');
     debugPrint(
       '[LocalDocumentRepo] Inserting ${documents.length} new documents...',
     );
@@ -68,7 +73,29 @@ class LocalDocumentRepository {
       );
     }
 
-    await saveDocuments(documents);
+    await db.transaction((txn) async {
+      final batch = txn.batch();
+      for (final doc in documents) {
+        batch.insert(
+          DbConstants.requiredDocuments,
+          doc.toDbMap(),
+          conflictAlgorithm: ConflictAlgorithm.ignore,
+        );
+        batch.update(
+          DbConstants.requiredDocuments,
+          doc.toDbMap(),
+          where: 'server_id = ?',
+          whereArgs: [doc.serverId],
+        );
+      }
+      await batch.commit(noResult: true);
+
+      final syncedIds = documents.map((doc) => doc.serverId).toList();
+      final deleted = await _deleteDocumentsExcept(txn, syncedIds);
+      debugPrint(
+        '[LocalDocumentRepo] Deleted $deleted unreferenced old documents',
+      );
+    });
     debugPrint('[LocalDocumentRepo] ✅ Document sync complete!');
     debugPrint(
       '[LocalDocumentRepo] 📊 Total records in ${DbConstants.requiredDocuments}: ${documents.length}',
@@ -115,6 +142,29 @@ class LocalDocumentRepository {
 
   Future<List<RequiredDocumentModel>> getCompanyDocuments() =>
       getDocumentsByType('COMPANY');
+
+  Future<int> _deleteDocumentsExcept(
+    DatabaseExecutor db,
+    List<String> keepIds,
+  ) {
+    final referencedClause =
+        'NOT EXISTS ('
+        'SELECT 1 FROM ${DbConstants.growerDocuments} gd '
+        'WHERE gd.document_type_id = ${DbConstants.requiredDocuments}.server_id'
+        ')';
+    if (keepIds.isEmpty) {
+      return db.rawDelete(
+        'DELETE FROM ${DbConstants.requiredDocuments} '
+        'WHERE $referencedClause',
+      );
+    }
+    final placeholders = List.filled(keepIds.length, '?').join(',');
+    return db.rawDelete(
+      'DELETE FROM ${DbConstants.requiredDocuments} '
+      'WHERE server_id NOT IN ($placeholders) AND $referencedClause',
+      keepIds,
+    );
+  }
 
   /// Returns true if the required documents table has no records
   Future<bool> isEmpty() async {

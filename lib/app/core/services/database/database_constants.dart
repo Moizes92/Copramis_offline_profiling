@@ -1,7 +1,7 @@
 /// Database constants for SQLite offline storage
 abstract class DbConstants {
   static const String dbName = 'copramis_offline.db';
-  static const int dbVersion = 8;
+  static const int dbVersion = 9;
 
   // Table names
   static const String syncMetadata = 'sync_metadata';

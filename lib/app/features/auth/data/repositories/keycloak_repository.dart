@@ -91,27 +91,17 @@ class KeycloakRepository {
       debugPrint('[Keycloak] Response headers: ${response.headers}');
 
       if (response.statusCode == 200) {
-        final json = jsonDecode(response.body) as Map<String, dynamic>;
+        final json = _decodeJsonObject(response.body);
         debugPrint('[Keycloak] ✅ LOGIN SUCCESSFUL!');
-        debugPrint(
-          '[Keycloak] Access Token (first 50 chars): ${json['access_token']?.toString().substring(0, 50)}...',
-        );
-        debugPrint(
-          '[Keycloak] Refresh Token (first 50 chars): ${json['refresh_token']?.toString().substring(0, 50)}...',
-        );
         debugPrint('[Keycloak] ID Token present: ${json['id_token'] != null}');
         debugPrint('[Keycloak] Expires in: ${json['expires_in']} seconds');
         debugPrint('[Keycloak] ==========================================');
         return TokenResponse.fromJson(json);
       } else {
-        final json = jsonDecode(response.body) as Map<String, dynamic>;
         final errorDescription =
-            json['error_description'] as String? ??
-            json['error'] as String? ??
-            'Login failed';
+            _extractErrorMessage(response.body) ?? 'Login failed';
         debugPrint('[Keycloak] ❌ LOGIN FAILED!');
         debugPrint('[Keycloak] Error: $errorDescription');
-        debugPrint('[Keycloak] Response body: ${response.body}');
         debugPrint('[Keycloak] ==========================================');
         throw AuthenticationException(
           errorDescription,
@@ -149,6 +139,41 @@ class KeycloakRepository {
         .timeout(const Duration(seconds: 20));
   }
 
+  Map<String, dynamic> _decodeJsonObject(String body) {
+    try {
+      final decoded = jsonDecode(body);
+      if (decoded is Map<String, dynamic>) return decoded;
+    } catch (_) {
+      // Use a generic auth error when Keycloak returns non-JSON content.
+    }
+    throw AuthenticationException(
+      'Invalid response from authentication server',
+    );
+  }
+
+  String? _extractErrorMessage(String body) {
+    try {
+      final decoded = jsonDecode(body);
+      if (decoded is! Map<String, dynamic>) return null;
+
+      for (final key in const [
+        'error_description',
+        'message',
+        'error',
+        'detail',
+        'title',
+      ]) {
+        final value = decoded[key];
+        if (value is String && value.trim().isNotEmpty) {
+          return value.trim();
+        }
+      }
+    } catch (_) {
+      // Keep the fallback when Keycloak returns non-JSON content.
+    }
+    return null;
+  }
+
   /// Refresh token
   Future<TokenResponse> refreshToken(String refreshToken) async {
     final response = await _client
@@ -165,11 +190,11 @@ class KeycloakRepository {
         .timeout(const Duration(seconds: 20));
 
     if (response.statusCode == 200) {
-      final json = jsonDecode(response.body) as Map<String, dynamic>;
+      final json = _decodeJsonObject(response.body);
       return TokenResponse.fromJson(json);
     } else {
       throw AuthenticationException(
-        'Token refresh failed',
+        _extractErrorMessage(response.body) ?? 'Token refresh failed',
         statusCode: response.statusCode,
       );
     }

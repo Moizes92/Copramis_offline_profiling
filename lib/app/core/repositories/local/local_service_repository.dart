@@ -11,11 +11,25 @@ class LocalServiceRepository {
   Future<void> saveService(ServiceModel service) async {
     debugPrint('[LocalServiceRepo] Saving service: ${service.name}');
     final db = await _db.database;
-    await db.insert(
-      DbConstants.services,
-      service.toDbMap(),
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+    await db.transaction((txn) async {
+      await txn.update(
+        DbConstants.services,
+        {'active': 0},
+        where: 'server_id != ?',
+        whereArgs: [service.serverId],
+      );
+      await txn.insert(
+        DbConstants.services,
+        service.toDbMap(),
+        conflictAlgorithm: ConflictAlgorithm.ignore,
+      );
+      await txn.update(
+        DbConstants.services,
+        service.toDbMap(),
+        where: 'server_id = ?',
+        whereArgs: [service.serverId],
+      );
+    });
     debugPrint('[LocalServiceRepo] ✅ Service saved');
   }
 
@@ -25,28 +39,29 @@ class LocalServiceRepository {
   ) async {
     debugPrint('[LocalServiceRepo] Saving ${fields.length} required fields...');
     final db = await _db.database;
-    // Delete stale fields first so that fields removed on the server don't
-    // persist in SQLite and keep appearing in the dynamic form.
-    await db.delete(
-      DbConstants.requiredFields,
-      where: 'service_id = ?',
-      whereArgs: [serviceId],
-    );
-    if (fields.isEmpty) {
-      debugPrint(
-        '[LocalServiceRepo] ✅ No fields to save (cleared stale records)',
+    await db.transaction((txn) async {
+      final batch = txn.batch();
+      for (final field in fields) {
+        batch.insert(
+          DbConstants.requiredFields,
+          field.toDbMap(serviceId),
+          conflictAlgorithm: ConflictAlgorithm.ignore,
+        );
+        batch.update(
+          DbConstants.requiredFields,
+          field.toDbMap(serviceId),
+          where: 'server_id = ?',
+          whereArgs: [field.serverId],
+        );
+      }
+      await batch.commit(noResult: true);
+
+      await _deleteFieldsExcept(
+        txn,
+        serviceId: serviceId,
+        keepIds: fields.map((field) => field.serverId).toList(),
       );
-      return;
-    }
-    final batch = db.batch();
-    for (final field in fields) {
-      batch.insert(
-        DbConstants.requiredFields,
-        field.toDbMap(serviceId),
-        conflictAlgorithm: ConflictAlgorithm.replace,
-      );
-    }
-    await batch.commit(noResult: true);
+    });
     debugPrint('[LocalServiceRepo] ✅ Saved ${fields.length} fields');
   }
 
@@ -133,6 +148,33 @@ class LocalServiceRepository {
     final service = await getActiveService();
     if (service == null) return [];
     return getRequiredFields(service.serverId);
+  }
+
+  Future<int> _deleteFieldsExcept(
+    DatabaseExecutor db, {
+    required String serviceId,
+    required List<String> keepIds,
+  }) {
+    final referencedClause =
+        'NOT EXISTS ('
+        'SELECT 1 FROM ${DbConstants.growerDynamicFields} gdf '
+        'WHERE gdf.field_id = ${DbConstants.requiredFields}.server_id'
+        ')';
+    if (keepIds.isEmpty) {
+      return db.rawDelete(
+        'DELETE FROM ${DbConstants.requiredFields} '
+        'WHERE service_id = ? AND $referencedClause',
+        [serviceId],
+      );
+    }
+    final placeholders = List.filled(keepIds.length, '?').join(',');
+    return db.rawDelete(
+      'DELETE FROM ${DbConstants.requiredFields} '
+      'WHERE service_id = ? '
+      'AND server_id NOT IN ($placeholders) '
+      'AND $referencedClause',
+      [serviceId, ...keepIds],
+    );
   }
 
   /// Returns true if the services table has no records

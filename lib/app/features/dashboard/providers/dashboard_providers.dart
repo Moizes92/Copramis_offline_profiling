@@ -59,8 +59,8 @@ final registeredGrowersProvider = FutureProvider<List<GrowerSummary>>((
 
 /// Provider for total growers count (derived from the list)
 final totalGrowersCountProvider = FutureProvider<int>((ref) async {
-  final growers = await ref.watch(registeredGrowersProvider.future);
-  return growers.length;
+  final repo = ref.read(localRegistrationRepoProvider);
+  return repo.getTotalCount();
 });
 
 /// Provider for synced growers count

@@ -113,9 +113,7 @@ class PushSyncRepository {
       throw PushSyncException(msg, response.statusCode, isRecoverable: false);
     }
 
-    return PushSyncResponse.fromJson(
-      jsonDecode(response.body) as Map<String, dynamic>,
-    );
+    return PushSyncResponse.fromJson(_decodeJsonObject(response.body));
   }
 
   Future<PushStatusResponse> checkStatus({
@@ -168,9 +166,7 @@ class PushSyncRepository {
       throw PushSyncException(msg, response.statusCode, isRecoverable: false);
     }
 
-    return PushStatusResponse.fromJson(
-      jsonDecode(response.body) as Map<String, dynamic>,
-    );
+    return PushStatusResponse.fromJson(_decodeJsonObject(response.body));
   }
 
   /// Dispose the underlying HTTP client
@@ -178,13 +174,49 @@ class PushSyncRepository {
 
   String? _extractErrorMessage(String body) {
     try {
-      final json = jsonDecode(body) as Map<String, dynamic>;
-      return json['message'] as String? ??
-          json['error'] as String? ??
-          json['detail'] as String?;
+      final json = _decodeJsonObject(body);
+      return _extractErrorMessageFromJson(json);
     } catch (_) {
       return null;
     }
+  }
+
+  String? _extractErrorMessageFromJson(Map<String, dynamic> json) {
+    for (final key in const [
+      'message',
+      'error_description',
+      'error',
+      'detail',
+      'title',
+    ]) {
+      final value = json[key];
+      if (value is String && value.trim().isNotEmpty) return value.trim();
+    }
+
+    final errors = json['errors'];
+    if (errors is List && errors.isNotEmpty) {
+      final first = errors.first;
+      if (first is String && first.trim().isNotEmpty) return first.trim();
+      if (first is Map<String, dynamic>) {
+        return _extractErrorMessageFromJson(first);
+      }
+    }
+
+    return null;
+  }
+
+  Map<String, dynamic> _decodeJsonObject(String body) {
+    try {
+      final decoded = jsonDecode(body);
+      if (decoded is Map<String, dynamic>) return decoded;
+    } catch (_) {
+      // Throw a repository-specific exception below.
+    }
+    throw const PushSyncException(
+      'Invalid response from server',
+      0,
+      isRecoverable: true,
+    );
   }
 
   void _logBackendResponse(
@@ -199,7 +231,7 @@ class PushSyncRepository {
       final json = jsonDecode(response.body);
       if (json is Map<String, dynamic>) {
         final message =
-            json['message'] ?? json['error'] ?? json['detail'] ?? 'No message';
+            _extractErrorMessageFromJson(json) ?? 'No message';
         debugPrint('[PushSyncRepo] Backend message: $message');
 
         final sessionId = json['sessionId'] ?? json['session_id'];
@@ -209,17 +241,14 @@ class PushSyncRepository {
         return;
       }
     } catch (_) {
-      // Fall through to a short raw response preview for non-JSON replies.
+      // Fall through to a redacted size-only message for non-JSON replies.
     }
 
-    debugPrint('[PushSyncRepo] Backend body: ${_preview(response.body)}');
+    debugPrint(
+      '[PushSyncRepo] Backend body: [redacted, ${response.body.length} chars]',
+    );
   }
 
-  String _preview(String value, {int maxLength = 320}) {
-    final compact = value.replaceAll(RegExp(r'\s+'), ' ').trim();
-    if (compact.length <= maxLength) return compact;
-    return '${compact.substring(0, maxLength)}...';
-  }
 }
 
 /// Exception thrown by [PushSyncRepository]
@@ -263,5 +292,5 @@ class PushSyncException implements Exception {
   bool get _isGenericServerError => message.startsWith('Server error (');
 
   @override
-  String toString() => 'PushSyncException: $message (HTTP $statusCode)';
+  String toString() => userFriendlyMessage;
 }

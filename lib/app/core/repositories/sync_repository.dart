@@ -86,7 +86,7 @@ class SyncRepository {
       debugPrint('[SyncRepo] Full Endpoint: $url');
       debugPrint('[SyncRepo] Status Code: ${response.statusCode}');
       debugPrint('[SyncRepo] Response Headers: ${response.headers}');
-      debugPrint('[SyncRepo] Response Body: ${response.body}');
+      debugPrint('[SyncRepo] Response Body: [redacted, ${response.body.length} chars]');
       debugPrint('[SyncRepo] ------------------------------------------');
     } catch (e, stackTrace) {
       debugPrint('[SyncRepo] ------------------------------------------');
@@ -106,14 +106,14 @@ class SyncRepository {
     if (response.statusCode != 200) {
       debugPrint('[SyncRepo] ❌ Agent not found or not eligible');
       debugPrint('[SyncRepo] Status Code: ${response.statusCode}');
-      debugPrint('[SyncRepo] Response Body: ${response.body}');
+      debugPrint('[SyncRepo] Response Body: [redacted, ${response.body.length} chars]');
       throw SyncException(
-        'Agent not found or not eligible',
+        _extractErrorMessage(response.body) ?? 'Agent not found or not eligible',
         response.statusCode,
       );
     }
 
-    final agent = AgentSyncModel.fromJson(jsonDecode(response.body));
+    final agent = AgentSyncModel.fromJson(_decodeJsonObject(response.body));
     debugPrint('[SyncRepo] ✅ CERTIFICATE RETRIEVED!');
     debugPrint('[SyncRepo] 👤 Agent Name: ${agent.name}');
     debugPrint('[SyncRepo] 🆔 Agent ID: ${agent.agentId}');
@@ -136,12 +136,15 @@ class SyncRepository {
       ),
     );
     debugPrint('[SyncRepo] Response status: ${response.statusCode}');
-    debugPrint('[SyncRepo] Response body: ${response.body}');
+    debugPrint('[SyncRepo] Response body: [redacted, ${response.body.length} chars]');
     if (response.statusCode != 200) {
       debugPrint('[SyncRepo] ❌ Failed to get sync status');
-      throw SyncException('Failed to get sync status', response.statusCode);
+      throw SyncException(
+        _extractErrorMessage(response.body) ?? 'Failed to get sync status',
+        response.statusCode,
+      );
     }
-    final status = SyncStatusModel.fromJson(jsonDecode(response.body));
+    final status = SyncStatusModel.fromJson(_decodeJsonObject(response.body));
     debugPrint(
       '[SyncRepo] ✅ Status: ${status.status}, RequiresResync: ${status.requiresResync}, PendingTypes: ${status.pendingSyncTypes}',
     );
@@ -161,10 +164,18 @@ class SyncRepository {
     debugPrint('[SyncRepo] Response status: ${response.statusCode}');
     if (response.statusCode != 200) {
       debugPrint('[SyncRepo] ❌ Failed to get locations');
-      throw SyncException('Failed to get locations', response.statusCode);
+      throw SyncException(
+        _extractErrorMessage(response.body) ?? 'Failed to get locations',
+        response.statusCode,
+      );
     }
-    debugPrint('[SyncRepo] 📦 Locations raw response: ${response.body}');
-    final data = LocationSyncResponse.fromJson(jsonDecode(response.body));
+    final json = _decodeJsonObject(response.body);
+    _throwIfErrorPayload(
+      json,
+      expectedKeys: const ['wardHierarchy', 'villages'],
+      fallbackMessage: 'Failed to get locations',
+    );
+    final data = LocationSyncResponse.fromJson(json);
     debugPrint(
       '[SyncRepo] ✅ Locations: ${data.wardHierarchy.length} hierarchy, ${data.villages.length} villages',
     );
@@ -184,10 +195,21 @@ class SyncRepository {
     debugPrint('[SyncRepo] Response status: ${response.statusCode}');
     if (response.statusCode != 200) {
       debugPrint('[SyncRepo] ❌ Failed to get service fields');
-      throw SyncException('Failed to get service fields', response.statusCode);
+      throw SyncException(
+        _extractErrorMessage(response.body) ?? 'Failed to get service fields',
+        response.statusCode,
+      );
     }
-    debugPrint('[SyncRepo] 📦 Service fields raw response: ${response.body}');
-    final data = ServiceSyncResponse.fromJson(jsonDecode(response.body));
+    final json = _decodeJsonObject(response.body);
+    _throwIfErrorPayload(
+      json,
+      expectedKeys: const ['service', 'requiredFields'],
+      fallbackMessage: 'Failed to get service fields',
+    );
+    if (!json.containsKey('service')) {
+      throw SyncException('Invalid service fields response: missing service');
+    }
+    final data = ServiceSyncResponse.fromJson(json);
     debugPrint(
       '[SyncRepo] ✅ Service: ${data.service.name}, Fields: ${data.requiredFields.length}',
     );
@@ -210,12 +232,18 @@ class SyncRepository {
     if (response.statusCode != 200) {
       debugPrint('[SyncRepo] ❌ Failed to get required documents');
       throw SyncException(
-        'Failed to get required documents',
+        _extractErrorMessage(response.body) ??
+            'Failed to get required documents',
         response.statusCode,
       );
     }
-    debugPrint('[SyncRepo] 📦 Documents raw response: ${response.body}');
-    final data = DocumentSyncResponse.fromJson(jsonDecode(response.body));
+    final json = _decodeJsonObject(response.body);
+    _throwIfErrorPayload(
+      json,
+      expectedKeys: const ['documents'],
+      fallbackMessage: 'Failed to get required documents',
+    );
+    final data = DocumentSyncResponse.fromJson(json);
     debugPrint('[SyncRepo] ✅ Documents: ${data.documents.length} required');
     return data;
   }
@@ -233,10 +261,18 @@ class SyncRepository {
     debugPrint('[SyncRepo] Response status: ${response.statusCode}');
     if (response.statusCode != 200) {
       debugPrint('[SyncRepo] ❌ Failed to get crops');
-      throw SyncException('Failed to get crops', response.statusCode);
+      throw SyncException(
+        _extractErrorMessage(response.body) ?? 'Failed to get crops',
+        response.statusCode,
+      );
     }
-    debugPrint('[SyncRepo] 📦 Crops raw response: ${response.body}');
-    final data = CropSyncResponse.fromJson(jsonDecode(response.body));
+    final json = _decodeJsonObject(response.body);
+    _throwIfErrorPayload(
+      json,
+      expectedKeys: const ['crops'],
+      fallbackMessage: 'Failed to get crops',
+    );
+    final data = CropSyncResponse.fromJson(json);
     debugPrint('[SyncRepo] ✅ Crops: ${data.crops.length} total');
     return data;
   }
@@ -258,12 +294,91 @@ class SyncRepository {
     );
     if (response.statusCode != 200 && response.statusCode != 201) {
       throw SyncException(
-        'Failed to push registration',
+        _extractErrorMessage(response.body) ?? 'Failed to push registration',
         response.statusCode,
-        jsonDecode(response.body),
+        _tryDecodeJson(response.body),
       );
     }
-    return jsonDecode(response.body);
+    return _decodeJsonObject(response.body);
+  }
+
+  Map<String, dynamic> _decodeJsonObject(String body) {
+    try {
+      final decoded = jsonDecode(body);
+      if (decoded is Map<String, dynamic>) return decoded;
+    } catch (_) {
+      // Throw a repository-specific exception below.
+    }
+    throw SyncException('Invalid response from server');
+  }
+
+  void _throwIfErrorPayload(
+    Map<String, dynamic> json, {
+    required List<String> expectedKeys,
+    required String fallbackMessage,
+  }) {
+    final hasExpectedData = expectedKeys.any(json.containsKey);
+    if (hasExpectedData) return;
+
+    final backendMessage = _extractErrorMessageFromJson(json);
+    if (backendMessage == null) return;
+
+    final success = json['success'];
+    if (success == false || json.length <= 3) {
+      throw SyncException(
+        backendMessage.isEmpty ? fallbackMessage : backendMessage,
+      );
+    }
+  }
+
+  String? _extractErrorMessage(String body) {
+    try {
+      final decoded = jsonDecode(body);
+      if (decoded is Map<String, dynamic>) {
+        return _extractErrorMessageFromJson(decoded);
+      }
+    } catch (_) {
+      // Non-JSON error bodies are ignored here to avoid showing HTML to users.
+    }
+    return null;
+  }
+
+  String? _extractErrorMessageFromJson(Map<String, dynamic> json) {
+    for (final key in const [
+      'message',
+      'error_description',
+      'error',
+      'detail',
+      'title',
+    ]) {
+      final value = json[key];
+      if (value is String && value.trim().isNotEmpty) return value.trim();
+    }
+
+    final errors = json['errors'];
+    if (errors is List && errors.isNotEmpty) {
+      final first = errors.first;
+      if (first is String && first.trim().isNotEmpty) return first.trim();
+      if (first is Map<String, dynamic>) {
+        return _extractErrorMessageFromJson(first);
+      }
+    }
+
+    return null;
+  }
+
+  dynamic _tryDecodeJson(String body) {
+    try {
+      return jsonDecode(body);
+    } catch (_) {
+      return _preview(body);
+    }
+  }
+
+  String _preview(String value, {int maxLength = 240}) {
+    final compact = value.replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (compact.length <= maxLength) return compact;
+    return '${compact.substring(0, maxLength)}...';
   }
 }
 
@@ -275,5 +390,5 @@ class SyncException implements Exception {
   SyncException(this.message, [this.statusCode, this.details]);
 
   @override
-  String toString() => 'SyncException: $message (status: $statusCode)';
+  String toString() => message;
 }

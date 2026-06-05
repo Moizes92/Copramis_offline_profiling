@@ -415,7 +415,10 @@ class PushSyncManager {
     );
 
     // 7. Update local DB based on results
-    return await _processStatusResponse(statusResponse);
+    return await _processStatusResponse(
+      statusResponse,
+      batch.map((reg) => reg['id'] as int).toList(),
+    );
   }
 
   /// Poll server until batch processing is complete
@@ -460,7 +463,10 @@ class PushSyncManager {
   }
 
   /// Process status response and update local DB
-  Future<_BatchResult> _processStatusResponse(PushStatusResponse status) async {
+  Future<_BatchResult> _processStatusResponse(
+    PushStatusResponse status,
+    List<int> batchIds,
+  ) async {
     debugPrint(
       '[PushSyncManager] 📊 Processing status response: ${status.status}',
     );
@@ -491,6 +497,23 @@ class PushSyncManager {
         );
         failedCount++;
         failedRecords.add(failed);
+      }
+    }
+
+    if (successCount == 0 && failedCount == 0 && batchIds.isNotEmpty) {
+      final message =
+          status.message ??
+          'Server did not return per-record upload results. Please contact support before retrying.';
+      for (final id in batchIds) {
+        await _localRepo.updateSyncStatus(
+          id,
+          SyncStatus.error,
+          error: message,
+        );
+        failedCount++;
+        failedRecords.add(
+          FailedUpload(offlineApplicationId: id, errorMessage: message),
+        );
       }
     }
 

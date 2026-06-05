@@ -67,6 +67,9 @@ class DatabaseMigrations {
     batch.execute(
       'CREATE INDEX idx_locations_parent ON ${DbConstants.locations}(parent_id)',
     );
+    batch.execute(
+      'CREATE INDEX idx_locations_ward_level ON ${DbConstants.locations}(ward_id, level)',
+    );
   }
 
   static void _createServicesTable(Batch batch) {
@@ -82,6 +85,9 @@ class DatabaseMigrations {
         last_modified TEXT
       )
     ''');
+    batch.execute(
+      'CREATE INDEX idx_services_active ON ${DbConstants.services}(active)',
+    );
   }
 
   static void _createRequiredFieldsTable(Batch batch) {
@@ -105,6 +111,9 @@ class DatabaseMigrations {
     batch.execute(
       'CREATE INDEX idx_fields_service ON ${DbConstants.requiredFields}(service_id)',
     );
+    batch.execute(
+      'CREATE INDEX idx_fields_service_order ON ${DbConstants.requiredFields}(service_id, display_order)',
+    );
   }
 
   static void _createRequiredDocumentsTable(Batch batch) {
@@ -123,6 +132,9 @@ class DatabaseMigrations {
     ''');
     batch.execute(
       'CREATE INDEX idx_required_docs_type ON ${DbConstants.requiredDocuments}(document_type)',
+    );
+    batch.execute(
+      'CREATE INDEX idx_required_docs_type_name ON ${DbConstants.requiredDocuments}(document_type, name)',
     );
   }
 
@@ -152,6 +164,9 @@ class DatabaseMigrations {
     ''');
     batch.execute(
       'CREATE INDEX idx_reg_status ON ${DbConstants.growerRegistrations}(sync_status)',
+    );
+    batch.execute(
+      'CREATE INDEX idx_reg_created_at ON ${DbConstants.growerRegistrations}(created_at)',
     );
     batch.execute(
       'CREATE INDEX idx_reg_local_id ON ${DbConstants.growerRegistrations}(local_id)',
@@ -342,6 +357,43 @@ class DatabaseMigrations {
     if (oldVersion < 8) {
       await _migrateV7ToV8(db);
     }
+    if (oldVersion < 9) {
+      await _migrateV8ToV9(db);
+    }
+  }
+
+  /// Migration from version 8 to version 9
+  /// Adds indexes used by dashboard listing and common form lookups.
+  static Future<void> _migrateV8ToV9(Database db) async {
+    try {
+      final batch = db.batch();
+      batch.execute(
+        'CREATE INDEX IF NOT EXISTS idx_reg_created_at ON '
+        '${DbConstants.growerRegistrations}(created_at)',
+      );
+      batch.execute(
+        'CREATE INDEX IF NOT EXISTS idx_locations_ward_level ON '
+        '${DbConstants.locations}(ward_id, level)',
+      );
+      batch.execute(
+        'CREATE INDEX IF NOT EXISTS idx_services_active ON '
+        '${DbConstants.services}(active)',
+      );
+      batch.execute(
+        'CREATE INDEX IF NOT EXISTS idx_fields_service_order ON '
+        '${DbConstants.requiredFields}(service_id, display_order)',
+      );
+      batch.execute(
+        'CREATE INDEX IF NOT EXISTS idx_required_docs_type_name ON '
+        '${DbConstants.requiredDocuments}(document_type, name)',
+      );
+      await batch.commit(noResult: true);
+      debugPrint(
+        '[Migration v8→v9] Added dashboard and form lookup indexes',
+      );
+    } catch (e) {
+      debugPrint('[Migration v8→v9] Error adding lookup indexes: $e');
+    }
   }
 
   /// Migration from version 7 to version 8
@@ -402,7 +454,7 @@ class DatabaseMigrations {
   static Future<void> _migrateV4ToV5(Database db) async {
     try {
       await db.execute(
-        'ALTER TABLE \${DbConstants.growerRegistrations} ADD COLUMN business_name TEXT',
+        'ALTER TABLE ${DbConstants.growerRegistrations} ADD COLUMN business_name TEXT',
       );
       debugPrint(
         '[Migration v4→v5] Added business_name column to grower_registrations',

@@ -58,7 +58,7 @@ class TokenRefreshService {
           .timeout(const Duration(seconds: 10));
 
       if (response.statusCode == 200) {
-        final json = jsonDecode(response.body) as Map<String, dynamic>;
+        final json = _decodeJsonObject(response.body);
         debugPrint('[TokenRefresh] ✅ Token refreshed successfully');
         return RefreshedTokens(
           accessToken: json['access_token'] as String,
@@ -85,56 +85,13 @@ class TokenRefreshService {
     }
   }
 
-  /// Attempt a full re-authentication using stored username/password (password grant).
-  /// Used as a fallback when the refresh token is also expired/rejected.
-  /// Returns [RefreshedTokens] on success, `null` on any failure.
-  static Future<RefreshedTokens?> reAuthenticate({
-    required String username,
-    required String password,
-  }) async {
-    debugPrint(
-      '[TokenRefresh] 🔑 Attempting re-auth with stored credentials...',
-    );
+  static Map<String, dynamic> _decodeJsonObject(String body) {
     try {
-      final response = await _client
-          .post(
-            Uri.parse(EnvironmentConfig.tokenUrl),
-            headers: {'Content-Type': 'application/x-www-form-urlencoded'},
-            body: {
-              'grant_type': 'password',
-              'client_id': EnvironmentConfig.clientId,
-              'client_secret': EnvironmentConfig.clientSecret,
-              'username': username,
-              'password': password,
-              'scope': 'openid',
-            },
-          )
-          .timeout(const Duration(seconds: 20));
-
-      if (response.statusCode == 200) {
-        final json = jsonDecode(response.body) as Map<String, dynamic>;
-        debugPrint('[TokenRefresh] ✅ Re-auth successful');
-        return RefreshedTokens(
-          accessToken: json['access_token'] as String,
-          refreshToken: json['refresh_token'] as String?,
-          idToken: json['id_token'] as String?,
-          expiresIn: json['expires_in'] as int? ?? 300,
-        );
-      }
-
-      debugPrint(
-        '[TokenRefresh] ⚠️ Re-auth rejected (${response.statusCode}) — credentials may be invalid',
-      );
-      return null;
-    } on SocketException {
-      debugPrint('[TokenRefresh] 📵 Offline — cannot re-auth');
-      return null;
-    } on TimeoutException {
-      debugPrint('[TokenRefresh] ⏱ Re-auth timed out');
-      return null;
-    } catch (e) {
-      debugPrint('[TokenRefresh] ❌ Unexpected re-auth error: $e');
-      return null;
+      final decoded = jsonDecode(body);
+      if (decoded is Map<String, dynamic>) return decoded;
+    } catch (_) {
+      // Treat malformed token responses as refresh failure.
     }
+    return const {};
   }
 }

@@ -188,34 +188,13 @@ class SecureStorageService {
     }
   }
 
-  /// Save login credentials for silent re-authentication
-  Future<void> saveCredentials(String username, String password) async {
-    await _storage.write(
-      key: _StorageKeys.username,
-      value: username,
-      aOptions: _androidOptions,
-      iOptions: _iosOptions,
-    );
-    await _storage.write(
-      key: _StorageKeys.password,
-      value: password,
-      aOptions: _androidOptions,
-      iOptions: _iosOptions,
-    );
-  }
-
-  /// Get saved username
-  Future<String?> getSavedUsername() async {
-    return _storage.read(
+  Future<void> clearSavedCredentials() async {
+    await _storage.delete(
       key: _StorageKeys.username,
       aOptions: _androidOptions,
       iOptions: _iosOptions,
     );
-  }
-
-  /// Get saved password
-  Future<String?> getSavedPassword() async {
-    return _storage.read(
+    await _storage.delete(
       key: _StorageKeys.password,
       aOptions: _androidOptions,
       iOptions: _iosOptions,
@@ -267,28 +246,8 @@ class SecureStorageService {
     );
 
     if (refreshed == null) {
-      // Refresh token expired or rejected — attempt silent re-auth with stored credentials.
-      debugPrint(
-        '[SecureStorage] ⚠️ Refresh failed — trying credential re-auth',
-      );
-      final savedUsername = await getSavedUsername();
-      final savedPassword = await getSavedPassword();
-      if (savedUsername != null && savedPassword != null) {
-        refreshed = await TokenRefreshService.reAuthenticate(
-          username: savedUsername,
-          password: savedPassword,
-        );
-        if (refreshed == null) {
-          debugPrint('[SecureStorage] ❌ Re-auth failed — keeping old token');
-          return token;
-        }
-        debugPrint('[SecureStorage] ✅ Re-auth succeeded — new tokens obtained');
-      } else {
-        debugPrint(
-          '[SecureStorage] ❌ No saved credentials — keeping old token',
-        );
-        return token;
-      }
+      debugPrint('[SecureStorage] Refresh failed; keeping old token');
+      return token;
     }
 
     // Persist the new credentials.
@@ -321,17 +280,7 @@ class SecureStorageService {
     }
 
     if (refreshed == null) {
-      debugPrint(
-        '[SecureStorage] ⚠️ Refresh failed — trying credential re-auth',
-      );
-      final savedUsername = await getSavedUsername();
-      final savedPassword = await getSavedPassword();
-      if (savedUsername != null && savedPassword != null) {
-        refreshed = await TokenRefreshService.reAuthenticate(
-          username: savedUsername,
-          password: savedPassword,
-        );
-      }
+      debugPrint('[SecureStorage] Refresh failed after 401');
     }
 
     if (refreshed == null) {

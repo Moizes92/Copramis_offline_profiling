@@ -19,7 +19,13 @@ class LocalLocationRepository {
       batch.insert(
         DbConstants.locations,
         loc.toDbMap(),
-        conflictAlgorithm: ConflictAlgorithm.replace,
+        conflictAlgorithm: ConflictAlgorithm.ignore,
+      );
+      batch.update(
+        DbConstants.locations,
+        loc.toDbMap(),
+        where: 'server_id = ?',
+        whereArgs: [loc.serverId],
       );
     }
     await batch.commit(noResult: true);
@@ -31,10 +37,9 @@ class LocalLocationRepository {
       '[LocalLocationRepo] ========== CLEAR & SAVE LOCATIONS ==========',
     );
     debugPrint('[LocalLocationRepo] 📋 Table: ${DbConstants.locations}');
-    debugPrint('[LocalLocationRepo] Clearing existing locations...');
+    debugPrint('[LocalLocationRepo] Updating existing locations...');
     final db = await _db.database;
-    final deleted = await db.delete(DbConstants.locations);
-    debugPrint('[LocalLocationRepo] ✅ Deleted $deleted old locations');
+    debugPrint('[LocalLocationRepo] Preserving referenced location hierarchy');
     debugPrint(
       '[LocalLocationRepo] Inserting ${locations.length} new locations...',
     );
@@ -59,7 +64,33 @@ class LocalLocationRepository {
       );
     }
 
-    await saveLocations(locations);
+    await db.transaction((txn) async {
+      final batch = txn.batch();
+      for (final loc in locations) {
+        batch.insert(
+          DbConstants.locations,
+          loc.toDbMap(),
+          conflictAlgorithm: ConflictAlgorithm.ignore,
+        );
+        batch.update(
+          DbConstants.locations,
+          loc.toDbMap(),
+          where: 'server_id = ?',
+          whereArgs: [loc.serverId],
+        );
+      }
+      await batch.commit(noResult: true);
+
+      final syncedIds = locations.map((loc) => loc.serverId).toSet();
+      final protectedIds = await _getReferencedLocationHierarchyIds(txn);
+      final deleted = await _deleteLocationsExcept(txn, {
+        ...syncedIds,
+        ...protectedIds,
+      }.toList());
+      debugPrint(
+        '[LocalLocationRepo] Deleted $deleted unreferenced old locations',
+      );
+    });
     debugPrint('[LocalLocationRepo] ✅ Location sync complete!');
     debugPrint(
       '[LocalLocationRepo] 📊 Total records in ${DbConstants.locations}: ${locations.length}',
@@ -199,6 +230,62 @@ class LocalLocationRepository {
       default:
         return false;
     }
+  }
+
+  Future<Set<String>> _getReferencedLocationHierarchyIds(
+    DatabaseExecutor db,
+  ) async {
+    final registrationRefs = await db.query(
+      DbConstants.growerRegistrations,
+      columns: ['village_id'],
+      where: 'village_id IS NOT NULL AND village_id != ?',
+      whereArgs: [''],
+    );
+    final farmRefs = await db.query(
+      DbConstants.growerFarms,
+      columns: ['village_id'],
+      where: 'village_id IS NOT NULL AND village_id != ?',
+      whereArgs: [''],
+    );
+
+    final referencedIds = <String>{
+      for (final row in registrationRefs) row['village_id'] as String,
+      for (final row in farmRefs) row['village_id'] as String,
+    };
+    if (referencedIds.isEmpty) return {};
+
+    final allRows = await db.query(DbConstants.locations);
+    final byId = {
+      for (final row in allRows)
+        row['server_id'] as String: LocationModel.fromDbMap(row),
+    };
+
+    final keepIds = <String>{};
+    for (final id in referencedIds) {
+      var current = byId[id];
+      while (current != null) {
+        if (!keepIds.add(current.serverId)) break;
+        final parentId = current.parentId;
+        if (parentId == null || parentId.isEmpty) break;
+        current = byId[parentId];
+      }
+    }
+    return keepIds;
+  }
+
+  Future<int> _deleteLocationsExcept(
+    DatabaseExecutor db,
+    List<String> keepIds,
+  ) {
+    if (keepIds.isEmpty) {
+      return db.delete(DbConstants.locations);
+    }
+    final placeholders = List.filled(keepIds.length, '?').join(',');
+    return db.rawDelete(
+      'DELETE FROM ${DbConstants.locations} '
+      'WHERE server_id NOT IN ($placeholders)',
+      keepIds,
+    );
   }
 
   /// Returns true if the locations table has no records

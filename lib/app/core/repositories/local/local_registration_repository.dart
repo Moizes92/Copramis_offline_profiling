@@ -224,11 +224,30 @@ class LocalRegistrationRepository {
   Future<List<Map<String, dynamic>>> getAllRegistrationsWithFarmCount() async {
     final db = await _db.database;
     return await db.rawQuery('''
-      SELECT r.*, 
-        (SELECT COUNT(*) FROM ${DbConstants.growerFarms} f WHERE f.registration_id = r.id) as farm_count
+      SELECT
+        r.id,
+        r.first_name,
+        r.last_name,
+        r.phone_number,
+        r.email,
+        r.address,
+        r.sync_status,
+        r.created_at,
+        COUNT(f.id) AS farm_count
       FROM ${DbConstants.growerRegistrations} r
+      LEFT JOIN ${DbConstants.growerFarms} f ON f.registration_id = r.id
+      GROUP BY r.id
       ORDER BY r.created_at DESC
     ''');
+  }
+
+  /// Retrieves the total number of locally stored registrations.
+  Future<int> getTotalCount() async {
+    final db = await _db.database;
+    final result = await db.rawQuery(
+      'SELECT COUNT(*) as count FROM ${DbConstants.growerRegistrations}',
+    );
+    return result.first['count'] as int? ?? 0;
   }
 
   /// Retrieves a complete registration with all related data.
@@ -258,7 +277,7 @@ class LocalRegistrationRepository {
     final docs = await db.rawQuery(
       '''
       SELECT gd.id, gd.registration_id, gd.document_type_id,
-             gd.file_name, gd.mime_type, gd.file_size, gd.created_at,
+             gd.file_name, gd.file_path, gd.mime_type, gd.file_size, gd.created_at,
              COALESCE(rd.name, gd.document_type_id) AS document_name
       FROM ${DbConstants.growerDocuments} gd
       LEFT JOIN ${DbConstants.requiredDocuments} rd ON gd.document_type_id = rd.server_id
@@ -578,14 +597,20 @@ class LocalRegistrationRepository {
           'status': status,
           'error_message': error,
           'last_attempt': now,
-          if (status == SyncStatus.syncing)
-            'retry_count': 'retry_count + 1'
-          else if (status == SyncStatus.synced)
-            'retry_count': 0,
+          if (status == SyncStatus.synced) 'retry_count': 0,
         },
         where: 'registration_id = ?',
         whereArgs: [id],
       );
+
+      if (status == SyncStatus.syncing) {
+        await txn.rawUpdate(
+          'UPDATE ${DbConstants.syncQueue} '
+          'SET retry_count = retry_count + 1 '
+          'WHERE registration_id = ?',
+          [id],
+        );
+      }
 
       // Update ID mapping if synced successfully
       if (status == SyncStatus.synced && serverId != null) {

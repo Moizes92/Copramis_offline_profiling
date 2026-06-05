@@ -34,42 +34,42 @@ class DashboardStatsRow extends ConsumerWidget {
       error: (e, st) => 0,
     );
 
-    const divider = VerticalDivider(
-      width: 1,
-      thickness: 1,
-      indent: 4,
-      endIndent: 4,
-      color: Color(0xFFDDDDDD),
+    const divider = SizedBox(
+      height: 42,
+      child: VerticalDivider(
+        width: 1,
+        thickness: 1,
+        color: Color(0xFFDDDDDD),
+      ),
     );
 
-    return IntrinsicHeight(
-      child: Row(
-        children: [
-          Expanded(
-            child: _StatItem(
-              value: '$pending',
-              label: 'Pending Sync',
-              color: AppTheme.primary,
-            ),
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Expanded(
+          child: _StatItem(
+            value: '$pending',
+            label: 'Pending Sync',
+            color: AppTheme.primary,
           ),
-          divider,
-          Expanded(
-            child: _StatItem(
-              value: '$synced',
-              label: 'Synced',
-              color: AppColors.success,
-            ),
+        ),
+        divider,
+        Expanded(
+          child: _StatItem(
+            value: '$synced',
+            label: 'Synced',
+            color: AppColors.success,
           ),
-          divider,
-          Expanded(
-            child: _StatItem(
-              value: '$failed',
-              label: 'Failed',
-              color: AppColors.destructive,
-            ),
+        ),
+        divider,
+        Expanded(
+          child: _StatItem(
+            value: '$failed',
+            label: 'Failed',
+            color: AppColors.destructive,
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
