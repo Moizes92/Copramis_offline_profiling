@@ -20,6 +20,6 @@ tools\build_release.bat apk
 
 To only increment the version without building:
 
-```bat
-dart tools\increment_version.dart
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\increment_version.ps1
 ```

@@ -21,7 +21,7 @@ if not exist android\key.properties (
 )
 
 echo [1/3] Incrementing build number...
-call dart tools\increment_version.dart
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\increment_version.ps1
 if %ERRORLEVEL% NEQ 0 (
     echo.
     echo Failed to increment version
