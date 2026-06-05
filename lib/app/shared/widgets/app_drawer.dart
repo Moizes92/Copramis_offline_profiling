@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/themes/app_theme.dart';
 import '../../core/themes/app_colors.dart';
 import '../../core/services/navigation/app_router.dart';
+import '../../core/providers/app_info_provider.dart';
 import '../../core/providers/internet_status_stream_provider.dart';
 import '../../core/providers/sync_providers.dart';
 import '../../features/auth/providers/auth_provider.dart';
@@ -22,6 +23,7 @@ class AppDrawer extends ConsumerWidget {
       loading: () => 'Field Agent',
       error: (_, s) => 'Field Agent',
     );
+    final appVersion = ref.watch(appVersionProvider);
 
     return Drawer(
       backgroundColor: AppTheme.backgroundWhite,
@@ -50,7 +52,7 @@ class AppDrawer extends ConsumerWidget {
                   _DrawerItem(
                     icon: Icons.info_outline,
                     title: 'About',
-                    onTap: () => _showAbout(context),
+                    onTap: () => _showAbout(context, appVersion),
                   ),
                 ],
               ),
@@ -131,14 +133,15 @@ class AppDrawer extends ConsumerWidget {
     );
   }
 
-  void _showAbout(BuildContext context) {
+  void _showAbout(BuildContext context, String appVersion) {
     Navigator.pop(context);
     showDialog(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('COPRAMIS Profiling'),
-        content: const Text(
-          'Version 1.0.1\n\nCopramis Offline-first registration tool for field agents.',
+        content: Text(
+          'Version $appVersion\n\n'
+          'COPRAMIS Offline-first profiling and registration tool for field agents.',
         ),
         actions: [
           TextButton(

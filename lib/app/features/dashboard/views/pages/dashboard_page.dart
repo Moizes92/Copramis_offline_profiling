@@ -56,7 +56,7 @@ class DashboardPage extends ConsumerWidget {
           ),
         ),
         title: const Text(
-          'COPRAMIS Profiling',
+          'COPRA MIS Profiling',
           style: TextStyle(
             fontSize: 18,
             fontWeight: FontWeight.w700,
