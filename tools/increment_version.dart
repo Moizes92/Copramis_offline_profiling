@@ -1,5 +1,4 @@
 import 'dart:io';
-
 /// Increments the patch version and build number in pubspec.yaml.
 ///
 /// Usage:
