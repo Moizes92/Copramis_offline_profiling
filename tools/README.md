@@ -6,7 +6,8 @@ Use this wrapper for Play Store releases:
 tools\build_release.bat aab
 ```
 
-The script increments `pubspec.yaml` version/build, then builds:
+The script first overwrites `.env` to `ENVIRONMENT=production`, increments
+`pubspec.yaml` version/build, then builds:
 
 ```text
 build\app\outputs\bundle\release\app-release.aab
@@ -17,6 +18,8 @@ For local APK testing, run:
 ```bat
 tools\build_release.bat apk
 ```
+
+APK builds do not change `.env`; only Google Play AAB builds force production.
 
 To only increment the version without building:
 

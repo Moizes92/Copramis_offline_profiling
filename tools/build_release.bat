@@ -5,6 +5,8 @@ REM   tools\build_release.bat          - Build APK (default)
 REM   tools\build_release.bat apk      - Build APK
 REM   tools\build_release.bat aab      - Build App Bundle (for Google Play)
 REM
+REM Google Play AAB builds force .env ENVIRONMENT=production before building.
+REM
 set BUILD_TYPE=%1
 if "%BUILD_TYPE%"=="" set BUILD_TYPE=apk
 set FLUTTER_RELEASE_FLAGS=--release --android-skip-build-dependency-validation --no-tree-shake-icons
@@ -20,7 +22,22 @@ if not exist android\key.properties (
     exit /b 1
 )
 
-echo [1/3] Incrementing build number...
+if /i "%BUILD_TYPE%"=="aab" (
+    echo [1/4] Ensuring .env uses production...
+    powershell -NoProfile -ExecutionPolicy Bypass -File tools\set_release_environment.ps1
+    if errorlevel 1 (
+        echo.
+        echo Failed to set .env ENVIRONMENT=production
+        exit /b 1
+    )
+    echo.
+)
+
+if /i "%BUILD_TYPE%"=="aab" (
+    echo [2/4] Incrementing build number...
+) else (
+    echo [1/3] Incrementing build number...
+)
 powershell -NoProfile -ExecutionPolicy Bypass -File tools\increment_version.ps1
 if %ERRORLEVEL% NEQ 0 (
     echo.
@@ -30,7 +47,7 @@ if %ERRORLEVEL% NEQ 0 (
 
 echo.
 if /i "%BUILD_TYPE%"=="aab" (
-    echo [2/3] Building release App Bundle...
+    echo [3/4] Building release App Bundle...
     powershell -NoProfile -ExecutionPolicy Bypass -File tools\run_flutter_release_build.ps1 build appbundle %FLUTTER_RELEASE_FLAGS%
     if errorlevel 1 (
         echo.
@@ -50,7 +67,11 @@ if /i "%BUILD_TYPE%"=="aab" (
 )
 
 echo.
-echo [3/3] Extracting version info...
+if /i "%BUILD_TYPE%"=="aab" (
+    echo [4/4] Extracting version info...
+) else (
+    echo [3/3] Extracting version info...
+)
 for /f "tokens=2" %%a in ('findstr /B /C:"version:" pubspec.yaml') do set VERSION=%%a
 for /f "tokens=2 delims=+" %%a in ("%VERSION%") do set BUILD_NUMBER=%%a
 
