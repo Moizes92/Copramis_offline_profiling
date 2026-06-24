@@ -79,6 +79,7 @@ class _LoginPageState extends ConsumerState<LoginPage> with KeyboardMixin {
                   ),
                 ),
                 const SizedBox(height: 24),
+
                 // Title
                 const Text(
                   'Access Denied',
@@ -89,6 +90,7 @@ class _LoginPageState extends ConsumerState<LoginPage> with KeyboardMixin {
                   ),
                 ),
                 const SizedBox(height: 12),
+
                 // Message
                 Text(
                   next.message,
@@ -100,10 +102,12 @@ class _LoginPageState extends ConsumerState<LoginPage> with KeyboardMixin {
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 24),
+
                 // OK button
                 SharedButton(
                   onPressed: () {
                     Navigator.of(context).pop();
+
                     // Clear credentials after dismissing
                     ref.read(authProvider.notifier).logout();
                   },
@@ -118,7 +122,7 @@ class _LoginPageState extends ConsumerState<LoginPage> with KeyboardMixin {
           ),
         );
       } else if (next is AuthAuthenticated && mounted) {
-        context.go(Routes.dashboard);
+        context.go(Routes.workspaceSelection);
       }
     });
 
@@ -144,178 +148,171 @@ class _LoginPageState extends ConsumerState<LoginPage> with KeyboardMixin {
       body: GestureDetector(
         onTap: () => dismissKeyboard(context),
         child: SafeArea(
-          child: SingleChildScrollView(
-            padding: EdgeInsets.only(
-              bottom: MediaQuery.of(context).viewInsets.bottom + 24,
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 44),
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const SizedBox(height: 2),
+          child: Stack(
+            children: [
+              SingleChildScrollView(
+                padding: EdgeInsets.only(
+                  bottom: MediaQuery.of(context).viewInsets.bottom + 24,
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 44),
+                  child: Form(
+                    key: _formKey,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        // This space allows room for the floating help button
+                        const SizedBox(height: 54),
 
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: TextButton.icon(
-                        onPressed: _showHelpSupport,
-                        icon: const Icon(Icons.help_outline, size: 18),
-                        label: const Text('Help & Support'),
-                        style: TextButton.styleFrom(
-                          foregroundColor: AppTheme.primary,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 0,
-                            vertical: 0,
+                        // Logo
+                        Image.asset(
+                          'assets/images/copra_logo_brand.jpeg',
+                          width: 120,
+                          height: 120,
+                          fit: BoxFit.contain,
+                        ),
+                        const SizedBox(height: 20),
+
+                        // Header
+                        const Text(
+                          'Agent Login',
+                          style: TextStyle(
+                            fontSize: 24,
+                            fontWeight: FontWeight.bold,
+                            color: AppTheme.textPrimary,
                           ),
-                          textStyle: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
+                        ),
+                        const SizedBox(height: 8),
+                        const Text(
+                          'Login to start profiling growers and premises',
+                          style: TextStyle(
+                            fontSize: 14,
+                            color: AppTheme.textSecondary,
                           ),
+                          textAlign: TextAlign.center,
                         ),
-                      ),
-                    ),
+                        const SizedBox(height: 40),
 
-                    const SizedBox(height: 12),
-
-                    // Logo
-                    Image.asset(
-                      'assets/images/copra_logo_brand.jpeg',
-                      width: 120,
-                      height: 120,
-                      fit: BoxFit.contain,
-                    ),
-                    const SizedBox(height: 20),
-
-                    // Header
-                    const Text(
-                      'Agent Login',
-                      style: TextStyle(
-                        fontSize: 24,
-                        fontWeight: FontWeight.bold,
-                        color: AppTheme.textPrimary,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    const Text(
-                      'Login to start profiling growers and premises',
-                      style: TextStyle(
-                        fontSize: 14,
-                        color: AppTheme.textSecondary,
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 40),
-
-                    // Username Field
-                    CustomTextField(
-                      controller: _usernameController,
-                      labelText: 'Username',
-                      textInputAction: TextInputAction.next,
-                      scrollPadding: const EdgeInsets.only(bottom: 88),
-                      prefixIcon: Icon(
-                        Icons.person_outline,
-                        color: Colors.grey.shade600,
-                        size: 20,
-                      ),
-                      validator: validateUsername,
-                   
-                    ),
-                    const SizedBox(height: 16),
-
-                    // Password Field
-                    CustomTextField(
-                      controller: _passwordController,
-                      labelText: 'Password',
-                      textInputAction: TextInputAction.done,
-                      obscureText: loginUiState.obscurePassword,
-                      scrollPadding: const EdgeInsets.only(bottom: 88),
-                      prefixIcon: Icon(
-                        Icons.lock_outline,
-                        color: Colors.grey.shade600,
-                        size: 20,
-                      ),
-                      validator: validatePassword,
-                      suffixIcon: IconButton(
-                        icon: Icon(
-                          loginUiState.obscurePassword
-                              ? Icons.visibility_off_outlined
-                              : Icons.visibility_outlined,
-                          color: Colors.grey.shade600,
-                          size: 20,
-                        ),
-                        onPressed: () {
-                          ref
-                              .read(loginControllerProvider.notifier)
-                              .togglePasswordVisibility();
-                        },
-                      ),
-                      onFieldSubmitted: (_) => _handleLogin(),
-                    ),
-                    const SizedBox(height: 24),
-
-                    // Login Button
-                    SharedButton(
-                      onPressed: isLoading ? null : _handleLogin,
-                      disabled: isLoading,
-                      color: AppTheme.primary,
-                      isLoading: isLoading,
-                      label: const Text(
-                        'Login',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      trailingIcon: isLoading
-                          ? null
-                          : const Icon(
-                              Icons.arrow_forward,
-                              color: Colors.white,
-                              size: 20,
-                            ),
-                    ),
-
-                    const SizedBox(height: 40),
-
-                    // Offline notice
-                    Container(
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: AppTheme.info.withValues(alpha: 0.08),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: AppTheme.info.withValues(alpha: 0.2),
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.info_outline,
-                            color: AppTheme.info,
+                        // Username Field
+                        CustomTextField(
+                          controller: _usernameController,
+                          labelText: 'Username',
+                          textInputAction: TextInputAction.next,
+                          scrollPadding: const EdgeInsets.only(bottom: 88),
+                          prefixIcon: Icon(
+                            Icons.person_outline,
+                            color: Colors.grey.shade600,
                             size: 20,
                           ),
-                          const SizedBox(width: 12),
-                          const Expanded(
-                            child: Text(
-                              'Internet connection is required for login. '
-                              'Once logged in, you can work offline.',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: AppTheme.textSecondary,
-                              ),
+                          validator: validateUsername,
+                        ),
+                        const SizedBox(height: 16),
+
+                        // Password Field
+                        CustomTextField(
+                          controller: _passwordController,
+                          labelText: 'Password',
+                          textInputAction: TextInputAction.done,
+                          obscureText: loginUiState.obscurePassword,
+                          scrollPadding: const EdgeInsets.only(bottom: 88),
+                          prefixIcon: Icon(
+                            Icons.lock_outline,
+                            color: Colors.grey.shade600,
+                            size: 20,
+                          ),
+                          validator: validatePassword,
+                          suffixIcon: IconButton(
+                            icon: Icon(
+                              loginUiState.obscurePassword
+                                  ? Icons.visibility_off_outlined
+                                  : Icons.visibility_outlined,
+                              color: Colors.grey.shade600,
+                              size: 20,
+                            ),
+                            onPressed: () {
+                              ref
+                                  .read(loginControllerProvider.notifier)
+                                  .togglePasswordVisibility();
+                            },
+                          ),
+                          onFieldSubmitted: (_) => _handleLogin(),
+                        ),
+                        const SizedBox(height: 24),
+
+                        // Login Button
+                        SharedButton(
+                          onPressed: isLoading ? null : _handleLogin,
+                          disabled: isLoading,
+                          color: AppTheme.primary,
+                          isLoading: isLoading,
+                          label: const Text(
+                            'Login',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
-                        ],
-                      ),
-                    ),
+                          trailingIcon: isLoading
+                              ? null
+                              : const Icon(
+                                  Icons.arrow_forward,
+                                  color: Colors.white,
+                                  size: 20,
+                                ),
+                        ),
 
-                    const SizedBox(height: 24),
-                  ],
+                        const SizedBox(height: 40),
+
+                        // Offline notice
+                        Container(
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            color: AppTheme.info.withValues(alpha: 0.08),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: AppTheme.info.withValues(alpha: 0.2),
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.info_outline,
+                                color: AppTheme.info,
+                                size: 20,
+                              ),
+                              const SizedBox(width: 12),
+                              const Expanded(
+                                child: Text(
+                                  'Internet connection is required for login. '
+                                  'Once logged in, you can work offline.',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: AppTheme.textSecondary,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+
+                        const SizedBox(height: 24),
+                      ],
+                    ),
+                  ),
                 ),
               ),
-            ),
+
+              // Help button positioned outside the form padding
+              Positioned(
+                top: 6,
+                right: 16,
+                child: _LoginHeaderAction(
+                  tooltip: 'Help & Support',
+                  icon: Icons.support_agent_rounded,
+                  onTap: _showHelpSupport,
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -339,9 +336,50 @@ class _LoginPageState extends ConsumerState<LoginPage> with KeyboardMixin {
   }
 
   void _showHelpSupport() {
-    showCustomBottomSheet(
-      context: context,
-      child: const HelpSupportSheet(),
+    showCustomBottomSheet(context: context, child: const HelpSupportSheet());
+  }
+}
+
+class _LoginHeaderAction extends StatelessWidget {
+  const _LoginHeaderAction({
+    required this.tooltip,
+    required this.icon,
+    required this.onTap,
+  });
+
+  final String tooltip;
+  final IconData icon;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: Semantics(
+        button: true,
+        label: tooltip,
+        child: GestureDetector(
+          onTap: onTap,
+          behavior: HitTestBehavior.opaque,
+          child: Container(
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              shape: BoxShape.circle,
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.16),
+                  blurRadius: 4,
+                  spreadRadius: 0,
+                  offset: Offset(0, 4),
+                ),
+              ],
+            ),
+            child: Icon(icon, color: Colors.black, size: 23),
+          ),
+        ),
+      ),
     );
   }
 }

@@ -2,6 +2,15 @@ import 'package:copramis_tool/app/core/views/pages/splash_page.dart';
 import 'package:copramis_tool/app/features/auth/views/pages/login_page.dart';
 import 'package:copramis_tool/app/features/dashboard/views/pages/dashboard_page.dart';
 import 'package:copramis_tool/app/features/grower_registration/views/pages/grower_registration_page.dart';
+import 'package:copramis_tool/app/features/stock_traceability/models/stock_models.dart';
+import 'package:copramis_tool/app/features/stock_traceability/views/pages/stock_add_event_page.dart';
+import 'package:copramis_tool/app/features/stock_traceability/views/pages/stock_dashboard_page.dart';
+import 'package:copramis_tool/app/features/stock_traceability/views/pages/stock_event_records_page.dart';
+import 'package:copramis_tool/app/features/stock_traceability/views/pages/stock_schedule_create_page.dart';
+import 'package:copramis_tool/app/features/stock_traceability/views/pages/stock_schedule_details_page.dart';
+import 'package:copramis_tool/app/features/stock_traceability/views/pages/stock_schedule_list_page.dart';
+import 'package:copramis_tool/app/features/stock_traceability/views/pages/stock_tracing_page.dart';
+import 'package:copramis_tool/app/features/workspace/views/pages/workspace_selection_page.dart';
 import 'package:copramis_tool/app/features/settings/views/pages/settings_page.dart';
 import 'package:copramis_tool/app/features/error_resolution/views/pages/error_resolution_page.dart';
 import 'package:copramis_tool/app/features/error_resolution/views/pages/failed_growers_page.dart';
@@ -14,7 +23,15 @@ import 'package:go_router/go_router.dart';
 abstract class Routes {
   static const String splash = '/';
   static const String login = '/login';
+  static const String workspaceSelection = '/workspace-selection';
   static const String dashboard = '/dashboard';
+  static const String stockDashboard = '/stock-dashboard';
+  static const String stockTracing = '/stock-tracing';
+  static const String stockEventRecords = '/stock-event-records';
+  static const String stockAddEvent = '/stock-add-event';
+  static const String stockScheduleCreate = '/stock-schedule-create';
+  static const String stockScheduleList = '/stock-schedule-list';
+  static const String stockScheduleDetails = '/stock-schedule-details';
   static const String growerRegistration = '/grower-registration';
   static const String settings = '/settings';
   static const String errorResolution = '/error-resolution';
@@ -44,9 +61,52 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const LoginPage(),
       ),
       GoRoute(
+        path: Routes.workspaceSelection,
+        name: 'workspace-selection',
+        builder: (context, state) => const WorkspaceSelectionPage(),
+      ),
+      GoRoute(
         path: Routes.dashboard,
         name: 'dashboard',
         builder: (context, state) => const DashboardPage(),
+      ),
+      GoRoute(
+        path: Routes.stockDashboard,
+        name: 'stock-dashboard',
+        builder: (context, state) => const StockDashboardPage(),
+      ),
+      GoRoute(
+        path: Routes.stockTracing,
+        name: 'stock-tracing',
+        builder: (context, state) => const StockTracingPage(),
+      ),
+      GoRoute(
+        path: Routes.stockEventRecords,
+        name: 'stock-event-records',
+        builder: (context, state) =>
+            StockEventRecordsPage(event: state.extra as StockEventType),
+      ),
+      GoRoute(
+        path: Routes.stockAddEvent,
+        name: 'stock-add-event',
+        builder: (context, state) =>
+            StockAddEventPage(event: state.extra as StockEventType),
+      ),
+      GoRoute(
+        path: Routes.stockScheduleCreate,
+        name: 'stock-schedule-create',
+        builder: (context, state) => const StockScheduleCreatePage(),
+      ),
+      GoRoute(
+        path: Routes.stockScheduleList,
+        name: 'stock-schedule-list',
+        builder: (context, state) => const StockScheduleListPage(),
+      ),
+      GoRoute(
+        path: Routes.stockScheduleDetails,
+        name: 'stock-schedule-details',
+        builder: (context, state) =>
+            StockScheduleDetailsPage(scheduleId: state.extra as String),
       ),
       GoRoute(
         path: Routes.growerRegistration,

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:copramis_tool/app/core/services/navigation/app_router.dart';
 import 'package:copramis_tool/app/core/services/storage/secure_storage_service.dart';
+import 'package:copramis_tool/app/core/providers/app_mode_provider.dart';
 
 class SplashPage extends ConsumerStatefulWidget {
   const SplashPage({super.key});
@@ -35,7 +36,17 @@ class _SplashPageState extends ConsumerState<SplashPage>
         const Duration(seconds: 4),
       );
       if (!mounted) return;
-      context.go(hasTokens ? Routes.dashboard : Routes.login);
+      if (!hasTokens) {
+        context.go(Routes.login);
+        return;
+      }
+      final mode = await ref.read(appModeProvider.future);
+      if (!mounted) return;
+      context.go(
+        mode == AppMode.stockTraceability
+            ? Routes.stockDashboard
+            : Routes.dashboard,
+      );
     } catch (_) {
       if (mounted) context.go(Routes.login);
     }

@@ -19,6 +19,7 @@ class DatabaseMigrations {
     _createIdMappingsTable(batch);
     _createRegistrationSessionsTable(batch);
     _createCropsTable(batch);
+    _createStockTraceabilityTables(batch);
     await batch.commit(noResult: true);
   }
 
@@ -331,6 +332,158 @@ class DatabaseMigrations {
     );
   }
 
+  static void _createStockTraceabilityTables(Batch batch) {
+    batch.execute('''
+      CREATE TABLE ${DbConstants.stockEventCategories} (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        category TEXT NOT NULL UNIQUE,
+        category_name TEXT NOT NULL,
+        description TEXT,
+        display_order INTEGER DEFAULT 0,
+        updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+      )
+    ''');
+
+    batch.execute('''
+      CREATE TABLE ${DbConstants.stockEventTypes} (
+        id TEXT PRIMARY KEY,
+        event_code TEXT NOT NULL UNIQUE,
+        event_name TEXT NOT NULL,
+        description TEXT,
+        category TEXT NOT NULL,
+        updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (category) REFERENCES ${DbConstants.stockEventCategories}(category)
+      )
+    ''');
+    batch.execute(
+      'CREATE INDEX idx_stock_events_category ON ${DbConstants.stockEventTypes}(category)',
+    );
+
+    batch.execute('''
+      CREATE TABLE ${DbConstants.stockActivities} (
+        id TEXT PRIMARY KEY,
+        event_type_id TEXT NOT NULL,
+        activity_name TEXT NOT NULL,
+        description TEXT,
+        updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (event_type_id) REFERENCES ${DbConstants.stockEventTypes}(id) ON DELETE CASCADE
+      )
+    ''');
+    batch.execute(
+      'CREATE INDEX idx_stock_activities_event ON ${DbConstants.stockActivities}(event_type_id)',
+    );
+
+    batch.execute('''
+      CREATE TABLE ${DbConstants.stockOperationMethods} (
+        id TEXT PRIMARY KEY,
+        activity_id TEXT NOT NULL,
+        method_name TEXT NOT NULL,
+        description TEXT,
+        updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (activity_id) REFERENCES ${DbConstants.stockActivities}(id) ON DELETE CASCADE
+      )
+    ''');
+    batch.execute(
+      'CREATE INDEX idx_stock_methods_activity ON ${DbConstants.stockOperationMethods}(activity_id)',
+    );
+
+    batch.execute('''
+      CREATE TABLE ${DbConstants.stockFormConfigs} (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        event_type_id TEXT NOT NULL,
+        form_no INTEGER NOT NULL,
+        name TEXT NOT NULL,
+        crop_id TEXT,
+        raw_json TEXT NOT NULL,
+        updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE(event_type_id, form_no),
+        FOREIGN KEY (event_type_id) REFERENCES ${DbConstants.stockEventTypes}(id) ON DELETE CASCADE
+      )
+    ''');
+    batch.execute(
+      'CREATE INDEX idx_stock_forms_event ON ${DbConstants.stockFormConfigs}(event_type_id)',
+    );
+
+    batch.execute('''
+      CREATE TABLE ${DbConstants.stockFormFields} (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        event_type_id TEXT NOT NULL,
+        form_no INTEGER NOT NULL,
+        name TEXT NOT NULL,
+        label TEXT NOT NULL,
+        field_type TEXT NOT NULL,
+        required INTEGER DEFAULT 0,
+        options_json TEXT,
+        validation_json TEXT,
+        display_order INTEGER DEFAULT 0,
+        UNIQUE(event_type_id, form_no, name),
+        FOREIGN KEY (event_type_id) REFERENCES ${DbConstants.stockEventTypes}(id) ON DELETE CASCADE
+      )
+    ''');
+    batch.execute(
+      'CREATE INDEX idx_stock_fields_form ON ${DbConstants.stockFormFields}(event_type_id, form_no)',
+    );
+
+    batch.execute('''
+      CREATE TABLE ${DbConstants.stockEventSubmissions} (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        submission_id TEXT NOT NULL UNIQUE,
+        event_type_id TEXT NOT NULL,
+        event_code TEXT NOT NULL,
+        traceability_master_id TEXT,
+        trace_code TEXT,
+        event_date TEXT NOT NULL,
+        notes TEXT,
+        grower_id TEXT,
+        farm_id TEXT,
+        crop_id TEXT,
+        latitude REAL,
+        longitude REAL,
+        photo_url TEXT,
+        photo_path TEXT,
+        sync_status TEXT DEFAULT 'PENDING',
+        server_crop_event_id TEXT,
+        error_message TEXT,
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+        updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (event_type_id) REFERENCES ${DbConstants.stockEventTypes}(id)
+      )
+    ''');
+    batch.execute(
+      'CREATE INDEX idx_stock_submissions_status ON ${DbConstants.stockEventSubmissions}(sync_status)',
+    );
+    batch.execute(
+      'CREATE INDEX idx_stock_submissions_event ON ${DbConstants.stockEventSubmissions}(event_type_id, created_at)',
+    );
+
+    batch.execute('''
+      CREATE TABLE ${DbConstants.stockSubmissionActivities} (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        submission_local_id INTEGER NOT NULL,
+        activity_ids_json TEXT NOT NULL,
+        operation_method_ids_json TEXT NOT NULL,
+        activity_date TEXT,
+        labourers_count INTEGER,
+        professional_id TEXT,
+        professional_name TEXT,
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (submission_local_id) REFERENCES ${DbConstants.stockEventSubmissions}(id) ON DELETE CASCADE
+      )
+    ''');
+
+    batch.execute('''
+      CREATE TABLE ${DbConstants.stockSubmissionForms} (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        submission_local_id INTEGER NOT NULL,
+        form_no INTEGER NOT NULL,
+        form_data_json TEXT NOT NULL,
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE(submission_local_id, form_no),
+        FOREIGN KEY (submission_local_id) REFERENCES ${DbConstants.stockEventSubmissions}(id) ON DELETE CASCADE
+      )
+    ''');
+  }
+
   static Future<void> onUpgrade(
     Database db,
     int oldVersion,
@@ -360,6 +513,22 @@ class DatabaseMigrations {
     if (oldVersion < 9) {
       await _migrateV8ToV9(db);
     }
+    if (oldVersion < 10) {
+      await _migrateV9ToV10(db);
+    }
+  }
+
+  /// Migration from version 9 to version 10
+  /// Adds stock traceability offline config and submission tables.
+  static Future<void> _migrateV9ToV10(Database db) async {
+    try {
+      final batch = db.batch();
+      _createStockTraceabilityTables(batch);
+      await batch.commit(noResult: true);
+      debugPrint('[Migration v9→v10] Created stock traceability tables');
+    } catch (e) {
+      debugPrint('[Migration v9→v10] Error creating stock tables: $e');
+    }
   }
 
   /// Migration from version 8 to version 9
@@ -388,9 +557,7 @@ class DatabaseMigrations {
         '${DbConstants.requiredDocuments}(document_type, name)',
       );
       await batch.commit(noResult: true);
-      debugPrint(
-        '[Migration v8→v9] Added dashboard and form lookup indexes',
-      );
+      debugPrint('[Migration v8→v9] Added dashboard and form lookup indexes');
     } catch (e) {
       debugPrint('[Migration v8→v9] Error adding lookup indexes: $e');
     }
