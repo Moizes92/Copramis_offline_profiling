@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -16,13 +16,10 @@ class StockTraceabilityRepository {
   final http.Client _client;
   final _storage = SecureStorageService();
   static const _timeout = Duration(seconds: 45);
-  static const _portalBasePath = '/traceability/portal/api/v1';
-  static const _backofficeBasePath = '/traceability/backoffice/api/v1';
+  static const _basePath = '/traceability/backoffice/api/v1';
   static const _eventCategories = ['PRE_HARVEST', 'HARVEST', 'POST_HARVEST'];
 
-  bool get _isPortal => EnvironmentConfig.isPortalRealm;
-  String get _baseUrl =>
-      '${EnvironmentConfig.baseUrl}${_isPortal ? _portalBasePath : _backofficeBasePath}';
+  String get _baseUrl => '${EnvironmentConfig.baseUrl}$_basePath';
 
   Future<Map<String, String>> get _headers async {
     final token = await _storage.ensureValidToken();
@@ -59,26 +56,6 @@ class StockTraceabilityRepository {
   }
 
   Future<List<Map<String, dynamic>>> getOfflineConfig() async {
-    if (_isPortal) return _getPortalOfflineConfig();
-    return _getBackofficeOfflineConfig();
-  }
-
-  Future<List<Map<String, dynamic>>> _getPortalOfflineConfig() async {
-    final url = '$_baseUrl/event-types/offline-config';
-    debugPrint('[StockTraceRepo] ==========================================');
-    debugPrint('[StockTraceRepo] PULL PORTAL STOCK OFFLINE CONFIG');
-    debugPrint('[StockTraceRepo] GET $url');
-    debugPrint('[StockTraceRepo] ==========================================');
-
-    final json = await _getApiJson(url, fallbackMessage: 'Failed to pull stock config');
-    final data = json['data'];
-    if (data is! List) {
-      throw const StockTraceabilityException('Invalid stock config response');
-    }
-    return _parseConfigCategories(data);
-  }
-
-  Future<List<Map<String, dynamic>>> _getBackofficeOfflineConfig() async {
     debugPrint('[StockTraceRepo] ==========================================');
     debugPrint('[StockTraceRepo] PULL BACKOFFICE STOCK CONFIG');
     debugPrint('[StockTraceRepo] ==========================================');
@@ -97,8 +74,13 @@ class StockTraceabilityRepository {
 
       final details = <Map<String, dynamic>>[];
       for (final event in events.whereType<Map<String, dynamic>>()) {
-        final code = _firstString(event, const ['eventCode', 'eventTypeCode', 'code']);
+        final code = _firstString(event, const [
+          'eventCode',
+          'eventTypeCode',
+          'code',
+        ]);
         if (code == null || code.isEmpty) continue;
+
         final detailUrl = '$_baseUrl/event-types/$code/details';
         final detailJson = await _getApiJson(
           detailUrl,
@@ -129,15 +111,11 @@ class StockTraceabilityRepository {
   Future<Map<String, dynamic>> pushCropEvent(
     Map<String, dynamic> payload,
   ) async {
-    final url = _isPortal
-        ? '$_baseUrl/offline-sync/crop-events'
-        : '$_baseUrl/crop-events';
-    final body = _isPortal ? payload : _toBackofficeCropEventRequest(payload);
+    final url = '$_baseUrl/crop-events';
+    final body = _toBackofficeCropEventRequest(payload);
 
     debugPrint('[StockTraceRepo] ==========================================');
-    debugPrint(_isPortal
-        ? '[StockTraceRepo] PUSH PORTAL STOCK EVENT'
-        : '[StockTraceRepo] PUSH BACKOFFICE STOCK EVENT');
+    debugPrint('[StockTraceRepo] PUSH BACKOFFICE STOCK EVENT');
     debugPrint('[StockTraceRepo] POST $url');
     _debugPrintJson('[StockTraceRepo] Payload', body);
     debugPrint('[StockTraceRepo] ==========================================');
@@ -178,14 +156,11 @@ class StockTraceabilityRepository {
       );
     }
 
-    if (!_isPortal) {
-      await _submitBackofficeFormsIfNeeded(payload, json);
-    }
+    await _submitBackofficeFormsIfNeeded(payload, json);
 
     debugPrint('[StockTraceRepo] Push accepted by server');
     return json;
   }
-
 
   Future<void> _submitBackofficeFormsIfNeeded(
     Map<String, dynamic> originalPayload,
@@ -195,7 +170,9 @@ class StockTraceabilityRepository {
     if (forms is! List || forms.isEmpty) return;
 
     final data = createResponse['data'];
-    final cropEventId = data is Map<String, dynamic> ? data['id'] as String? : null;
+    final cropEventId = data is Map<String, dynamic>
+        ? _stringValue(data['cropEventId'] ?? data['id'])
+        : null;
     if (cropEventId == null || cropEventId.isEmpty) {
       throw const StockTraceabilityException(
         'Backoffice crop event was created but no event ID was returned for form upload',
@@ -308,18 +285,6 @@ class StockTraceabilityRepository {
     return json;
   }
 
-  List<Map<String, dynamic>> _parseConfigCategories(List<dynamic> data) {
-    final categories = data.whereType<Map<String, dynamic>>().toList();
-    final eventCount = categories.fold<int>(
-      0,
-      (sum, category) => sum + ((category['events'] as List?)?.length ?? 0),
-    );
-    debugPrint(
-      '[StockTraceRepo] Parsed config: ${categories.length} categories, $eventCount events',
-    );
-    return categories;
-  }
-
   Map<String, dynamic> _toBackofficeCropEventRequest(
     Map<String, dynamic> payload,
   ) {
@@ -354,6 +319,12 @@ class StockTraceabilityRepository {
       if (value is String && value.trim().isNotEmpty) return value.trim();
     }
     return null;
+  }
+
+  String? _stringValue(Object? value) {
+    if (value == null) return null;
+    final stringValue = value.toString().trim();
+    return stringValue.isEmpty ? null : stringValue;
   }
 
   String _categoryName(String category) => switch (category) {
@@ -452,4 +423,3 @@ class StockTraceabilityException implements Exception {
   @override
   String toString() => message;
 }
-

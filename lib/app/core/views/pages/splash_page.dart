@@ -1,7 +1,8 @@
-import 'dart:async';
+﻿import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:copramis_tool/app/core/config/environment_config.dart';
 import 'package:copramis_tool/app/core/services/navigation/app_router.dart';
 import 'package:copramis_tool/app/core/services/storage/secure_storage_service.dart';
 import 'package:copramis_tool/app/core/providers/app_mode_provider.dart';
@@ -43,7 +44,7 @@ class _SplashPageState extends ConsumerState<SplashPage>
       final mode = await ref.read(appModeProvider.future);
       if (!mounted) return;
       context.go(
-        mode == AppMode.stockTraceability
+        !EnvironmentConfig.isPortalRealm && mode == AppMode.stockTraceability
             ? Routes.stockDashboard
             : Routes.dashboard,
       );
@@ -84,3 +85,4 @@ class _SplashPageState extends ConsumerState<SplashPage>
     );
   }
 }
+

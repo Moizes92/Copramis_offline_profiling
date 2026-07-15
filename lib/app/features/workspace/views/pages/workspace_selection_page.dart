@@ -1,7 +1,8 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/config/environment_config.dart';
 import '../../../../core/providers/app_mode_provider.dart';
 import '../../../../core/services/navigation/app_router.dart';
 import '../../../../core/themes/app_colors.dart';
@@ -56,14 +57,16 @@ class WorkspaceSelectionPage extends ConsumerWidget {
                 color: AppColors.secondary,
                 onTap: () => _select(context, ref, AppMode.growerPremise),
               ),
-              const SizedBox(height: 14),
-              _WorkspaceCard(
-                title: 'Stock Traceability',
-                subtitle: 'Record crop events and trace stock offline.',
-                icon: Icons.route_outlined,
-                color: AppColors.primary,
-                onTap: () => _select(context, ref, AppMode.stockTraceability),
-              ),
+              if (!EnvironmentConfig.isPortalRealm) ...[
+                const SizedBox(height: 14),
+                _WorkspaceCard(
+                  title: 'Stock Traceability',
+                  subtitle: 'Record crop events and trace stock offline.',
+                  icon: Icons.route_outlined,
+                  color: AppColors.primary,
+                  onTap: () => _select(context, ref, AppMode.stockTraceability),
+                ),
+              ],
               const Spacer(),
               Container(
                 padding: const EdgeInsets.all(14),
@@ -106,10 +109,13 @@ class WorkspaceSelectionPage extends ConsumerWidget {
     WidgetRef ref,
     AppMode mode,
   ) async {
-    await ref.read(appModeProvider.notifier).setMode(mode);
+    final selectedMode = EnvironmentConfig.isPortalRealm
+        ? AppMode.growerPremise
+        : mode;
+    await ref.read(appModeProvider.notifier).setMode(selectedMode);
     if (!context.mounted) return;
     context.go(
-      mode == AppMode.stockTraceability
+      selectedMode == AppMode.stockTraceability
           ? Routes.stockDashboard
           : Routes.dashboard,
     );
@@ -194,3 +200,5 @@ class _WorkspaceCard extends StatelessWidget {
     );
   }
 }
+
+

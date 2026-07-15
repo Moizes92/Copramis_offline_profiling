@@ -1,4 +1,4 @@
-﻿import 'package:flutter/foundation.dart';
+import 'package:flutter/foundation.dart';
 
 import '../../../core/services/database/database_constants.dart';
 import '../repositories/local_stock_traceability_repository.dart';
@@ -87,7 +87,7 @@ class StockSyncManager {
         final response = await _remoteRepo.pushCropEvent(payload);
         final data = response['data'];
         final serverId = data is Map<String, dynamic>
-            ? (data['cropEventId'] ?? data['id']) as String?
+            ? (data['cropEventId'] ?? data['id'])?.toString()
             : null;
         await _localRepo.updateSyncStatus(
           localId,

@@ -1,7 +1,8 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/config/environment_config.dart';
 import '../../core/providers/app_mode_provider.dart';
 import '../../core/services/navigation/app_router.dart';
 import '../../core/themes/app_colors.dart';
@@ -56,14 +57,16 @@ class WorkspaceSwitchSheet extends ConsumerWidget {
             selected: currentMode == AppMode.growerPremise,
             onTap: () => _selectMode(context, ref, AppMode.growerPremise),
           ),
-          const SizedBox(height: 10),
-          _WorkspaceOption(
-            title: 'Stock Traceability',
-            subtitle: 'Record crop events and trace stock activities',
-            icon: Icons.route_outlined,
-            selected: currentMode == AppMode.stockTraceability,
-            onTap: () => _selectMode(context, ref, AppMode.stockTraceability),
-          ),
+          if (!EnvironmentConfig.isPortalRealm) ...[
+            const SizedBox(height: 10),
+            _WorkspaceOption(
+              title: 'Stock Traceability',
+              subtitle: 'Record crop events and trace stock activities',
+              icon: Icons.route_outlined,
+              selected: currentMode == AppMode.stockTraceability,
+              onTap: () => _selectMode(context, ref, AppMode.stockTraceability),
+            ),
+          ],
         ],
       ),
     );
@@ -74,11 +77,14 @@ class WorkspaceSwitchSheet extends ConsumerWidget {
     WidgetRef ref,
     AppMode mode,
   ) async {
-    await ref.read(appModeProvider.notifier).setMode(mode);
+    final selectedMode = EnvironmentConfig.isPortalRealm
+        ? AppMode.growerPremise
+        : mode;
+    await ref.read(appModeProvider.notifier).setMode(selectedMode);
     if (!context.mounted) return;
     Navigator.of(context).pop();
     context.go(
-      mode == AppMode.stockTraceability
+      selectedMode == AppMode.stockTraceability
           ? Routes.stockDashboard
           : Routes.dashboard,
     );
@@ -163,3 +169,5 @@ class _WorkspaceOption extends StatelessWidget {
     );
   }
 }
+
+
