@@ -1,4 +1,6 @@
-import 'dart:ui';
+﻿import 'dart:ui';
+import 'package:copramis_tool/app/core/config/environment_config.dart';
+import 'package:copramis_tool/app/core/services/storage/secure_storage_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:copramis_tool/app/core/services/sync/push_sync_manager.dart'
@@ -6,7 +8,6 @@ import 'package:copramis_tool/app/core/services/sync/push_sync_manager.dart'
 import 'package:copramis_tool/app/core/themes/app_theme.dart';
 import 'package:copramis_tool/app/core/themes/app_colors.dart';
 import 'package:copramis_tool/app/core/providers/sync_providers.dart';
-import 'package:copramis_tool/app/core/repositories/sync_repository.dart';
 import 'package:copramis_tool/app/core/providers/data_providers.dart'
     as core_data;
 import 'package:copramis_tool/app/features/dashboard/providers/dashboard_providers.dart';
@@ -218,20 +219,20 @@ class DashboardSyncSection extends ConsumerWidget {
     // Invalidate registration form data so freshly-synced data is visible
     // without requiring a hot restart
     ref.invalidate(wardsProvider);
-    ref.invalidate(villagesByWardProvider); // ← was missing: villages by ward
+    ref.invalidate(villagesByWardProvider); // â† was missing: villages by ward
     ref.invalidate(
       locationByIdProvider,
-    ); // ← was missing: cached location lookups
+    ); // â† was missing: cached location lookups
     ref.invalidate(serviceFieldsProvider);
     ref.invalidate(requiredDocumentsProvider);
     ref.invalidate(core_data.wardsProvider);
-    ref.invalidate(core_data.villagesByWardProvider); // ← was missing (core)
+    ref.invalidate(core_data.villagesByWardProvider); // â† was missing (core)
     ref.invalidate(core_data.serviceFieldsProvider);
     ref.invalidate(core_data.activeServiceProvider);
     ref.invalidate(core_data.requiredDocumentsProvider);
     ref.invalidate(core_data.allVillagesProvider);
     ref.invalidate(core_data.allRequiredDocumentsProvider);
-    ref.invalidate(core_data.cropsProvider); // ← was missing: crops list
+    ref.invalidate(core_data.cropsProvider); // â† was missing: crops list
 
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -276,9 +277,22 @@ class DashboardSyncSection extends ConsumerWidget {
     notifier.startSync('Uploading registrations...');
 
     try {
-      final result = await executePushSync(ref);
+      String? agentId;
+      if (EnvironmentConfig.isPortalRealm) {
+        final userId = await SecureStorageService().getUserId();
+        if (userId == null || userId.isEmpty) {
+          throw Exception('Could not identify the logged-in portal user');
+        }
+        final agent = await ref.read(syncRepoProvider).getAgentInfo(userId);
+        if (!agent.eligibleForSync) {
+          throw Exception(agent.message ?? 'Agent is not eligible for sync');
+        }
+        agentId = agent.agentId;
+      }
 
-      // Sync state already updated by executePushSync — just sync the old notifier
+      final result = await executePushSync(ref, agentId: agentId);
+
+      // Sync state already updated by executePushSync â€” just sync the old notifier
       notifier.endSync(
         message: result.success
             ? (result.failedCount == 0
@@ -296,18 +310,18 @@ class DashboardSyncSection extends ConsumerWidget {
         errorRegistrationsProvider,
       ); // refresh Failed card in real-time
 
-      // Re-evaluate lock state — if no more errors, unlock automatically.
+      // Re-evaluate lock state â€” if no more errors, unlock automatically.
       await ref.read(errorLockProvider.notifier).refresh();
       final lockState = ref.read(errorLockProvider).value;
       final hasRemainingErrors = lockState?.isLocked ?? false;
 
       if (!context.mounted) return;
 
-      // ── Decide which sheet to show based purely on THIS session's result ──
+      // â”€â”€ Decide which sheet to show based purely on THIS session's result â”€â”€
       //
       // result.failedCount / result.successCount come from the session-status
       // API for this specific push, so they are always accurate for what just
-      // happened — even when there are pre-existing ERROR growers that were
+      // happened â€” even when there are pre-existing ERROR growers that were
       // not part of this push.
 
       if (result.serverUnavailable) {
@@ -341,7 +355,7 @@ class DashboardSyncSection extends ConsumerWidget {
       }
 
       if (result.failedCount > 0) {
-        // One or more records failed in THIS session — show failed/partial sheet.
+        // One or more records failed in THIS session â€” show failed/partial sheet.
         // Use session error messages (from session-status API) so the user
         // sees errors specific to what they just pushed, not old history.
         notifier.endSync(
@@ -461,10 +475,10 @@ class _PushProgressOverlayState extends ConsumerState<_PushProgressOverlay> {
     final countdown = state.countdownSeconds;
     final serverMessage = state.message;
 
-    // ── Determine heading + subtext based on current phase ─────────────────
+    // â”€â”€ Determine heading + subtext based on current phase â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     const totalWait = 15;
     const cycleSubtexts = [
-      null, // slot 0 → replaced by serverMessage
+      null, // slot 0 â†’ replaced by serverMessage
       'Processing your records on the server\u2026',
       'Making sure everything is in order\u2026',
       'Almost done, hang tight\u2026',
@@ -587,3 +601,6 @@ class _PushProgressOverlayState extends ConsumerState<_PushProgressOverlay> {
     );
   }
 }
+
+
+

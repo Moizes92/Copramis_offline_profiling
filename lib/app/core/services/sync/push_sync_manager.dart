@@ -1,4 +1,4 @@
-import 'dart:async';
+﻿import 'dart:async';
 import 'package:flutter/foundation.dart';
 import '../../models/sync/push_sync_models.dart';
 import '../../repositories/push_sync_repository.dart';
@@ -88,7 +88,7 @@ class PushSyncResult {
   final String? error;
 
   /// True when all failures were caused by a server/network error (5xx or timeout).
-  /// Records remain PENDING so the user can retry — the button stays active.
+  /// Records remain PENDING so the user can retry â€” the button stays active.
   final bool serverUnavailable;
 
   /// Message returned by the backend status response (e.g. from PushStatusResponse.message).
@@ -197,7 +197,7 @@ class PushSyncManager {
     );
   }
 
-  Future<PushSyncResult> pushPendingRegistrations() async {
+  Future<PushSyncResult> pushPendingRegistrations({String? agentId}) async {
     _isCancelled = false;
 
     try {
@@ -251,7 +251,7 @@ class PushSyncManager {
         );
 
         try {
-          final result = await _processBatch(batch);
+          final result = await _processBatch(batch, agentId: agentId);
 
           totalSuccess += result.successCount;
           totalFailed += result.failedCount;
@@ -322,7 +322,7 @@ class PushSyncManager {
       debugPrint(
         '[PushSyncManager] ==========================================',
       );
-      debugPrint('[PushSyncManager] ❌ PUSH SYNC FAILED');
+      debugPrint('[PushSyncManager] âŒ PUSH SYNC FAILED');
       debugPrint('[PushSyncManager] Error: $e');
       debugPrint('[PushSyncManager] Stack: $stackTrace');
       debugPrint(
@@ -342,8 +342,9 @@ class PushSyncManager {
 
   /// Process a single batch of registrations
   Future<_BatchResult> _processBatch(
-    List<Map<String, dynamic>> batch,
-  ) async {
+    List<Map<String, dynamic>> batch, {
+    String? agentId,
+  }) async {
     // 1. Mark as syncing
     for (final reg in batch) {
       await _localRepo.updateSyncStatus(reg['id'] as int, SyncStatus.syncing);
@@ -370,13 +371,14 @@ class PushSyncManager {
     // 4. Submit batch to server
     final submitResponse = await _pushRepo.submitBatch(
       applications: payloads,
+      agentId: agentId,
     );
 
     debugPrint(
-      '[PushSyncManager] 📨 Batch submitted, session: ${submitResponse.sessionId}',
+      '[PushSyncManager] ðŸ“¨ Batch submitted, session: ${submitResponse.sessionId}',
     );
     debugPrint(
-      '[PushSyncManager] 📨 Server upload message: ${submitResponse.message}',
+      '[PushSyncManager] ðŸ“¨ Server upload message: ${submitResponse.message}',
     );
 
     // 5. Show server's upload-accepted message while waiting before first poll
@@ -388,7 +390,7 @@ class PushSyncManager {
     // Emit a countdown tick each second so the UI can show a live countdown.
     const initialWaitSeconds = 15;
     debugPrint(
-      '[PushSyncManager] ⏳ Waiting ${initialWaitSeconds}s before first status poll...',
+      '[PushSyncManager] â³ Waiting ${initialWaitSeconds}s before first status poll...',
     );
     for (var i = initialWaitSeconds; i > 0; i--) {
       if (_isCancelled) {
@@ -409,6 +411,7 @@ class PushSyncManager {
     );
     final statusResponse = await _pollForCompletion(
       submitResponse.sessionId,
+      agentId: agentId,
     );
 
     // 7. Update local DB based on results
@@ -420,12 +423,13 @@ class PushSyncManager {
 
   /// Poll server until batch processing is complete
   Future<PushStatusResponse> _pollForCompletion(
-    String sessionId,
-  ) async {
+    String sessionId, {
+    String? agentId,
+  }) async {
     final startTime = DateTime.now();
     final maxEndTime = startTime.add(config.maxPollingDuration);
 
-    debugPrint('[PushSyncManager] ⏱️ Starting polling for session: $sessionId');
+    debugPrint('[PushSyncManager] â±ï¸ Starting polling for session: $sessionId');
     debugPrint(
       '[PushSyncManager] Max wait: ${config.maxPollingDuration.inMinutes} minutes',
     );
@@ -437,22 +441,23 @@ class PushSyncManager {
 
       final status = await _pushRepo.checkStatus(
         sessionId: sessionId,
+        agentId: agentId,
       );
 
       if (status.isComplete) {
-        debugPrint('[PushSyncManager] ✅ Polling complete: ${status.status}');
+        debugPrint('[PushSyncManager] âœ… Polling complete: ${status.status}');
         return status;
       }
 
       debugPrint(
-        '[PushSyncManager] ⏳ Still processing... waiting ${config.pollingInterval.inSeconds}s',
+        '[PushSyncManager] â³ Still processing... waiting ${config.pollingInterval.inSeconds}s',
       );
       await Future.delayed(config.pollingInterval);
     }
 
     // Timeout - return partial status
     debugPrint(
-      '[PushSyncManager] ⏰ Polling timeout after ${config.maxPollingDuration.inMinutes} minutes',
+      '[PushSyncManager] â° Polling timeout after ${config.maxPollingDuration.inMinutes} minutes',
     );
     throw PushSyncException('Server processing timed out', 0);
   }
@@ -463,7 +468,7 @@ class PushSyncManager {
     List<int> batchIds,
   ) async {
     debugPrint(
-      '[PushSyncManager] 📊 Processing status response: ${status.status}',
+      '[PushSyncManager] ðŸ“Š Processing status response: ${status.status}',
     );
 
     int successCount = 0;
@@ -566,3 +571,4 @@ class SyncStatus {
   static const synced = 'SYNCED';
   static const error = 'ERROR';
 }
+

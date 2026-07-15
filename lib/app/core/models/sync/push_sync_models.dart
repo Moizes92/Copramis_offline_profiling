@@ -1,4 +1,4 @@
-import 'package:json_annotation/json_annotation.dart';
+﻿import 'package:json_annotation/json_annotation.dart';
 part 'push_sync_models.g.dart';
 
 /// ============================================
@@ -76,7 +76,8 @@ class ApplicantPayload {
   final List<DocumentPayload>? applicantDocuments;
 
   /// Marks records created by staff/BBT users.
-  final bool staffRegistration;
+  @JsonKey(includeIfNull: false)
+  final bool? staffRegistration;
 
   const ApplicantPayload({
     required this.entityType,
@@ -89,7 +90,7 @@ class ApplicantPayload {
     this.tinNumber,
     this.location,
     this.applicantDocuments,
-    this.staffRegistration = true,
+    this.staffRegistration,
   });
 
   factory ApplicantPayload.fromJson(Map<String, dynamic> json) =>
@@ -135,7 +136,7 @@ class LocationRefPayload {
   Map<String, dynamic> toJson() => _$LocationRefPayloadToJson(this);
 }
 
-/// Farm location hierarchy — same as LocationHierarchyPayload but includes
+/// Farm location hierarchy â€” same as LocationHierarchyPayload but includes
 /// the farm boundary as a GeoJSON Polygon in [boundaryGeoJson].
 @JsonSerializable(explicitToJson: true)
 class FarmLocationHierarchyPayload {
@@ -207,12 +208,13 @@ class ApplicationDetailPayload {
   final List<FarmPayload> farms;
 
   /// Marks applications created by staff/BBT users.
-  final bool staffRegistration;
+  @JsonKey(includeIfNull: false)
+  final bool? staffRegistration;
 
   const ApplicationDetailPayload({
     this.serviceFields,
     required this.farms,
-    this.staffRegistration = true,
+    this.staffRegistration,
   });
 
   factory ApplicationDetailPayload.fromJson(Map<String, dynamic> json) =>
@@ -536,3 +538,5 @@ class SizeUnits {
   static const acres = 'ACRES';
   static const hectares = 'HECTARES';
 }
+
+

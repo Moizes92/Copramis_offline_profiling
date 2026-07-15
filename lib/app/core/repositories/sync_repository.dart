@@ -1,4 +1,4 @@
-import 'dart:async';
+﻿import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -8,18 +8,25 @@ import 'package:retry/retry.dart';
 
 import '../config/environment_config.dart';
 import '../models/sync/sync_models.dart';
+import '../models/sync/sync_status_model.dart';
 import '../services/storage/secure_storage_service.dart';
 
-/// Repository for staff/BBT profiling reference-data sync.
+/// Repository for offline profiling reference-data sync.
+///
+/// Portal realm keeps the legacy agent/certificate endpoints. Backoffice/staff
+/// realm uses the security-context staff/BBT endpoints with no certificate IDs.
 class SyncRepository {
   SyncRepository({http.Client? client}) : _client = client ?? http.Client();
 
   final http.Client _client;
   final _storage = SecureStorageService();
   static const _timeout = Duration(seconds: 30);
-  static const _basePath = '/certification/backoffice/api/v1/offline';
+  static const _portalBasePath = '/certification/portal/api/v1/offline/sync';
+  static const _staffBasePath = '/certification/backoffice/api/v1/offline';
 
-  String get _baseUrl => '${EnvironmentConfig.baseUrl}$_basePath';
+  bool get _isPortal => EnvironmentConfig.isPortalRealm;
+  String get _baseUrl =>
+      '${EnvironmentConfig.baseUrl}${_isPortal ? _portalBasePath : _staffBasePath}';
 
   Future<Map<String, String>> get _headers async {
     final token = await _storage.ensureValidToken();
@@ -40,7 +47,6 @@ class SyncRepository {
     );
   }
 
-  /// Makes an HTTP request. On 401, force-refreshes the token and retries once.
   Future<http.Response> _withTokenRetry(
     Future<http.Response> Function(Map<String, String> headers) requestFn,
   ) async {
@@ -57,9 +63,25 @@ class SyncRepository {
     });
   }
 
-  Future<LocationSyncResponse> getLocations() async {
+  Future<AgentSyncModel> getAgentInfo(String userId) async {
     final json = await _getJson(
-      '$_baseUrl/sync/locations',
+      '${EnvironmentConfig.baseUrl}$_portalBasePath/agent/$userId',
+      fallbackMessage: 'Failed to get agent information',
+    );
+    return AgentSyncModel.fromJson(json);
+  }
+
+  Future<SyncStatusModel> getSyncStatus(String certificateId) async {
+    final json = await _getJson(
+      '${EnvironmentConfig.baseUrl}$_portalBasePath/status/$certificateId',
+      fallbackMessage: 'Failed to get sync status',
+    );
+    return SyncStatusModel.fromJson(json);
+  }
+
+  Future<LocationSyncResponse> getLocations({String? certificateId}) async {
+    final json = await _getJson(
+      _syncUrl('/locations', '/sync/locations', certificateId: certificateId),
       fallbackMessage: 'Failed to get locations',
     );
     _throwIfErrorPayload(
@@ -74,9 +96,9 @@ class SyncRepository {
     return data;
   }
 
-  Future<ServiceSyncResponse> getServiceFields() async {
+  Future<ServiceSyncResponse> getServiceFields({String? certificateId}) async {
     final json = await _getJson(
-      '$_baseUrl/sync/service',
+      _syncUrl('/service', '/sync/service', certificateId: certificateId),
       fallbackMessage: 'Failed to get service fields',
     );
     _throwIfErrorPayload(
@@ -94,9 +116,13 @@ class SyncRepository {
     return data;
   }
 
-  Future<DocumentSyncResponse> getRequiredDocuments() async {
+  Future<DocumentSyncResponse> getRequiredDocuments({String? certificateId}) async {
     final json = await _getJson(
-      '$_baseUrl/sync/required-documents',
+      _syncUrl(
+        '/required-documents',
+        '/sync/required-documents',
+        certificateId: certificateId,
+      ),
       fallbackMessage: 'Failed to get required documents',
     );
     _throwIfErrorPayload(
@@ -109,9 +135,9 @@ class SyncRepository {
     return data;
   }
 
-  Future<CropSyncResponse> getCrops() async {
+  Future<CropSyncResponse> getCrops({String? certificateId}) async {
     final json = await _getJson(
-      '$_baseUrl/sync/crops',
+      _syncUrl('/crops', '/sync/crops', certificateId: certificateId),
       fallbackMessage: 'Failed to get crops',
     );
     _throwIfErrorPayload(
@@ -122,6 +148,21 @@ class SyncRepository {
     final data = CropSyncResponse.fromJson(json);
     debugPrint('[SyncRepo] Crops: ${data.crops.length} total');
     return data;
+  }
+
+  String _syncUrl(
+    String portalPath,
+    String staffPath, {
+    String? certificateId,
+  }) {
+    if (!_isPortal) return '$_baseUrl$staffPath';
+    if (certificateId == null || certificateId.isEmpty) {
+      throw SyncException('Agent certificate is required for portal sync');
+    }
+    final uri = Uri.parse('$_baseUrl$portalPath').replace(
+      queryParameters: {'certificateId': certificateId},
+    );
+    return uri.toString();
   }
 
   Future<Map<String, dynamic>> _getJson(
@@ -182,7 +223,7 @@ class SyncRepository {
   }
 
   String? _messageForStatus(int statusCode, String body) {
-    if (statusCode == 403) {
+    if (statusCode == 403 && !_isPortal) {
       return 'Your account is not assigned to a staff/BBT profiling operation.';
     }
     return _extractErrorMessage(body);

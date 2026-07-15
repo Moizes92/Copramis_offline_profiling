@@ -1,6 +1,7 @@
-import 'dart:convert';
+﻿import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
+import 'package:copramis_tool/app/core/config/environment_config.dart';
 import '../../models/sync/push_sync_models.dart';
 import '../../repositories/local/local_location_repository.dart';
 import '../../utils/geojson_helper.dart';
@@ -8,10 +9,10 @@ import '../../utils/geojson_helper.dart';
 /// Transforms local database records to API payload format
 ///
 /// Handles conversion of offline registration data including:
-/// - Profile information → Applicant payload
-/// - Farm data → Farm payloads with location hierarchy
-/// - Documents → Base64 encoded document payloads
-/// - Dynamic fields → Service field payloads
+/// - Profile information â†’ Applicant payload
+/// - Farm data â†’ Farm payloads with location hierarchy
+/// - Documents â†’ Base64 encoded document payloads
+/// - Dynamic fields â†’ Service field payloads
 class PayloadTransformer {
   final LocalLocationRepository _locationRepo;
 
@@ -29,17 +30,17 @@ class PayloadTransformer {
       '[PayloadTransformer] ------------------------------------------',
     );
     debugPrint(
-      '[PayloadTransformer] 🔄 Transforming registration ID: ${registration['id']}',
+      '[PayloadTransformer] ðŸ”„ Transforming registration ID: ${registration['id']}',
     );
 
     // Build applicant payload
     final applicant = await _buildApplicantPayload(registration);
-    debugPrint('[PayloadTransformer] ✅ Built applicant: ${applicant.name}');
+    debugPrint('[PayloadTransformer] âœ… Built applicant: ${applicant.name}');
 
     // Build application payload with farms and service fields
     final application = await _buildApplicationPayload(registration);
     debugPrint(
-      '[PayloadTransformer] ✅ Built application with ${application.farms.length} farms',
+      '[PayloadTransformer] âœ… Built application with ${application.farms.length} farms',
     );
 
     final payload = OfflineApplicationPayload(
@@ -50,7 +51,7 @@ class PayloadTransformer {
     );
 
     // Keep the payload shape visible without dumping encoded file content.
-    debugPrint('[PayloadTransformer] 📤 PAYLOAD JSON:');
+    debugPrint('[PayloadTransformer] ðŸ“¤ PAYLOAD JSON:');
     debugPrint(
       const JsonEncoder.withIndent(
         '  ',
@@ -96,6 +97,7 @@ class PayloadTransformer {
           : null,
       location: location,
       applicantDocuments: documents.isNotEmpty ? documents : null,
+      staffRegistration: EnvironmentConfig.isPortalRealm ? null : true,
     );
   }
 
@@ -103,7 +105,7 @@ class PayloadTransformer {
   Future<ApplicationDetailPayload> _buildApplicationPayload(
     Map<String, dynamic> registration,
   ) async {
-    // Build farms — pass registration for applicantId lookup
+    // Build farms â€” pass registration for applicantId lookup
     final farmsData = registration['farms'] as List<dynamic>? ?? [];
     final farms = await _buildFarms(farmsData, registration);
 
@@ -114,21 +116,22 @@ class PayloadTransformer {
     return ApplicationDetailPayload(
       farms: farms,
       serviceFields: serviceFields.isNotEmpty ? serviceFields : null,
+      staffRegistration: EnvironmentConfig.isPortalRealm ? null : true,
     );
   }
 
   /// Build location hierarchy from village ID
-  /// Traverses up the hierarchy to get region → district → council → ward → village
+  /// Traverses up the hierarchy to get region â†’ district â†’ council â†’ ward â†’ village
   Future<LocationHierarchyPayload> _buildLocationHierarchy(
     String villageId,
   ) async {
     debugPrint(
-      '[PayloadTransformer] 📍 Building location hierarchy for village: $villageId',
+      '[PayloadTransformer] ðŸ“ Building location hierarchy for village: $villageId',
     );
 
     final village = await _locationRepo.getLocationById(villageId);
     if (village == null) {
-      debugPrint('[PayloadTransformer] ⚠️ Village not found: $villageId');
+      debugPrint('[PayloadTransformer] âš ï¸ Village not found: $villageId');
       return const LocationHierarchyPayload();
     }
 
@@ -163,7 +166,7 @@ class PayloadTransformer {
       }
     }
 
-    debugPrint('[PayloadTransformer] ✅ Location hierarchy built:');
+    debugPrint('[PayloadTransformer] âœ… Location hierarchy built:');
     debugPrint('[PayloadTransformer]   Region: ${region?.name}');
     debugPrint('[PayloadTransformer]   District: ${district?.name}');
     debugPrint('[PayloadTransformer]   Council: ${council?.name}');
@@ -185,12 +188,12 @@ class PayloadTransformer {
     Map<String, dynamic>? boundaryGeoJson,
   ) async {
     debugPrint(
-      '[PayloadTransformer] 📍 Building farm location hierarchy for village: $villageId',
+      '[PayloadTransformer] ðŸ“ Building farm location hierarchy for village: $villageId',
     );
 
     final village = await _locationRepo.getLocationById(villageId);
     if (village == null) {
-      debugPrint('[PayloadTransformer] ⚠️ Village not found: $villageId');
+      debugPrint('[PayloadTransformer] âš ï¸ Village not found: $villageId');
       return FarmLocationHierarchyPayload(boundaryGeoJson: boundaryGeoJson);
     }
 
@@ -224,7 +227,7 @@ class PayloadTransformer {
       }
     }
 
-    debugPrint('[PayloadTransformer] ✅ Farm location hierarchy built:');
+    debugPrint('[PayloadTransformer] âœ… Farm location hierarchy built:');
     debugPrint('[PayloadTransformer]   Region: ${region?.name}');
     debugPrint('[PayloadTransformer]   District: ${district?.name}');
     debugPrint('[PayloadTransformer]   Council: ${council?.name}');
@@ -254,7 +257,7 @@ class PayloadTransformer {
       return [];
     }
 
-    // Grower's server_id — null on first push, backend accepts null
+    // Grower's server_id â€” null on first push, backend accepts null
     final applicantServerId = registration['server_id'] as String?;
 
     final farms = <FarmPayload>[];
@@ -273,7 +276,7 @@ class PayloadTransformer {
           geojson,
         );
       } else if (geojson != null) {
-        // No village but we have boundary — still include geo
+        // No village but we have boundary â€” still include geo
         farmLocation = FarmLocationHierarchyPayload(boundaryGeoJson: geojson);
       }
 
@@ -323,7 +326,7 @@ class PayloadTransformer {
         points = jsonDecode(boundaryData) as List<dynamic>;
       } catch (e) {
         debugPrint(
-          '[PayloadTransformer] ⚠️ Failed to parse boundary points: $e',
+          '[PayloadTransformer] âš ï¸ Failed to parse boundary points: $e',
         );
         return null;
       }
@@ -367,7 +370,7 @@ class PayloadTransformer {
       try {
         crops = jsonDecode(cropsData) as List<dynamic>;
       } catch (e) {
-        debugPrint('[PayloadTransformer] ⚠️ Failed to parse crops: $e');
+        debugPrint('[PayloadTransformer] âš ï¸ Failed to parse crops: $e');
         return null;
       }
     } else if (cropsData is List) {
@@ -392,8 +395,8 @@ class PayloadTransformer {
   /// Build document payloads with base64 encoding
   ///
   /// Handles two storage strategies:
-  /// 1. [file_path] is a real file path → read and encode the file bytes.
-  /// 2. [file_path] holds pre-encoded base64 (stored at capture time) →
+  /// 1. [file_path] is a real file path â†’ read and encode the file bytes.
+  /// 2. [file_path] holds pre-encoded base64 (stored at capture time) â†’
   ///    use the value directly. This is the strategy used for new offline
   ///    registrations where the temp-picker file may have been deleted.
   ///
@@ -413,20 +416,20 @@ class PayloadTransformer {
             final bytes = await file.readAsBytes();
             fileContent = base64Encode(bytes);
             debugPrint(
-              '[PayloadTransformer] 📄 Encoded from file: ${doc['file_name']}',
+              '[PayloadTransformer] ðŸ“„ Encoded from file: ${doc['file_name']}',
             );
           } else {
             // Strategy 2: file_path already contains base64
             fileContent = filePath;
             debugPrint(
-              '[PayloadTransformer] 📄 Using stored base64: ${doc['file_name']}',
+              '[PayloadTransformer] ðŸ“„ Using stored base64: ${doc['file_name']}',
             );
           }
         } catch (e) {
-          // file_path is not a valid path — treat as base64 directly
+          // file_path is not a valid path â€” treat as base64 directly
           fileContent = filePath;
           debugPrint(
-            '[PayloadTransformer] 📄 Using base64 (path error): ${doc['file_name']} — $e',
+            '[PayloadTransformer] ðŸ“„ Using base64 (path error): ${doc['file_name']} â€” $e',
           );
         }
       }
@@ -508,13 +511,13 @@ class PayloadTransformer {
       '[PayloadTransformer] ==========================================',
     );
     debugPrint(
-      '[PayloadTransformer] 📦 Transforming batch of ${registrations.length} registrations',
+      '[PayloadTransformer] ðŸ“¦ Transforming batch of ${registrations.length} registrations',
     );
 
     final futures = registrations.map((reg) => transformRegistration(reg));
     final results = await Future.wait(futures);
 
-    debugPrint('[PayloadTransformer] ✅ Batch transformation complete');
+    debugPrint('[PayloadTransformer] âœ… Batch transformation complete');
     debugPrint(
       '[PayloadTransformer] ==========================================',
     );
@@ -522,3 +525,5 @@ class PayloadTransformer {
     return results;
   }
 }
+
+

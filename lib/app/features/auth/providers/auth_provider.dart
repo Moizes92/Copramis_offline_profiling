@@ -1,6 +1,8 @@
-import 'package:flutter/foundation.dart';
+﻿import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:copramis_tool/app/features/auth/data/repositories/keycloak_repository.dart';
+import 'package:copramis_tool/app/core/config/environment_config.dart';
+import 'package:copramis_tool/app/core/repositories/sync_repository.dart';
 import 'package:copramis_tool/app/core/services/storage/secure_storage_service.dart';
 import 'package:copramis_tool/app/core/providers/data_providers.dart'
     as core_data;
@@ -35,11 +37,13 @@ class AuthUnauthenticated extends AuthState {}
 class AuthNotifier extends Notifier<AuthState> {
   late final KeycloakRepository _repository;
   late final SecureStorageService _storage;
+  late final SyncRepository _syncRepository;
 
   @override
   AuthState build() {
     _repository = KeycloakRepository();
     _storage = SecureStorageService();
+    _syncRepository = SyncRepository();
     return AuthInitial();
   }
 
@@ -49,7 +53,7 @@ class AuthNotifier extends Notifier<AuthState> {
     required String password,
   }) async {
     debugPrint('[Auth] ==========================================');
-    debugPrint('[Auth] 🚀 STARTING AUTH LOGIN FLOW');
+    debugPrint('[Auth] ðŸš€ STARTING AUTH LOGIN FLOW');
     debugPrint('[Auth] ==========================================');
     state = AuthLoading();
 
@@ -61,43 +65,62 @@ class AuthNotifier extends Notifier<AuthState> {
       );
 
       debugPrint('[Auth] ------------------------------------------');
-      debugPrint('[Auth] 💾 Saving tokens to secure storage...');
+      debugPrint('[Auth] ðŸ’¾ Saving tokens to secure storage...');
       // Save tokens to secure storage
       await _storage.saveAccessToken(response.accessToken);
-      debugPrint('[Auth] ✅ Access token saved');
+      debugPrint('[Auth] âœ… Access token saved');
       await _storage.saveRefreshToken(response.refreshToken);
-      debugPrint('[Auth] ✅ Refresh token saved');
+      debugPrint('[Auth] âœ… Refresh token saved');
       await _storage.clearSavedCredentials();
       debugPrint('[Auth] Cleared legacy saved credentials');
       if (response.idToken != null) {
         await _storage.saveIdToken(response.idToken!);
-        debugPrint('[Auth] ✅ ID token saved');
+        debugPrint('[Auth] âœ… ID token saved');
 
         // Debug: Show decoded ID token claims
         final userId = await _storage.getUserId();
         final agentName = await _storage.getAgentName();
         debugPrint('[Auth] ------------------------------------------');
-        debugPrint('[Auth] 👤 User ID (sub): $userId');
-        debugPrint('[Auth] 👤 User Name: $agentName');
+        debugPrint('[Auth] ðŸ‘¤ User ID (sub): $userId');
+        debugPrint('[Auth] ðŸ‘¤ User Name: $agentName');
       }
 
       // Save expiry
       final expiry = DateTime.now().add(Duration(seconds: response.expiresIn));
       await _storage.saveTokenExpiry(expiry);
       await _storage.updateLastActiveTime();
-      debugPrint('[Auth] ✅ Token expiry saved: $expiry');
+      debugPrint('[Auth] âœ… Token expiry saved: $expiry');
+      if (EnvironmentConfig.isPortalRealm) {
+        final userId = await _storage.getUserId();
+        if (userId == null || userId.isEmpty) {
+          state = AuthNotEligible(message: 'Could not identify portal user');
+          return;
+        }
+
+        final agent = await _syncRepository.getAgentInfo(userId);
+        if (!agent.eligibleForSync) {
+          state = AuthNotEligible(
+            message: agent.message ?? 'Agent is not eligible for sync',
+          );
+          return;
+        }
+      }
+
 
       // Staff/BBT authorization is validated by protected sync endpoints.
       state = AuthAuthenticated(accessToken: response.accessToken);
       debugPrint('[Auth] ==========================================');
-      debugPrint('[Auth] ✅ LOGIN COMPLETE - User authenticated!');
+      debugPrint('[Auth] âœ… LOGIN COMPLETE - User authenticated!');
       debugPrint('[Auth] ==========================================');
     } on AuthenticationException catch (e) {
       state = AuthError(message: e.message);
-      debugPrint('[Auth] ❌ Login failed: ${e.message}');
+      debugPrint('[Auth] âŒ Login failed: ${e.message}');
+    } on SyncException catch (e) {
+      state = AuthNotEligible(message: e.message);
+      debugPrint('[Auth] Portal eligibility failed: ${e.message}');
     } catch (e, stackTrace) {
       state = AuthError(message: 'An unexpected error occurred');
-      debugPrint('[Auth] ❌ Unexpected error: $e');
+      debugPrint('[Auth] âŒ Unexpected error: $e');
       debugPrint('[Auth] Stack trace: $stackTrace');
     }
   }
@@ -138,18 +161,18 @@ class AuthNotifier extends Notifier<AuthState> {
 
   /// Check if user is authenticated
   ///
-  /// Only checks locally-stored tokens — does NOT make a network call.
+  /// Only checks locally-stored tokens â€” does NOT make a network call.
   /// This ensures the app opens immediately when offline.
   /// Token validity (expiry) is handled lazily by [SecureStorageService.ensureValidToken]
   /// the first time an online feature (push/pull) is used.
   Future<bool> checkAuth() async {
     debugPrint('[Auth] ==========================================');
-    debugPrint('[Auth] 🔍 CHECKING AUTH STATUS (offline-safe)');
+    debugPrint('[Auth] ðŸ” CHECKING AUTH STATUS (offline-safe)');
     debugPrint('[Auth] ==========================================');
 
     final hasTokens = await _storage.hasTokens();
     if (!hasTokens) {
-      debugPrint('[Auth] ❌ No tokens stored — user must log in');
+      debugPrint('[Auth] âŒ No tokens stored â€” user must log in');
       state = AuthUnauthenticated();
       return false;
     }
@@ -159,7 +182,7 @@ class AuthNotifier extends Notifier<AuthState> {
     // the user performs an online action (push/pull).
     final token = await _storage.getAccessToken();
     state = AuthAuthenticated(accessToken: token!);
-    debugPrint('[Auth] ✅ Tokens found — user authenticated (offline-safe)');
+    debugPrint('[Auth] âœ… Tokens found â€” user authenticated (offline-safe)');
     return true;
   }
 }
@@ -168,3 +191,8 @@ class AuthNotifier extends Notifier<AuthState> {
 final authProvider = NotifierProvider<AuthNotifier, AuthState>(
   AuthNotifier.new,
 );
+
+
+
+
+

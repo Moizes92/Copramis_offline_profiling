@@ -1,24 +1,31 @@
-import 'dart:async';
+﻿import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:retry/retry.dart';
-import '../config/environment_config.dart';
-import '../services/storage/secure_storage_service.dart';
-import '../models/sync/push_sync_models.dart';
 
-/// Repository for push sync API operations
-/// Handles uploading offline registrations to server
+import '../config/environment_config.dart';
+import '../models/sync/push_sync_models.dart';
+import '../services/storage/secure_storage_service.dart';
+
+/// Repository for push sync API operations.
+///
+/// Portal realm uses the legacy agent-scoped upload endpoints. Backoffice/staff
+/// realm uses the staff/BBT security-context upload endpoints.
 class PushSyncRepository {
   PushSyncRepository({http.Client? client}) : _client = client ?? http.Client();
 
   final http.Client _client;
   final _storage = SecureStorageService();
   static const _timeout = Duration(seconds: 60);
-  static const _basePath = '/certification/backoffice/api/v1/offline/upload';
+  static const _portalBasePath = '/certification/portal/api/v1/offline/upload';
+  static const _staffBasePath = '/certification/backoffice/api/v1/offline/upload';
 
-  String get _baseUrl => '${EnvironmentConfig.baseUrl}$_basePath';
+  bool get _isPortal => EnvironmentConfig.isPortalRealm;
+  String get _baseUrl =>
+      '${EnvironmentConfig.baseUrl}${_isPortal ? _portalBasePath : _staffBasePath}';
 
   Future<Map<String, String>> get _headers async {
     final token = await _storage.ensureValidToken();
@@ -29,11 +36,11 @@ class PushSyncRepository {
   }
 
   Future<T> _retryRequest<T>(Future<T> Function() request) async {
-    final r = RetryOptions(
+    const options = RetryOptions(
       maxAttempts: 3,
-      delayFactor: const Duration(seconds: 2),
+      delayFactor: Duration(seconds: 2),
     );
-    return await r.retry(
+    return options.retry(
       request,
       retryIf: (e) => e is SocketException || e is TimeoutException,
     );
@@ -42,8 +49,7 @@ class PushSyncRepository {
   Future<http.Response> _withTokenRetry(
     Future<http.Response> Function(Map<String, String> headers) requestFn,
   ) async {
-    final hdrs = await _headers;
-    final response = await requestFn(hdrs);
+    final response = await requestFn(await _headers);
     if (response.statusCode != 401) return response;
 
     final newToken = await _storage.forceRefreshToken();
@@ -57,8 +63,9 @@ class PushSyncRepository {
 
   Future<PushSyncResponse> submitBatch({
     required List<OfflineApplicationPayload> applications,
+    String? agentId,
   }) async {
-    final url = '$_baseUrl/applications';
+    final url = _uploadUrl(agentId);
     final body = jsonEncode(applications.map((a) => a.toJson()).toList());
     debugPrint('[PushSyncRepo] POST $url');
     debugPrint(
@@ -117,8 +124,9 @@ class PushSyncRepository {
 
   Future<PushStatusResponse> checkStatus({
     required String sessionId,
+    String? agentId,
   }) async {
-    final url = '$_baseUrl/session-status/$sessionId';
+    final url = _statusUrl(sessionId, agentId);
     debugPrint('[PushSyncRepo] GET $url');
 
     http.Response response;
@@ -167,11 +175,36 @@ class PushSyncRepository {
     return PushStatusResponse.fromJson(_decodeJsonObject(response.body));
   }
 
-  /// Dispose the underlying HTTP client
+  String _uploadUrl(String? agentId) {
+    if (!_isPortal) return '$_baseUrl/applications';
+    if (agentId == null || agentId.isEmpty) {
+      throw const PushSyncException(
+        'Agent is required for portal upload',
+        0,
+        isRecoverable: false,
+        operation: 'upload',
+      );
+    }
+    return '$_baseUrl/applications/$agentId';
+  }
+
+  String _statusUrl(String sessionId, String? agentId) {
+    if (!_isPortal) return '$_baseUrl/session-status/$sessionId';
+    if (agentId == null || agentId.isEmpty) {
+      throw const PushSyncException(
+        'Agent is required for portal status check',
+        0,
+        isRecoverable: false,
+        operation: 'status_check',
+      );
+    }
+    return '$_baseUrl/session-status/$sessionId/$agentId';
+  }
+
   void dispose() => _client.close();
 
   String? _messageForStatus(int statusCode, String body) {
-    if (statusCode == 403) {
+    if (statusCode == 403 && !_isPortal) {
       return 'Your account is not assigned to a staff/BBT profiling operation.';
     }
     return _extractErrorMessage(body);
@@ -235,8 +268,7 @@ class PushSyncRepository {
     try {
       final json = jsonDecode(response.body);
       if (json is Map<String, dynamic>) {
-        final message =
-            _extractErrorMessageFromJson(json) ?? 'No message';
+        final message = _extractErrorMessageFromJson(json) ?? 'No message';
         debugPrint('[PushSyncRepo] Backend message: $message');
 
         final sessionId = json['sessionId'] ?? json['session_id'];
@@ -253,7 +285,6 @@ class PushSyncRepository {
       '[PushSyncRepo] Backend body: [redacted, ${response.body.length} chars]',
     );
   }
-
 }
 
 /// Exception thrown by [PushSyncRepository]

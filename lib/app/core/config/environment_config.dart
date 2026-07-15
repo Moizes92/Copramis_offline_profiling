@@ -1,4 +1,4 @@
-/// Environment Configuration for Keycloak Authentication
+﻿/// Environment Configuration for Keycloak Authentication
 ///
 /// Purpose: Centralized configuration for different environments
 /// - Reads sensitive credentials from .env file
@@ -49,6 +49,9 @@ class EnvironmentConfig {
   /// Keycloak realm from .env
   static String get realm => _getEnvValue('KEYCLOAK_REALM');
 
+  /// True when the app is configured for the legacy portal/agent realm.
+  static bool get isPortalRealm => realm.toLowerCase() == 'portal';
+
   /// Keycloak client ID from .env
   static String get clientId => _getEnvValue('KEYCLOAK_CLIENT_ID');
 
@@ -82,3 +85,4 @@ class EnvironmentConfig {
   /// Delay between retry attempts
   static const Duration retryDelay = Duration(seconds: 2);
 }
+

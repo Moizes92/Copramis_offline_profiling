@@ -1,7 +1,10 @@
-import 'dart:async';
+﻿import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:copramis_tool/app/core/config/environment_config.dart';
 import 'package:copramis_tool/app/core/repositories/local/local_repositories.dart';
+import 'package:copramis_tool/app/core/repositories/sync_repository.dart';
+import 'package:copramis_tool/app/core/services/storage/secure_storage_service.dart';
 import 'package:copramis_tool/app/core/services/sync/push_sync_manager.dart';
 
 /// Legacy queue facade that delegates to the production batch/session upload flow.
@@ -9,18 +12,24 @@ class SyncQueueProcessor {
   SyncQueueProcessor({
     PushSyncManager? pushManager,
     LocalRegistrationRepository? registrationRepo,
+    SyncRepository? syncRepo,
+    SecureStorageService? storage,
   }) : _pushManager = pushManager ?? PushSyncManager(),
-       _registrationRepo = registrationRepo ?? LocalRegistrationRepository();
+       _registrationRepo = registrationRepo ?? LocalRegistrationRepository(),
+       _syncRepo = syncRepo ?? SyncRepository(),
+       _storage = storage ?? SecureStorageService();
 
   final PushSyncManager _pushManager;
   final LocalRegistrationRepository _registrationRepo;
+  final SyncRepository _syncRepo;
+  final SecureStorageService _storage;
 
   final _progressController = StreamController<QueueProgress>.broadcast();
   Stream<QueueProgress> get progressStream => _progressController.stream;
 
   bool _isProcessing = false;
 
-  /// Process all pending registrations through staff/BBT batch upload.
+  /// Process all pending registrations through the active realm upload flow.
   Future<QueueResult> processQueue() async {
     if (_isProcessing) {
       return const QueueResult(success: false, message: 'Already processing');
@@ -32,7 +41,9 @@ class SyncQueueProcessor {
     });
 
     try {
-      final result = await _pushManager.pushPendingRegistrations();
+      final result = await _pushManager.pushPendingRegistrations(
+        agentId: await _resolvePortalAgentId(),
+      );
       _emitProgress('Queue processing complete', 100);
       return QueueResult(
         success: result.success && result.failedCount == 0,
@@ -50,6 +61,21 @@ class SyncQueueProcessor {
       await subscription.cancel();
       _isProcessing = false;
     }
+  }
+
+  Future<String?> _resolvePortalAgentId() async {
+    if (!EnvironmentConfig.isPortalRealm) return null;
+
+    final userId = await _storage.getUserId();
+    if (userId == null || userId.isEmpty) {
+      throw Exception('Could not identify the logged-in portal user');
+    }
+
+    final agent = await _syncRepo.getAgentInfo(userId);
+    if (!agent.eligibleForSync) {
+      throw Exception(agent.message ?? 'Agent is not eligible for sync');
+    }
+    return agent.agentId;
   }
 
   /// Get current queue status.

@@ -1,4 +1,4 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+﻿import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../services/sync/sync_services.dart';
 import '../services/sync/push_sync_manager.dart' as push;
 import '../repositories/push_sync_repository.dart';
@@ -21,7 +21,7 @@ final syncQueueProcessorProvider = Provider<SyncQueueProcessor>(
   (ref) => SyncQueueProcessor(),
 );
 
-/// Sync repository (staff/BBT pull sync)
+/// Sync repository (portal or staff/BBT pull sync)
 final syncRepoProvider = Provider<SyncRepository>((ref) => SyncRepository());
 
 /// Local repository providers
@@ -240,7 +240,7 @@ final pushSyncStateProvider =
     );
 
 /// Execute push sync and update state
-Future<push.PushSyncResult> executePushSync(WidgetRef ref) async {
+Future<push.PushSyncResult> executePushSync(WidgetRef ref, {String? agentId}) async {
   final manager = ref.read(pushSyncManagerProvider);
   final notifier = ref.read(pushSyncStateProvider.notifier);
 
@@ -252,7 +252,7 @@ Future<push.PushSyncResult> executePushSync(WidgetRef ref) async {
   });
 
   try {
-    final result = await manager.pushPendingRegistrations();
+    final result = await manager.pushPendingRegistrations(agentId: agentId);
 
     if (result.success && result.failedCount == 0) {
       notifier.endSync(
@@ -278,3 +278,4 @@ Future<push.PushSyncResult> executePushSync(WidgetRef ref) async {
     await subscription.cancel();
   }
 }
+

@@ -1,8 +1,10 @@
-import 'dart:async';
+﻿import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:copramis_tool/app/core/config/environment_config.dart';
 import 'package:copramis_tool/app/core/repositories/local/local_repositories.dart';
 import 'package:copramis_tool/app/core/repositories/sync_repository.dart';
+import 'package:copramis_tool/app/core/services/storage/secure_storage_service.dart';
 
 /// Sync type identifiers from API
 abstract class SyncType {
@@ -66,15 +68,39 @@ class SyncManager {
   final LocalServiceRepository _localService;
   final LocalDocumentRepository _localDocument;
   final LocalCropRepository _localCrop;
+  final _storage = SecureStorageService();
 
   final _progressController = StreamController<SyncProgress>.broadcast();
   Stream<SyncProgress> get progressStream => _progressController.stream;
 
-  /// Pull all staff/BBT reference data from server.
+  /// Pull reference data from server.
+  ///
+  /// Portal realm keeps the legacy agent/certificate flow. Staff/BBT realms use
+  /// the new security-context endpoints and surface authorization from 403s.
   Future<SyncResult> pullData() async {
     try {
-      debugPrint('[SyncManager] Starting staff/BBT reference sync');
+      debugPrint('[SyncManager] Starting reference sync');
       _emitProgress('Preparing sync...', 0);
+
+      String? certificateId;
+      var syncScopeId = _staffSyncScopeId;
+
+      if (EnvironmentConfig.isPortalRealm) {
+        final userId = await _storage.getUserId();
+        if (userId == null || userId.isEmpty) {
+          throw SyncException('Could not identify the logged-in portal user');
+        }
+
+        final agent = await _syncRepo.getAgentInfo(userId);
+        if (!agent.eligibleForSync) {
+          throw SyncException(agent.message ?? 'Agent is not eligible for sync');
+        }
+
+        certificateId = agent.certificateId;
+        syncScopeId = certificateId;
+        final status = await _syncRepo.getSyncStatus(certificateId);
+        await _localSync.saveSyncStatus(status, certificateId);
+      }
 
       final localEmpty = await isLocalDataEmpty();
       final types = const [
@@ -95,10 +121,10 @@ class SyncManager {
         final type = types[i];
         final progress = 10 + ((i + 1) / types.length * 85).round();
         _emitProgress('Downloading ${_labelFor(type)}...', progress);
-        final records = await _syncType(type);
+        final records = await _syncType(type, certificateId: certificateId);
         totalRecords += records;
         syncedTypes.add(type);
-        await _localSync.updateLastSync(_staffSyncScopeId, type);
+        await _localSync.updateLastSync(syncScopeId, type);
       }
 
       _emitProgress('Sync complete!', 100);
@@ -115,25 +141,25 @@ class SyncManager {
     }
   }
 
-  Future<int> _syncType(String type) async {
+  Future<int> _syncType(String type, {String? certificateId}) async {
     switch (type) {
       case SyncType.locations:
-        final response = await _syncRepo.getLocations();
+        final response = await _syncRepo.getLocations(certificateId: certificateId);
         await _localLocation.clearAndSaveLocations(response.allLocations);
         return response.allLocations.length;
 
       case SyncType.services:
-        final response = await _syncRepo.getServiceFields();
+        final response = await _syncRepo.getServiceFields(certificateId: certificateId);
         await _localService.saveServiceWithFields(response);
         return response.requiredFields.length + 1;
 
       case SyncType.documents:
-        final response = await _syncRepo.getRequiredDocuments();
+        final response = await _syncRepo.getRequiredDocuments(certificateId: certificateId);
         await _localDocument.clearAndSaveDocuments(response.documents);
         return response.documents.length;
 
       case SyncType.crops:
-        final cropResponse = await _syncRepo.getCrops();
+        final cropResponse = await _syncRepo.getCrops(certificateId: certificateId);
         await _localCrop.clearAndSaveCrops(cropResponse.crops);
         return cropResponse.crops.length;
 
@@ -190,3 +216,6 @@ class SyncProgress {
   final int percent;
   const SyncProgress({required this.message, required this.percent});
 }
+
+
+
