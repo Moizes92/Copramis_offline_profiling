@@ -7,7 +7,7 @@ import '../services/database/database_service.dart';
 import '../repositories/local/local_repositories.dart';
 import '../services/storage/secure_storage_service.dart';
 
-/// Agent name provider from Keycloak token
+/// User display name provider from Keycloak token
 final agentNameProvider = FutureProvider<String?>((ref) async {
   final storage = SecureStorageService();
   return storage.getAgentName();
@@ -21,7 +21,7 @@ final syncQueueProcessorProvider = Provider<SyncQueueProcessor>(
   (ref) => SyncQueueProcessor(),
 );
 
-/// Sync repository (pull sync / agent info)
+/// Sync repository (staff/BBT pull sync)
 final syncRepoProvider = Provider<SyncRepository>((ref) => SyncRepository());
 
 /// Local repository providers
@@ -240,10 +240,7 @@ final pushSyncStateProvider =
     );
 
 /// Execute push sync and update state
-Future<push.PushSyncResult> executePushSync(
-  WidgetRef ref,
-  String certificateId,
-) async {
+Future<push.PushSyncResult> executePushSync(WidgetRef ref) async {
   final manager = ref.read(pushSyncManagerProvider);
   final notifier = ref.read(pushSyncStateProvider.notifier);
 
@@ -255,7 +252,7 @@ Future<push.PushSyncResult> executePushSync(
   });
 
   try {
-    final result = await manager.pushPendingRegistrations(certificateId);
+    final result = await manager.pushPendingRegistrations();
 
     if (result.success && result.failedCount == 0) {
       notifier.endSync(

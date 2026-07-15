@@ -1,23 +1,25 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:retry/retry.dart';
-import '../config/environment_config.dart';
-import '../services/storage/secure_storage_service.dart';
-import '../models/sync/sync_models.dart';
 
-/// Repository for sync API operations
+import '../config/environment_config.dart';
+import '../models/sync/sync_models.dart';
+import '../services/storage/secure_storage_service.dart';
+
+/// Repository for staff/BBT profiling reference-data sync.
 class SyncRepository {
   SyncRepository({http.Client? client}) : _client = client ?? http.Client();
 
   final http.Client _client;
   final _storage = SecureStorageService();
   static const _timeout = Duration(seconds: 30);
-  static const _basePath = '/certification/portal/api/v1/offline/sync';
+  static const _basePath = '/certification/backoffice/api/v1/offline';
 
-  String get _syncUrl => '${EnvironmentConfig.baseUrl}$_basePath';
+  String get _baseUrl => '${EnvironmentConfig.baseUrl}$_basePath';
 
   Future<Map<String, String>> get _headers async {
     final token = await _storage.ensureValidToken();
@@ -28,11 +30,11 @@ class SyncRepository {
   }
 
   Future<T> _retryRequest<T>(Future<T> Function() request) async {
-    final r = RetryOptions(
+    const options = RetryOptions(
       maxAttempts: 3,
-      delayFactor: const Duration(seconds: 1),
+      delayFactor: Duration(seconds: 1),
     );
-    return await r.retry(
+    return options.retry(
       request,
       retryIf: (e) => e is SocketException || e is TimeoutException,
     );
@@ -42,134 +44,24 @@ class SyncRepository {
   Future<http.Response> _withTokenRetry(
     Future<http.Response> Function(Map<String, String> headers) requestFn,
   ) async {
-    final hdrs = await _headers;
-    final response = await requestFn(hdrs);
+    final response = await requestFn(await _headers);
     if (response.statusCode != 401) return response;
-    debugPrint('[SyncRepo] 🔄 401 — force-refreshing token and retrying...');
+
+    debugPrint('[SyncRepo] 401 - refreshing token and retrying');
     final newToken = await _storage.forceRefreshToken();
     if (newToken == null) return response;
-    debugPrint('[SyncRepo] 🔁 Retrying with new token...');
+
     return requestFn({
       'Content-Type': 'application/json',
       'Authorization': 'Bearer $newToken',
     });
   }
 
-  /// Get agent info by user ID (from Keycloak token)
-  Future<AgentSyncModel> getAgentInfo() async {
-    debugPrint('[SyncRepo] ==========================================');
-    debugPrint('[SyncRepo] 🎫 GET AGENT INFO (CERTIFICATE)');
-    debugPrint('[SyncRepo] ==========================================');
-    final userId = await _storage.getUserId();
-    if (userId == null) {
-      debugPrint('[SyncRepo] ❌ User not authenticated - no userId');
-      throw SyncException('User not authenticated', 401);
-    }
-    debugPrint('[SyncRepo] User ID from token: $userId');
-    final url = '$_syncUrl/agent/$userId';
-    debugPrint('[SyncRepo] Full URL: $url');
-    debugPrint('[SyncRepo] Base URL: ${EnvironmentConfig.baseUrl}');
-    debugPrint('[SyncRepo] 📡 Making GET request...');
-    debugPrint('[SyncRepo] Headers: [Content-Type, Authorization]');
-
-    http.Response response;
-    try {
-      debugPrint('[SyncRepo] Full Endpoint: $url');
-      response = await _withTokenRetry(
-        (h) => _retryRequest(
-          () => _client.get(Uri.parse(url), headers: h).timeout(_timeout),
-        ),
-      );
-
-      debugPrint('[SyncRepo] ------------------------------------------');
-      debugPrint('[SyncRepo] ✅ Response received');
-      debugPrint('[SyncRepo] Full Endpoint: $url');
-      debugPrint('[SyncRepo] Status Code: ${response.statusCode}');
-      debugPrint('[SyncRepo] Response Headers: ${response.headers}');
-      debugPrint('[SyncRepo] Response Body: [redacted, ${response.body.length} chars]');
-      debugPrint('[SyncRepo] ------------------------------------------');
-    } catch (e, stackTrace) {
-      debugPrint('[SyncRepo] ------------------------------------------');
-      debugPrint('[SyncRepo] ❌ REQUEST FAILED');
-      debugPrint('[SyncRepo] Full Endpoint: $url');
-      debugPrint('[SyncRepo] Error Type: ${e.runtimeType}');
-      debugPrint('[SyncRepo] Error Message: $e');
-      debugPrint(
-        '[SyncRepo] Status Code: N/A (request failed before response)',
-      );
-      debugPrint('[SyncRepo] Response Body: N/A');
-      debugPrint('[SyncRepo] Stack Trace: $stackTrace');
-      debugPrint('[SyncRepo] ------------------------------------------');
-      rethrow;
-    }
-
-    if (response.statusCode != 200) {
-      debugPrint('[SyncRepo] ❌ Agent not found or not eligible');
-      debugPrint('[SyncRepo] Status Code: ${response.statusCode}');
-      debugPrint('[SyncRepo] Response Body: [redacted, ${response.body.length} chars]');
-      throw SyncException(
-        _extractErrorMessage(response.body) ?? 'Agent not found or not eligible',
-        response.statusCode,
-      );
-    }
-
-    final agent = AgentSyncModel.fromJson(_decodeJsonObject(response.body));
-    debugPrint('[SyncRepo] ✅ CERTIFICATE RETRIEVED!');
-    debugPrint('[SyncRepo] 👤 Agent Name: ${agent.name}');
-    debugPrint('[SyncRepo] 🆔 Agent ID: ${agent.agentId}');
-    debugPrint('[SyncRepo] 🎫 Certificate ID: ${agent.certificateId}');
-    debugPrint('[SyncRepo] 📜 Certificate Number: ${agent.certificateNumber}');
-    debugPrint('[SyncRepo] ✔️ Status: ${agent.status}');
-    debugPrint('[SyncRepo] 🔄 Eligible for Sync: ${agent.eligibleForSync}');
-    debugPrint('[SyncRepo] ==========================================');
-    return agent;
-  }
-
-  /// Get sync status for agent
-  Future<SyncStatusModel> getSyncStatus(String certificateId) async {
-    debugPrint('[SyncRepo] ========== GET SYNC STATUS ==========');
-    final url = '$_syncUrl/status/$certificateId';
-    debugPrint('[SyncRepo] 📡 GET $url');
-    final response = await _withTokenRetry(
-      (h) => _retryRequest(
-        () => _client.get(Uri.parse(url), headers: h).timeout(_timeout),
-      ),
+  Future<LocationSyncResponse> getLocations() async {
+    final json = await _getJson(
+      '$_baseUrl/sync/locations',
+      fallbackMessage: 'Failed to get locations',
     );
-    debugPrint('[SyncRepo] Response status: ${response.statusCode}');
-    debugPrint('[SyncRepo] Response body: [redacted, ${response.body.length} chars]');
-    if (response.statusCode != 200) {
-      debugPrint('[SyncRepo] ❌ Failed to get sync status');
-      throw SyncException(
-        _extractErrorMessage(response.body) ?? 'Failed to get sync status',
-        response.statusCode,
-      );
-    }
-    final status = SyncStatusModel.fromJson(_decodeJsonObject(response.body));
-    debugPrint(
-      '[SyncRepo] ✅ Status: ${status.status}, RequiresResync: ${status.requiresResync}, PendingTypes: ${status.pendingSyncTypes}',
-    );
-    return status;
-  }
-
-  /// Get locations for sync
-  Future<LocationSyncResponse> getLocations(String certificateId) async {
-    debugPrint('[SyncRepo] ========== GET LOCATIONS ==========');
-    final url = '$_syncUrl/locations?certificateId=$certificateId';
-    debugPrint('[SyncRepo] 📡 GET $url');
-    final response = await _withTokenRetry(
-      (h) => _retryRequest(
-        () => _client.get(Uri.parse(url), headers: h).timeout(_timeout),
-      ),
-    );
-    debugPrint('[SyncRepo] Response status: ${response.statusCode}');
-    if (response.statusCode != 200) {
-      debugPrint('[SyncRepo] ❌ Failed to get locations');
-      throw SyncException(
-        _extractErrorMessage(response.body) ?? 'Failed to get locations',
-        response.statusCode,
-      );
-    }
-    final json = _decodeJsonObject(response.body);
     _throwIfErrorPayload(
       json,
       expectedKeys: const ['wardHierarchy', 'villages'],
@@ -177,30 +69,16 @@ class SyncRepository {
     );
     final data = LocationSyncResponse.fromJson(json);
     debugPrint(
-      '[SyncRepo] ✅ Locations: ${data.wardHierarchy.length} hierarchy, ${data.villages.length} villages',
+      '[SyncRepo] Locations: ${data.wardHierarchy.length} hierarchy, ${data.villages.length} villages',
     );
     return data;
   }
 
-  /// Get service and required fields
-  Future<ServiceSyncResponse> getServiceFields(String certificateId) async {
-    debugPrint('[SyncRepo] ========== GET SERVICE FIELDS ==========');
-    final url = '$_syncUrl/service?certificateId=$certificateId';
-    debugPrint('[SyncRepo] 📡 GET $url');
-    final response = await _withTokenRetry(
-      (h) => _retryRequest(
-        () => _client.get(Uri.parse(url), headers: h).timeout(_timeout),
-      ),
+  Future<ServiceSyncResponse> getServiceFields() async {
+    final json = await _getJson(
+      '$_baseUrl/sync/service',
+      fallbackMessage: 'Failed to get service fields',
     );
-    debugPrint('[SyncRepo] Response status: ${response.statusCode}');
-    if (response.statusCode != 200) {
-      debugPrint('[SyncRepo] ❌ Failed to get service fields');
-      throw SyncException(
-        _extractErrorMessage(response.body) ?? 'Failed to get service fields',
-        response.statusCode,
-      );
-    }
-    final json = _decodeJsonObject(response.body);
     _throwIfErrorPayload(
       json,
       expectedKeys: const ['service', 'requiredFields'],
@@ -211,90 +89,64 @@ class SyncRepository {
     }
     final data = ServiceSyncResponse.fromJson(json);
     debugPrint(
-      '[SyncRepo] ✅ Service: ${data.service.name}, Fields: ${data.requiredFields.length}',
+      '[SyncRepo] Service: ${data.service.name}, fields: ${data.requiredFields.length}',
     );
     return data;
   }
 
-  /// Get required documents
-  Future<DocumentSyncResponse> getRequiredDocuments(
-    String certificateId,
-  ) async {
-    debugPrint('[SyncRepo] ========== GET REQUIRED DOCUMENTS ==========');
-    final url = '$_syncUrl/required-documents?certificateId=$certificateId';
-    debugPrint('[SyncRepo] 📡 GET $url');
-    final response = await _withTokenRetry(
-      (h) => _retryRequest(
-        () => _client.get(Uri.parse(url), headers: h).timeout(_timeout),
-      ),
+  Future<DocumentSyncResponse> getRequiredDocuments() async {
+    final json = await _getJson(
+      '$_baseUrl/sync/required-documents',
+      fallbackMessage: 'Failed to get required documents',
     );
-    debugPrint('[SyncRepo] Response status: ${response.statusCode}');
-    if (response.statusCode != 200) {
-      debugPrint('[SyncRepo] ❌ Failed to get required documents');
-      throw SyncException(
-        _extractErrorMessage(response.body) ??
-            'Failed to get required documents',
-        response.statusCode,
-      );
-    }
-    final json = _decodeJsonObject(response.body);
     _throwIfErrorPayload(
       json,
       expectedKeys: const ['documents'],
       fallbackMessage: 'Failed to get required documents',
     );
     final data = DocumentSyncResponse.fromJson(json);
-    debugPrint('[SyncRepo] ✅ Documents: ${data.documents.length} required');
+    debugPrint('[SyncRepo] Documents: ${data.documents.length} required');
     return data;
   }
 
-  /// Get crops for sync
-  Future<CropSyncResponse> getCrops(String certificateId) async {
-    debugPrint('[SyncRepo] ========== GET CROPS ==========');
-    final url = '$_syncUrl/crops?certificateId=$certificateId';
-    debugPrint('[SyncRepo] 📡 GET $url');
-    final response = await _withTokenRetry(
-      (h) => _retryRequest(
-        () => _client.get(Uri.parse(url), headers: h).timeout(_timeout),
-      ),
+  Future<CropSyncResponse> getCrops() async {
+    final json = await _getJson(
+      '$_baseUrl/sync/crops',
+      fallbackMessage: 'Failed to get crops',
     );
-    debugPrint('[SyncRepo] Response status: ${response.statusCode}');
-    if (response.statusCode != 200) {
-      debugPrint('[SyncRepo] ❌ Failed to get crops');
-      throw SyncException(
-        _extractErrorMessage(response.body) ?? 'Failed to get crops',
-        response.statusCode,
-      );
-    }
-    final json = _decodeJsonObject(response.body);
     _throwIfErrorPayload(
       json,
       expectedKeys: const ['crops'],
       fallbackMessage: 'Failed to get crops',
     );
     final data = CropSyncResponse.fromJson(json);
-    debugPrint('[SyncRepo] ✅ Crops: ${data.crops.length} total');
+    debugPrint('[SyncRepo] Crops: ${data.crops.length} total');
     return data;
   }
 
-  /// Push registration to server (for future implementation)
-  Future<Map<String, dynamic>> pushRegistration(
-    Map<String, dynamic> payload,
-  ) async {
-    final response = await _withTokenRetry(
-      (h) => _retryRequest(
-        () => _client
-            .post(
-              Uri.parse('$_syncUrl/registrations'),
-              headers: h,
-              body: jsonEncode(payload),
-            )
-            .timeout(_timeout),
-      ),
-    );
-    if (response.statusCode != 200 && response.statusCode != 201) {
+  Future<Map<String, dynamic>> _getJson(
+    String url, {
+    required String fallbackMessage,
+  }) async {
+    debugPrint('[SyncRepo] GET $url');
+    final http.Response response;
+    try {
+      response = await _withTokenRetry(
+        (headers) => _retryRequest(
+          () => _client.get(Uri.parse(url), headers: headers).timeout(_timeout),
+        ),
+      );
+    } on SocketException catch (e) {
+      throw SyncException('Network error: $e', 0);
+    } on TimeoutException {
+      throw SyncException('Request timed out', 0);
+    }
+
+    debugPrint('[SyncRepo] HTTP ${response.statusCode}');
+    if (response.statusCode != 200) {
       throw SyncException(
-        _extractErrorMessage(response.body) ?? 'Failed to push registration',
+        _messageForStatus(response.statusCode, response.body) ??
+            fallbackMessage,
         response.statusCode,
         _tryDecodeJson(response.body),
       );
@@ -306,9 +158,7 @@ class SyncRepository {
     try {
       final decoded = jsonDecode(body);
       if (decoded is Map<String, dynamic>) return decoded;
-    } catch (_) {
-      // Throw a repository-specific exception below.
-    }
+    } catch (_) {}
     throw SyncException('Invalid response from server');
   }
 
@@ -331,15 +181,20 @@ class SyncRepository {
     }
   }
 
+  String? _messageForStatus(int statusCode, String body) {
+    if (statusCode == 403) {
+      return 'Your account is not assigned to a staff/BBT profiling operation.';
+    }
+    return _extractErrorMessage(body);
+  }
+
   String? _extractErrorMessage(String body) {
     try {
       final decoded = jsonDecode(body);
       if (decoded is Map<String, dynamic>) {
         return _extractErrorMessageFromJson(decoded);
       }
-    } catch (_) {
-      // Non-JSON error bodies are ignored here to avoid showing HTML to users.
-    }
+    } catch (_) {}
     return null;
   }
 

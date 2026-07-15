@@ -254,12 +254,11 @@ class DashboardSyncSection extends ConsumerWidget {
   }
 
   Future<void> _handlePushData(BuildContext context, WidgetRef ref) async {
-    final syncRepo = ref.read(syncRepoProvider);
     final notifier = ref.read(syncStateProvider.notifier);
     final pushNotifier = ref.read(pushSyncStateProvider.notifier);
 
-    notifier.startSync('Preparing upload…');
-    pushNotifier.startSync('Checking credentials…');
+    notifier.startSync('Preparing upload...');
+    pushNotifier.startSync('Preparing upload...');
 
     if (context.mounted) {
       showGeneralDialog<void>(
@@ -274,36 +273,10 @@ class DashboardSyncSection extends ConsumerWidget {
       await Future.delayed(Duration.zero);
     }
 
-    String certificateId;
-    try {
-      final agent = await syncRepo.getAgentInfo();
-      certificateId = agent.certificateId;
-    } catch (e) {
-      final errorMessage = e is SyncException
-          ? e.message
-          : 'Failed to get agent certificate';
-      notifier.endSync(error: errorMessage);
-      // Dismiss the overlay via the pushSyncStateProvider listener.
-      pushNotifier.endSync(error: errorMessage);
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(errorMessage),
-            backgroundColor: AppColors.destructive,
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-          ),
-        );
-      }
-      return;
-    }
-
-    notifier.startSync('Uploading registrations…');
+    notifier.startSync('Uploading registrations...');
 
     try {
-      final result = await executePushSync(ref, certificateId);
+      final result = await executePushSync(ref);
 
       // Sync state already updated by executePushSync — just sync the old notifier
       notifier.endSync(

@@ -75,6 +75,9 @@ class ApplicantPayload {
   /// Uploaded documents
   final List<DocumentPayload>? applicantDocuments;
 
+  /// Marks records created by staff/BBT users.
+  final bool staffRegistration;
+
   const ApplicantPayload({
     required this.entityType,
     required this.name,
@@ -86,6 +89,7 @@ class ApplicantPayload {
     this.tinNumber,
     this.location,
     this.applicantDocuments,
+    this.staffRegistration = true,
   });
 
   factory ApplicantPayload.fromJson(Map<String, dynamic> json) =>
@@ -202,7 +206,14 @@ class ApplicationDetailPayload {
   /// Farm information
   final List<FarmPayload> farms;
 
-  const ApplicationDetailPayload({this.serviceFields, required this.farms});
+  /// Marks applications created by staff/BBT users.
+  final bool staffRegistration;
+
+  const ApplicationDetailPayload({
+    this.serviceFields,
+    required this.farms,
+    this.staffRegistration = true,
+  });
 
   factory ApplicationDetailPayload.fromJson(Map<String, dynamic> json) =>
       _$ApplicationDetailPayloadFromJson(json);

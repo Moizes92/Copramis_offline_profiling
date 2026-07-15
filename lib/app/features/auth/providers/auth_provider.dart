@@ -2,7 +2,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:copramis_tool/app/features/auth/data/repositories/keycloak_repository.dart';
 import 'package:copramis_tool/app/core/services/storage/secure_storage_service.dart';
-import 'package:copramis_tool/app/core/repositories/sync_repository.dart';
 import 'package:copramis_tool/app/core/providers/data_providers.dart'
     as core_data;
 import 'package:copramis_tool/app/features/grower_registration/providers/registration_data_providers.dart'
@@ -36,13 +35,11 @@ class AuthUnauthenticated extends AuthState {}
 class AuthNotifier extends Notifier<AuthState> {
   late final KeycloakRepository _repository;
   late final SecureStorageService _storage;
-  late final SyncRepository _syncRepository;
 
   @override
   AuthState build() {
     _repository = KeycloakRepository();
     _storage = SecureStorageService();
-    _syncRepository = SyncRepository();
     return AuthInitial();
   }
 
@@ -81,7 +78,7 @@ class AuthNotifier extends Notifier<AuthState> {
         final agentName = await _storage.getAgentName();
         debugPrint('[Auth] ------------------------------------------');
         debugPrint('[Auth] 👤 User ID (sub): $userId');
-        debugPrint('[Auth] 👤 Agent Name: $agentName');
+        debugPrint('[Auth] 👤 User Name: $agentName');
       }
 
       // Save expiry
@@ -89,65 +86,8 @@ class AuthNotifier extends Notifier<AuthState> {
       await _storage.saveTokenExpiry(expiry);
       await _storage.updateLastActiveTime();
       debugPrint('[Auth] ✅ Token expiry saved: $expiry');
-
-      // Validate agent eligibility
-      debugPrint('[Auth] ------------------------------------------');
-      debugPrint('[Auth] 🔍 Validating agent eligibility...');
-      try {
-        final userId = await _storage.getUserId();
-        if (userId == null || userId.isEmpty) {
-          state = AuthNotEligible(
-            message: 'Unable to retrieve user information from login token.',
-          );
-          debugPrint('[Auth] ❌ No user ID found in token');
-          return;
-        }
-
-        debugPrint('[Auth] 📡 Calling agent API for userId: $userId');
-        final agentInfo = await _syncRepository.getAgentInfo();
-
-        debugPrint('[Auth] 🔍 Checking eligibleForSync field...');
-        debugPrint('[Auth] Agent status: ${agentInfo.status}');
-        debugPrint('[Auth] Eligible for sync: ${agentInfo.eligibleForSync}');
-
-        if (!agentInfo.eligibleForSync) {
-          state = AuthNotEligible(
-            message:
-                agentInfo.message ??
-                'We detected you have an account but you have no permission to be a profiling agent.',
-          );
-          debugPrint('[Auth] ❌ Agent NOT eligible for profiling');
-          debugPrint('[Auth] Message: ${agentInfo.message}');
-          return;
-        }
-
-        debugPrint('[Auth] ✅ Agent eligible for profiling!');
-        debugPrint('[Auth] Certificate ID: ${agentInfo.certificateId}');
-      } on SyncException catch (e, stackTrace) {
-        debugPrint('[Auth] ==========================================');
-        debugPrint('[Auth] AGENT VALIDATION FAILED');
-        debugPrint('[Auth] ==========================================');
-        debugPrint('[Auth] Error Type: ${e.runtimeType}');
-        debugPrint('[Auth] Error Details: ${e.message}');
-        debugPrint('[Auth] Stack Trace: $stackTrace');
-        debugPrint('[Auth] ==========================================');
-        state = AuthNotEligible(message: e.message);
-        return;
-      } catch (e, stackTrace) {
-        debugPrint('[Auth] ==========================================');
-        debugPrint('[Auth] ❌ AGENT VALIDATION FAILED');
-        debugPrint('[Auth] ==========================================');
-        debugPrint('[Auth] Error Type: ${e.runtimeType}');
-        debugPrint('[Auth] Error Details: $e');
-        debugPrint('[Auth] Stack Trace: $stackTrace');
-        debugPrint('[Auth] ==========================================');
-        state = AuthNotEligible(
-          message:
-              'Unable to validate agent eligibility. Please contact support. Call: 0800117777',
-        );
-        return;
-      }
-
+
+      // Staff/BBT authorization is validated by protected sync endpoints.
       state = AuthAuthenticated(accessToken: response.accessToken);
       debugPrint('[Auth] ==========================================');
       debugPrint('[Auth] ✅ LOGIN COMPLETE - User authenticated!');

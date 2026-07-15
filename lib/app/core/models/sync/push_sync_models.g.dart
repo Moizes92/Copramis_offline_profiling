@@ -46,6 +46,7 @@ ApplicantPayload _$ApplicantPayloadFromJson(Map<String, dynamic> json) =>
       applicantDocuments: (json['applicantDocuments'] as List<dynamic>?)
           ?.map((e) => DocumentPayload.fromJson(e as Map<String, dynamic>))
           .toList(),
+      staffRegistration: json['staffRegistration'] as bool? ?? true,
     );
 
 Map<String, dynamic> _$ApplicantPayloadToJson(ApplicantPayload instance) =>
@@ -62,6 +63,7 @@ Map<String, dynamic> _$ApplicantPayloadToJson(ApplicantPayload instance) =>
       'applicantDocuments': instance.applicantDocuments
           ?.map((e) => e.toJson())
           .toList(),
+      'staffRegistration': instance.staffRegistration,
     };
 
 LocationHierarchyPayload _$LocationHierarchyPayloadFromJson(
@@ -159,6 +161,7 @@ ApplicationDetailPayload _$ApplicationDetailPayloadFromJson(
   farms: (json['farms'] as List<dynamic>)
       .map((e) => FarmPayload.fromJson(e as Map<String, dynamic>))
       .toList(),
+  staffRegistration: json['staffRegistration'] as bool? ?? true,
 );
 
 Map<String, dynamic> _$ApplicationDetailPayloadToJson(
@@ -166,6 +169,7 @@ Map<String, dynamic> _$ApplicationDetailPayloadToJson(
 ) => <String, dynamic>{
   'serviceFields': instance.serviceFields?.map((e) => e.toJson()).toList(),
   'farms': instance.farms.map((e) => e.toJson()).toList(),
+  'staffRegistration': instance.staffRegistration,
 };
 
 ServiceFieldPayload _$ServiceFieldPayloadFromJson(Map<String, dynamic> json) =>

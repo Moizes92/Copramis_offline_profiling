@@ -197,7 +197,7 @@ class PushSyncManager {
     );
   }
 
-  Future<PushSyncResult> pushPendingRegistrations(String certificateId) async {
+  Future<PushSyncResult> pushPendingRegistrations() async {
     _isCancelled = false;
 
     try {
@@ -251,7 +251,7 @@ class PushSyncManager {
         );
 
         try {
-          final result = await _processBatch(batch, certificateId);
+          final result = await _processBatch(batch);
 
           totalSuccess += result.successCount;
           totalFailed += result.failedCount;
@@ -343,7 +343,6 @@ class PushSyncManager {
   /// Process a single batch of registrations
   Future<_BatchResult> _processBatch(
     List<Map<String, dynamic>> batch,
-    String certificateId,
   ) async {
     // 1. Mark as syncing
     for (final reg in batch) {
@@ -370,7 +369,6 @@ class PushSyncManager {
 
     // 4. Submit batch to server
     final submitResponse = await _pushRepo.submitBatch(
-      certificateId: certificateId,
       applications: payloads,
     );
 
@@ -411,7 +409,6 @@ class PushSyncManager {
     );
     final statusResponse = await _pollForCompletion(
       submitResponse.sessionId,
-      certificateId,
     );
 
     // 7. Update local DB based on results
@@ -424,7 +421,6 @@ class PushSyncManager {
   /// Poll server until batch processing is complete
   Future<PushStatusResponse> _pollForCompletion(
     String sessionId,
-    String certificateId,
   ) async {
     final startTime = DateTime.now();
     final maxEndTime = startTime.add(config.maxPollingDuration);
@@ -441,7 +437,6 @@ class PushSyncManager {
 
       final status = await _pushRepo.checkStatus(
         sessionId: sessionId,
-        certificateId: certificateId,
       );
 
       if (status.isComplete) {

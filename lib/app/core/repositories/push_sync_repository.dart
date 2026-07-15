@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
@@ -16,7 +16,7 @@ class PushSyncRepository {
   final http.Client _client;
   final _storage = SecureStorageService();
   static const _timeout = Duration(seconds: 60);
-  static const _basePath = '/certification/portal/api/v1/offline/upload';
+  static const _basePath = '/certification/backoffice/api/v1/offline/upload';
 
   String get _baseUrl => '${EnvironmentConfig.baseUrl}$_basePath';
 
@@ -56,10 +56,9 @@ class PushSyncRepository {
   }
 
   Future<PushSyncResponse> submitBatch({
-    required String certificateId,
     required List<OfflineApplicationPayload> applications,
   }) async {
-    final url = '$_baseUrl/applications/$certificateId';
+    final url = '$_baseUrl/applications';
     final body = jsonEncode(applications.map((a) => a.toJson()).toList());
     debugPrint('[PushSyncRepo] POST $url');
     debugPrint(
@@ -108,7 +107,7 @@ class PushSyncRepository {
 
     if (response.statusCode != 200 && response.statusCode != 202) {
       final msg =
-          _extractErrorMessage(response.body) ??
+          _messageForStatus(response.statusCode, response.body) ??
           'Failed to submit batch (${response.statusCode})';
       throw PushSyncException(msg, response.statusCode, isRecoverable: false);
     }
@@ -118,9 +117,8 @@ class PushSyncRepository {
 
   Future<PushStatusResponse> checkStatus({
     required String sessionId,
-    required String certificateId,
   }) async {
-    final url = '$_baseUrl/session-status/$sessionId/$certificateId';
+    final url = '$_baseUrl/session-status/$sessionId';
     debugPrint('[PushSyncRepo] GET $url');
 
     http.Response response;
@@ -161,7 +159,7 @@ class PushSyncRepository {
 
     if (response.statusCode != 200) {
       final msg =
-          _extractErrorMessage(response.body) ??
+          _messageForStatus(response.statusCode, response.body) ??
           'Failed to check status (${response.statusCode})';
       throw PushSyncException(msg, response.statusCode, isRecoverable: false);
     }
@@ -171,6 +169,13 @@ class PushSyncRepository {
 
   /// Dispose the underlying HTTP client
   void dispose() => _client.close();
+
+  String? _messageForStatus(int statusCode, String body) {
+    if (statusCode == 403) {
+      return 'Your account is not assigned to a staff/BBT profiling operation.';
+    }
+    return _extractErrorMessage(body);
+  }
 
   String? _extractErrorMessage(String body) {
     try {

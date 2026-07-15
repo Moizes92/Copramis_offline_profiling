@@ -1,18 +1,18 @@
 import 'dart:async';
-import 'package:flutter/foundation.dart';
-import 'package:copramis_tool/app/core/services/database/database_constants.dart';
-import 'package:copramis_tool/app/core/repositories/sync_repository.dart';
-import 'package:copramis_tool/app/core/repositories/local/local_repositories.dart';
 
-/// Processes pending registrations and pushes to server
+import 'package:flutter/foundation.dart';
+import 'package:copramis_tool/app/core/repositories/local/local_repositories.dart';
+import 'package:copramis_tool/app/core/services/sync/push_sync_manager.dart';
+
+/// Legacy queue facade that delegates to the production batch/session upload flow.
 class SyncQueueProcessor {
   SyncQueueProcessor({
-    SyncRepository? syncRepo,
+    PushSyncManager? pushManager,
     LocalRegistrationRepository? registrationRepo,
-  }) : _syncRepo = syncRepo ?? SyncRepository(),
+  }) : _pushManager = pushManager ?? PushSyncManager(),
        _registrationRepo = registrationRepo ?? LocalRegistrationRepository();
 
-  final SyncRepository _syncRepo;
+  final PushSyncManager _pushManager;
   final LocalRegistrationRepository _registrationRepo;
 
   final _progressController = StreamController<QueueProgress>.broadcast();
@@ -20,79 +20,39 @@ class SyncQueueProcessor {
 
   bool _isProcessing = false;
 
-  /// Process all pending registrations
+  /// Process all pending registrations through staff/BBT batch upload.
   Future<QueueResult> processQueue() async {
     if (_isProcessing) {
-      return QueueResult(success: false, message: 'Already processing');
+      return const QueueResult(success: false, message: 'Already processing');
     }
     _isProcessing = true;
 
+    final subscription = _pushManager.progressStream.listen((progress) {
+      _emitProgress(progress.message, (progress.progress * 100).round());
+    });
+
     try {
-      final pending = await _registrationRepo.getPendingRegistrations();
-      if (pending.isEmpty) {
-        _isProcessing = false;
-        return QueueResult(
-          success: true,
-          message: 'No pending registrations',
-          processed: 0,
-        );
-      }
-
-      var successCount = 0;
-      var failCount = 0;
-
-      for (var i = 0; i < pending.length; i++) {
-        final reg = pending[i];
-        final id = reg['id'] as int;
-        final progress = ((i + 1) / pending.length * 100).round();
-
-        _emitProgress(
-          'Processing registration ${i + 1}/${pending.length}',
-          progress,
-        );
-
-        try {
-          await _registrationRepo.updateSyncStatus(id, SyncStatus.syncing);
-          final details = await _registrationRepo.getRegistrationWithDetails(
-            id,
-          );
-          if (details == null) continue;
-
-          final response = await _syncRepo.pushRegistration(details);
-          final serverId = response['id']?.toString();
-          await _registrationRepo.updateSyncStatus(
-            id,
-            SyncStatus.synced,
-            serverId: serverId,
-          );
-          successCount++;
-        } catch (e) {
-          debugPrint('[QueueProcessor] Failed to push registration $id: $e');
-          await _registrationRepo.updateSyncStatus(
-            id,
-            SyncStatus.error,
-            error: e.toString(),
-          );
-          failCount++;
-        }
-      }
-
+      final result = await _pushManager.pushPendingRegistrations();
       _emitProgress('Queue processing complete', 100);
-      _isProcessing = false;
-
       return QueueResult(
-        success: failCount == 0,
-        message: 'Processed: $successCount success, $failCount failed',
-        processed: successCount,
-        failed: failCount,
+        success: result.success && result.failedCount == 0,
+        message:
+            result.serverMessage ??
+            'Processed: ${result.successCount} success, ${result.failedCount} failed',
+        processed: result.successCount,
+        failed: result.failedCount,
       );
-    } catch (e) {
-      _isProcessing = false;
+    } catch (e, stackTrace) {
+      debugPrint('[QueueProcessor] Queue processing failed: $e');
+      debugPrint('[QueueProcessor] Stack trace: $stackTrace');
       return QueueResult(success: false, message: e.toString());
+    } finally {
+      await subscription.cancel();
+      _isProcessing = false;
     }
   }
 
-  /// Get current queue status
+  /// Get current queue status.
   Future<QueueStatus> getQueueStatus() async {
     final pending = await _registrationRepo.getPendingCount();
     final synced = await _registrationRepo.getSyncedCount();
@@ -104,7 +64,10 @@ class SyncQueueProcessor {
     debugPrint('[QueueProcessor] $message ($percent%)');
   }
 
-  void dispose() => _progressController.close();
+  void dispose() {
+    _progressController.close();
+    _pushManager.dispose();
+  }
 }
 
 class QueueResult {
