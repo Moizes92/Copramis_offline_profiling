@@ -1,3 +1,4 @@
+import 'package:copramis_tool/app/core/config/environment_config.dart';
 import 'package:copramis_tool/app/core/themes/app_theme.dart';
 import 'package:copramis_tool/app/core/themes/app_colors.dart';
 import 'package:copramis_tool/app/core/providers/internet_status_stream_provider.dart';
@@ -74,12 +75,13 @@ class DashboardPage extends ConsumerWidget {
               size: 20,
             ),
           ),
-          IconButton(
-            tooltip: 'Switch workspace',
-            icon: const Icon(Icons.swap_horiz_rounded),
-            color: AppTheme.textSecondary,
-            onPressed: () => showWorkspaceSwitchSheet(context, ref),
-          ),
+          if (!EnvironmentConfig.isPortalRealm)
+            IconButton(
+              tooltip: 'Switch workspace',
+              icon: const Icon(Icons.swap_horiz_rounded),
+              color: AppTheme.textSecondary,
+              onPressed: () => showWorkspaceSwitchSheet(context, ref),
+            ),
           // Logout button
           IconButton(
             icon: const Icon(Icons.logout, color: AppTheme.textSecondary),

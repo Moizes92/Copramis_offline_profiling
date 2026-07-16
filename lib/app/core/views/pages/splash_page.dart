@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -42,6 +42,9 @@ class _SplashPageState extends ConsumerState<SplashPage>
         return;
       }
       final mode = await ref.read(appModeProvider.future);
+      if (EnvironmentConfig.isPortalRealm) {
+        await ref.read(appModeProvider.notifier).setMode(AppMode.growerPremise);
+      }
       if (!mounted) return;
       context.go(
         !EnvironmentConfig.isPortalRealm && mode == AppMode.stockTraceability

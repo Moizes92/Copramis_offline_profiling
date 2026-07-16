@@ -8,7 +8,6 @@ import 'package:retry/retry.dart';
 
 import '../config/environment_config.dart';
 import '../models/sync/sync_models.dart';
-import '../models/sync/sync_status_model.dart';
 import '../services/storage/secure_storage_service.dart';
 
 /// Repository for offline profiling reference-data sync.

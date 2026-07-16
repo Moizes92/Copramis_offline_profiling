@@ -1,3 +1,7 @@
+import 'dart:async';
+
+import 'package:copramis_tool/app/core/config/environment_config.dart';
+import 'package:copramis_tool/app/core/providers/app_mode_provider.dart';
 import 'package:copramis_tool/app/core/themes/app_theme.dart';
 import 'package:copramis_tool/app/features/auth/providers/auth_provider.dart';
 import 'package:copramis_tool/app/features/auth/controllers/login_controller.dart';
@@ -32,6 +36,17 @@ class _LoginPageState extends ConsumerState<LoginPage> with KeyboardMixin {
     _usernameController.dispose();
     _passwordController.dispose();
     super.dispose();
+  }
+
+  Future<void> _handleAuthenticated() async {
+    if (EnvironmentConfig.isPortalRealm) {
+      await ref.read(appModeProvider.notifier).setMode(AppMode.growerPremise);
+      if (!mounted) return;
+      context.go(Routes.dashboard);
+      return;
+    }
+
+    context.go(Routes.workspaceSelection);
   }
 
   @override
@@ -122,7 +137,7 @@ class _LoginPageState extends ConsumerState<LoginPage> with KeyboardMixin {
           ),
         );
       } else if (next is AuthAuthenticated && mounted) {
-        context.go(Routes.workspaceSelection);
+        unawaited(_handleAuthenticated());
       }
     });
 
@@ -351,6 +366,7 @@ class _LoginHeaderAction extends StatelessWidget {
   final IconData icon;
   final VoidCallback onTap;
 
+  
   @override
   Widget build(BuildContext context) {
     return Tooltip(

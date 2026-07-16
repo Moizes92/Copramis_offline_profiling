@@ -1,3 +1,4 @@
+import 'package:copramis_tool/app/core/config/environment_config.dart';
 import 'package:copramis_tool/app/core/views/pages/splash_page.dart';
 import 'package:copramis_tool/app/features/auth/views/pages/login_page.dart';
 import 'package:copramis_tool/app/features/dashboard/views/pages/dashboard_page.dart';
@@ -46,6 +47,10 @@ abstract class Routes {
 
 /// GoRouter provider
 final appRouterProvider = Provider<GoRouter>((ref) {
+  String? backofficeOnlyRedirect(BuildContext context, GoRouterState state) {
+    return EnvironmentConfig.isPortalRealm ? Routes.dashboard : null;
+  }
+
   return GoRouter(
     initialLocation: Routes.splash,
     debugLogDiagnostics: true,
@@ -63,6 +68,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: Routes.workspaceSelection,
         name: 'workspace-selection',
+        redirect: backofficeOnlyRedirect,
         builder: (context, state) => const WorkspaceSelectionPage(),
       ),
       GoRoute(
@@ -73,38 +79,45 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: Routes.stockDashboard,
         name: 'stock-dashboard',
+        redirect: backofficeOnlyRedirect,
         builder: (context, state) => const StockDashboardPage(),
       ),
       GoRoute(
         path: Routes.stockTracing,
         name: 'stock-tracing',
+        redirect: backofficeOnlyRedirect,
         builder: (context, state) => const StockTracingPage(),
       ),
       GoRoute(
         path: Routes.stockEventRecords,
         name: 'stock-event-records',
+        redirect: backofficeOnlyRedirect,
         builder: (context, state) =>
             StockEventRecordsPage(event: state.extra as StockEventType),
       ),
       GoRoute(
         path: Routes.stockAddEvent,
         name: 'stock-add-event',
+        redirect: backofficeOnlyRedirect,
         builder: (context, state) =>
             StockAddEventPage(event: state.extra as StockEventType),
       ),
       GoRoute(
         path: Routes.stockScheduleCreate,
         name: 'stock-schedule-create',
+        redirect: backofficeOnlyRedirect,
         builder: (context, state) => const StockScheduleCreatePage(),
       ),
       GoRoute(
         path: Routes.stockScheduleList,
         name: 'stock-schedule-list',
+        redirect: backofficeOnlyRedirect,
         builder: (context, state) => const StockScheduleListPage(),
       ),
       GoRoute(
         path: Routes.stockScheduleDetails,
         name: 'stock-schedule-details',
+        redirect: backofficeOnlyRedirect,
         builder: (context, state) =>
             StockScheduleDetailsPage(scheduleId: state.extra as String),
       ),
