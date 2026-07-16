@@ -41,6 +41,8 @@ class _SplashPageState extends ConsumerState<SplashPage>
         context.go(Routes.login);
         return;
       }
+      final activeRealm = await SecureStorageService().getActiveAuthRealm();
+      EnvironmentConfig.setActiveAuthRealm(activeRealm);
       final mode = await ref.read(appModeProvider.future);
       if (EnvironmentConfig.isPortalRealm) {
         await ref.read(appModeProvider.notifier).setMode(AppMode.growerPremise);

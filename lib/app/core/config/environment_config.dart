@@ -1,4 +1,4 @@
-﻿/// Environment Configuration for Keycloak Authentication
+/// Environment Configuration for Keycloak Authentication
 ///
 /// Purpose: Centralized configuration for different environments
 /// - Reads sensitive credentials from .env file
@@ -16,6 +16,7 @@ enum Environment { development, production }
 /// IMPORTANT: Call `await EnvironmentConfig.load()` in main() before runApp()
 class EnvironmentConfig {
   static bool _isLoaded = false;
+  static String? _activeAuthRealm;
 
   /// Load environment variables from .env file
   /// Must be called before accessing any config values
@@ -40,27 +41,81 @@ class EnvironmentConfig {
     return dotenv.env['${prefix}_$key'] ?? '';
   }
 
-  /// Keycloak base URL from .env
-  static String get keycloakUrl => _getEnvValue('KEYCLOAK_URL');
+  /// Selects the authenticated realm for runtime routing and token refresh.
+  static void setActiveAuthRealm(String? realm) {
+    final normalized = realm?.trim().toLowerCase();
+    _activeAuthRealm = normalized == 'backoffice' ? 'backoffice' : 'portal';
+  }
+
+  /// Active authenticated realm. Defaults to portal for backward compatibility.
+  static String get activeAuthRealm => _activeAuthRealm ?? 'portal';
+
+  /// Portal Keycloak base URL from .env.
+  static String get portalKeycloakUrl => _getEnvValue('KEYCLOAK_URL');
+
+  /// Backoffice Keycloak base URL from .env.
+  static String get backofficeKeycloakUrl =>
+      _getEnvValue('BACKOFFICE_KEYCLOAK_URL');
+
+  /// Keycloak base URL for the active authenticated realm.
+  static String get keycloakUrl =>
+      isPortalRealm ? portalKeycloakUrl : backofficeKeycloakUrl;
 
   /// Backend API Base URL from .env
   static String get baseUrl => _getEnvValue('BASE_URL');
 
-  /// Keycloak realm from .env
-  static String get realm => _getEnvValue('KEYCLOAK_REALM');
+  /// Portal Keycloak realm from .env.
+  static String get portalRealm => _getEnvValue('KEYCLOAK_REALM');
 
-  /// True when the app is configured for the legacy portal/agent realm.
-  static bool get isPortalRealm => realm.toLowerCase() == 'portal';
+  /// Backoffice Keycloak realm from .env.
+  static String get backofficeRealm => _getEnvValue('BACKOFFICE_REALM');
 
-  /// Keycloak client ID from .env
-  static String get clientId => _getEnvValue('KEYCLOAK_CLIENT_ID');
+  /// Keycloak realm for the active authenticated realm.
+  static String get realm => isPortalRealm ? portalRealm : backofficeRealm;
 
-  /// Keycloak client secret from .env
-  static String get clientSecret => _getEnvValue('KEYCLOAK_CLIENT_SECRET');
+  /// True when the current authenticated user is in the legacy portal realm.
+  static bool get isPortalRealm => activeAuthRealm == 'portal';
 
-  /// Token endpoint URL
+  /// True when the current authenticated user is in backoffice/staff realm.
+  static bool get isBackofficeRealm => activeAuthRealm == 'backoffice';
+
+  /// Portal Keycloak client ID from .env.
+  static String get portalClientId => _getEnvValue('KEYCLOAK_CLIENT_ID');
+
+  /// Backoffice Keycloak client ID from .env.
+  static String get backofficeClientId => _getEnvValue('BACKOFFICE_CLIENT_ID');
+
+  /// Keycloak client ID for the active authenticated realm.
+  static String get clientId =>
+      isPortalRealm ? portalClientId : backofficeClientId;
+
+  /// Portal Keycloak client secret from .env.
+  static String get portalClientSecret => _getEnvValue('KEYCLOAK_CLIENT_SECRET');
+
+  /// Backoffice Keycloak client secret from .env.
+  static String get backofficeClientSecret =>
+      _getEnvValue('BACKOFFICE_CLIENT_SECRET');
+
+  /// Keycloak client secret for the active authenticated realm.
+  static String get clientSecret =>
+      isPortalRealm ? portalClientSecret : backofficeClientSecret;
+
+  /// Portal token endpoint URL.
+  static String get portalTokenUrl =>
+      '$portalKeycloakUrl/realms/$portalRealm/protocol/openid-connect/token';
+
+  /// Backoffice token endpoint URL.
+  static String get backofficeTokenUrl =>
+      '$backofficeKeycloakUrl/realms/$backofficeRealm/protocol/openid-connect/token';
+
+  /// Token endpoint URL for the active authenticated realm.
   static String get tokenUrl =>
-      '$keycloakUrl/realms/$realm/protocol/openid-connect/token';
+      isPortalRealm ? portalTokenUrl : backofficeTokenUrl;
+
+  static bool get hasBackofficeAuthConfig =>
+      backofficeKeycloakUrl.isNotEmpty &&
+      backofficeRealm.isNotEmpty &&
+      backofficeClientId.isNotEmpty;
 
   /// User info endpoint URL
   static String get userInfoUrl =>

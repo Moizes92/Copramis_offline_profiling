@@ -16,6 +16,7 @@ class _StorageKeys {
   static const refreshToken = 'refresh_token';
   static const idToken = 'id_token';
   static const tokenExpiry = 'token_expiry';
+  static const activeAuthRealm = 'active_auth_realm';
   static const lastActiveTime = 'last_active_time';
   static const username = 'saved_username';
   static const password = 'saved_password';
@@ -87,6 +88,23 @@ class SecureStorageService {
   Future<String?> getIdToken() async {
     return _storage.read(
       key: _StorageKeys.idToken,
+      aOptions: _androidOptions,
+      iOptions: _iosOptions,
+    );
+  }
+
+  Future<void> saveActiveAuthRealm(String realm) async {
+    await _storage.write(
+      key: _StorageKeys.activeAuthRealm,
+      value: realm,
+      aOptions: _androidOptions,
+      iOptions: _iosOptions,
+    );
+  }
+
+  Future<String?> getActiveAuthRealm() async {
+    return _storage.read(
+      key: _StorageKeys.activeAuthRealm,
       aOptions: _androidOptions,
       iOptions: _iosOptions,
     );

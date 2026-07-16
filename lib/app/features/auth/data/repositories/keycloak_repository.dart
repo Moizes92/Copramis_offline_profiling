@@ -53,12 +53,131 @@ class TokenResponse {
   }
 }
 
+class RealmLoginResult {
+  const RealmLoginResult({this.portalToken, this.backofficeToken});
+
+  final TokenResponse? portalToken;
+  final TokenResponse? backofficeToken;
+
+  bool get hasPortal => portalToken != null;
+  bool get hasBackoffice => backofficeToken != null;
+
+  String get activeRealm => hasBackoffice ? 'backoffice' : 'portal';
+  TokenResponse get activeToken => hasBackoffice ? backofficeToken! : portalToken!;
+}
 /// Repository for Keycloak authentication operations
 class KeycloakRepository {
   KeycloakRepository({http.Client? client}) : _client = client ?? http.Client();
 
   final http.Client _client;
 
+  /// Login against portal and backoffice realms in parallel.
+  ///
+  /// Backoffice wins when both realms accept the same credentials. A rejected
+  /// realm is treated as "not a member of that realm"; only both failing throws.
+  Future<RealmLoginResult> loginBothRealms({
+    required String username,
+    required String password,
+  }) async {
+    debugPrint('[Keycloak] ==========================================');
+    debugPrint('[Keycloak] STARTING PARALLEL REALM LOGIN');
+    debugPrint('[Keycloak] ==========================================');
+
+    var networkError = false;
+    String? firstError;
+
+    Future<TokenResponse?> tryRealm({
+      required Uri tokenUrl,
+      required Map<String, String> body,
+      required String label,
+    }) async {
+      try {
+        final response = await _client
+            .post(
+              tokenUrl,
+              headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+              body: body,
+            )
+            .timeout(const Duration(seconds: 20));
+
+        debugPrint('[$label] Response status: ${response.statusCode}');
+        if (response.statusCode == 200) {
+          return TokenResponse.fromJson(_decodeJsonObject(response.body));
+        }
+
+        firstError ??= _extractErrorMessage(response.body);
+        return null;
+      } on SocketException {
+        networkError = true;
+        return null;
+      } on TimeoutException {
+        networkError = true;
+        return null;
+      } catch (e) {
+        firstError ??= e.toString();
+        return null;
+      }
+    }
+
+    final portalBody = <String, String>{
+      'grant_type': 'password',
+      'client_id': EnvironmentConfig.portalClientId,
+      'client_secret': EnvironmentConfig.portalClientSecret,
+      'username': username,
+      'password': password,
+      'scope': 'openid',
+    };
+
+    final requests = <Future<TokenResponse?>>[
+      tryRealm(
+        tokenUrl: Uri.parse(EnvironmentConfig.portalTokenUrl),
+        body: portalBody,
+        label: 'Keycloak/Portal',
+      ),
+    ];
+
+    if (EnvironmentConfig.hasBackofficeAuthConfig) {
+      final backofficeBody = <String, String>{
+        'grant_type': 'password',
+        'client_id': EnvironmentConfig.backofficeClientId,
+        'username': username,
+        'password': password,
+        'scope': 'openid',
+      };
+      final secret = EnvironmentConfig.backofficeClientSecret;
+      if (secret.isNotEmpty) backofficeBody['client_secret'] = secret;
+
+      requests.add(
+        tryRealm(
+          tokenUrl: Uri.parse(EnvironmentConfig.backofficeTokenUrl),
+          body: backofficeBody,
+          label: 'Keycloak/Backoffice',
+        ),
+      );
+    } else {
+      requests.add(Future<TokenResponse?>.value());
+    }
+
+    final results = await Future.wait(requests);
+    final portalToken = results[0];
+    final backofficeToken = results[1];
+
+    if (portalToken == null && backofficeToken == null) {
+      throw AuthenticationException(
+        networkError
+            ? 'No internet connection. Please check your network.'
+            : firstError ?? 'Invalid username or password.',
+      );
+    }
+
+    debugPrint(
+      '[Keycloak] Realm login result: portal=${portalToken != null}, backoffice=${backofficeToken != null}',
+    );
+    return RealmLoginResult(
+      portalToken: portalToken,
+      backofficeToken: backofficeToken,
+    );
+  }
   /// Login with username and password (OAuth2 password grant)
   Future<TokenResponse> loginWithCredentials({
     required String username,
@@ -123,18 +242,21 @@ class KeycloakRepository {
     required String username,
     required String password,
   }) {
+    final body = <String, String>{
+      'grant_type': 'password',
+      'client_id': EnvironmentConfig.clientId,
+      'username': username,
+      'password': password,
+      'scope': 'openid',
+    };
+    final clientSecret = EnvironmentConfig.clientSecret;
+    if (clientSecret.isNotEmpty) body['client_secret'] = clientSecret;
+
     return _client
         .post(
           Uri.parse(EnvironmentConfig.tokenUrl),
           headers: {'Content-Type': 'application/x-www-form-urlencoded'},
-          body: {
-            'grant_type': 'password',
-            'client_id': EnvironmentConfig.clientId,
-            'client_secret': EnvironmentConfig.clientSecret,
-            'username': username,
-            'password': password,
-            'scope': 'openid',
-          },
+          body: body,
         )
         .timeout(const Duration(seconds: 20));
   }
@@ -176,16 +298,19 @@ class KeycloakRepository {
 
   /// Refresh token
   Future<TokenResponse> refreshToken(String refreshToken) async {
+    final body = <String, String>{
+      'grant_type': 'refresh_token',
+      'client_id': EnvironmentConfig.clientId,
+      'refresh_token': refreshToken,
+    };
+    final clientSecret = EnvironmentConfig.clientSecret;
+    if (clientSecret.isNotEmpty) body['client_secret'] = clientSecret;
+
     final response = await _client
         .post(
           Uri.parse(EnvironmentConfig.tokenUrl),
           headers: {'Content-Type': 'application/x-www-form-urlencoded'},
-          body: {
-            'grant_type': 'refresh_token',
-            'client_id': EnvironmentConfig.clientId,
-            'client_secret': EnvironmentConfig.clientSecret,
-            'refresh_token': refreshToken,
-          },
+          body: body,
         )
         .timeout(const Duration(seconds: 20));
 
@@ -202,15 +327,18 @@ class KeycloakRepository {
 
   /// Logout from Keycloak
   Future<void> logout(String refreshToken) async {
+    final body = <String, String>{
+      'client_id': EnvironmentConfig.clientId,
+      'refresh_token': refreshToken,
+    };
+    final clientSecret = EnvironmentConfig.clientSecret;
+    if (clientSecret.isNotEmpty) body['client_secret'] = clientSecret;
+
     try {
       await _client.post(
         Uri.parse(EnvironmentConfig.logoutUrl),
         headers: {'Content-Type': 'application/x-www-form-urlencoded'},
-        body: {
-          'client_id': EnvironmentConfig.clientId,
-          'client_secret': EnvironmentConfig.clientSecret,
-          'refresh_token': refreshToken,
-        },
+        body: body,
       );
     } catch (e) {
       debugPrint('[Keycloak] Logout error: $e');

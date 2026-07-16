@@ -43,17 +43,19 @@ class TokenRefreshService {
   /// Returns [RefreshedTokens] on success, `null` on any recoverable failure.
   static Future<RefreshedTokens?> refresh(String refreshToken) async {
     debugPrint('[TokenRefresh] 🔄 Attempting silent token refresh...');
+    final body = <String, String>{
+      'grant_type': 'refresh_token',
+      'client_id': EnvironmentConfig.clientId,
+      'refresh_token': refreshToken,
+    };
+    final clientSecret = EnvironmentConfig.clientSecret;
+    if (clientSecret.isNotEmpty) body['client_secret'] = clientSecret;
     try {
       final response = await _client
           .post(
             Uri.parse(EnvironmentConfig.tokenUrl),
             headers: {'Content-Type': 'application/x-www-form-urlencoded'},
-            body: {
-              'grant_type': 'refresh_token',
-              'client_id': EnvironmentConfig.clientId,
-              'client_secret': EnvironmentConfig.clientSecret,
-              'refresh_token': refreshToken,
-            },
+            body: body,
           )
           .timeout(const Duration(seconds: 10));
 

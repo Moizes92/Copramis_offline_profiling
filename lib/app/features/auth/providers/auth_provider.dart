@@ -1,4 +1,4 @@
-﻿import 'package:flutter/foundation.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:copramis_tool/app/features/auth/data/repositories/keycloak_repository.dart';
 import 'package:copramis_tool/app/core/config/environment_config.dart';
@@ -47,58 +47,62 @@ class AuthNotifier extends Notifier<AuthState> {
     return AuthInitial();
   }
 
-  /// Login with username and password
+  /// Login with username and password.
+  ///
+  /// Credentials are checked against portal and backoffice Keycloak realms in
+  /// parallel. If both accept the credentials, backoffice is selected so staff
+  /// users get the BBT/backoffice sync flow. Portal users keep the legacy
+  /// eligibility check and certification-only flow.
   Future<void> login({
     required String username,
     required String password,
   }) async {
     debugPrint('[Auth] ==========================================');
-    debugPrint('[Auth] ðŸš€ STARTING AUTH LOGIN FLOW');
+    debugPrint('[Auth] STARTING PARALLEL REALM LOGIN FLOW');
     debugPrint('[Auth] ==========================================');
     state = AuthLoading();
 
     try {
-      debugPrint('[Auth] Calling Keycloak repository...');
-      final response = await _repository.loginWithCredentials(
+      final result = await _repository.loginBothRealms(
         username: username,
         password: password,
       );
+      final activeRealm = result.activeRealm;
+      final response = result.activeToken;
 
-      debugPrint('[Auth] ------------------------------------------');
-      debugPrint('[Auth] ðŸ’¾ Saving tokens to secure storage...');
-      // Save tokens to secure storage
+      EnvironmentConfig.setActiveAuthRealm(activeRealm);
+      await _storage.clearAll();
+      await _storage.saveActiveAuthRealm(activeRealm);
+
+      debugPrint('[Auth] Selected realm: $activeRealm');
+      debugPrint('[Auth] Saving selected realm tokens...');
       await _storage.saveAccessToken(response.accessToken);
-      debugPrint('[Auth] âœ… Access token saved');
       await _storage.saveRefreshToken(response.refreshToken);
-      debugPrint('[Auth] âœ… Refresh token saved');
       await _storage.clearSavedCredentials();
-      debugPrint('[Auth] Cleared legacy saved credentials');
       if (response.idToken != null) {
         await _storage.saveIdToken(response.idToken!);
-        debugPrint('[Auth] âœ… ID token saved');
-
-        // Debug: Show decoded ID token claims
-        final userId = await _storage.getUserId();
-        final agentName = await _storage.getAgentName();
-        debugPrint('[Auth] ------------------------------------------');
-        debugPrint('[Auth] ðŸ‘¤ User ID (sub): $userId');
-        debugPrint('[Auth] ðŸ‘¤ User Name: $agentName');
       }
 
-      // Save expiry
       final expiry = DateTime.now().add(Duration(seconds: response.expiresIn));
       await _storage.saveTokenExpiry(expiry);
       await _storage.updateLastActiveTime();
-      debugPrint('[Auth] âœ… Token expiry saved: $expiry');
+
+      final userId = await _storage.getUserId();
+      final agentName = await _storage.getAgentName();
+      debugPrint('[Auth] User ID (sub): $userId');
+      debugPrint('[Auth] User Name: $agentName');
+      debugPrint('[Auth] Token expiry saved: $expiry');
+
       if (EnvironmentConfig.isPortalRealm) {
-        final userId = await _storage.getUserId();
         if (userId == null || userId.isEmpty) {
+          await _storage.clearAll();
           state = AuthNotEligible(message: 'Could not identify portal user');
           return;
         }
 
         final agent = await _syncRepository.getAgentInfo(userId);
         if (!agent.eligibleForSync) {
+          await _storage.clearAll();
           state = AuthNotEligible(
             message: agent.message ?? 'Agent is not eligible for sync',
           );
@@ -106,25 +110,23 @@ class AuthNotifier extends Notifier<AuthState> {
         }
       }
 
-
-      // Staff/BBT authorization is validated by protected sync endpoints.
+      // Staff/BBT authorization is validated by protected backoffice sync endpoints.
       state = AuthAuthenticated(accessToken: response.accessToken);
       debugPrint('[Auth] ==========================================');
-      debugPrint('[Auth] âœ… LOGIN COMPLETE - User authenticated!');
+      debugPrint('[Auth] LOGIN COMPLETE - User authenticated!');
       debugPrint('[Auth] ==========================================');
     } on AuthenticationException catch (e) {
       state = AuthError(message: e.message);
-      debugPrint('[Auth] âŒ Login failed: ${e.message}');
+      debugPrint('[Auth] Login failed: ${e.message}');
     } on SyncException catch (e) {
       state = AuthNotEligible(message: e.message);
       debugPrint('[Auth] Portal eligibility failed: ${e.message}');
     } catch (e, stackTrace) {
       state = AuthError(message: 'An unexpected error occurred');
-      debugPrint('[Auth] âŒ Unexpected error: $e');
+      debugPrint('[Auth] Unexpected error: $e');
       debugPrint('[Auth] Stack trace: $stackTrace');
     }
   }
-
   /// Logout
   Future<void> logout() async {
     try {
@@ -161,18 +163,21 @@ class AuthNotifier extends Notifier<AuthState> {
 
   /// Check if user is authenticated
   ///
-  /// Only checks locally-stored tokens â€” does NOT make a network call.
+  /// Only checks locally-stored tokens — does NOT make a network call.
   /// This ensures the app opens immediately when offline.
   /// Token validity (expiry) is handled lazily by [SecureStorageService.ensureValidToken]
   /// the first time an online feature (push/pull) is used.
   Future<bool> checkAuth() async {
     debugPrint('[Auth] ==========================================');
-    debugPrint('[Auth] ðŸ” CHECKING AUTH STATUS (offline-safe)');
+    debugPrint('[Auth] 🔍 CHECKING AUTH STATUS (offline-safe)');
     debugPrint('[Auth] ==========================================');
+
+    final activeRealm = await _storage.getActiveAuthRealm();
+    EnvironmentConfig.setActiveAuthRealm(activeRealm);
 
     final hasTokens = await _storage.hasTokens();
     if (!hasTokens) {
-      debugPrint('[Auth] âŒ No tokens stored â€” user must log in');
+      debugPrint('[Auth] ❌ No tokens stored — user must log in');
       state = AuthUnauthenticated();
       return false;
     }
@@ -182,7 +187,7 @@ class AuthNotifier extends Notifier<AuthState> {
     // the user performs an online action (push/pull).
     final token = await _storage.getAccessToken();
     state = AuthAuthenticated(accessToken: token!);
-    debugPrint('[Auth] âœ… Tokens found â€” user authenticated (offline-safe)');
+    debugPrint('[Auth] ✅ Tokens found — user authenticated (offline-safe)');
     return true;
   }
 }
