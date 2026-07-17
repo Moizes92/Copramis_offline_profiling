@@ -11,7 +11,8 @@ import 'dart:io';
 
 import 'package:copramis_tool/app/core/config/environment_config.dart';
 import 'package:copramis_tool/app/core/services/endpoints/api_endpoints.dart';
-import 'package:flutter/foundation.dart';
+import 'package:copramis_tool/app/core/services/endpoints/api_logger.dart';
+// import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 /// Holds the new access-token and related fields returned by a refresh.
@@ -43,7 +44,6 @@ class TokenRefreshService {
   /// Attempt a silent token refresh.
   /// Returns [RefreshedTokens] on success, `null` on any recoverable failure.
   static Future<RefreshedTokens?> refresh(String refreshToken) async {
-    debugPrint('[TokenRefresh] 🔄 Attempting silent token refresh...');
     final body = <String, String>{
       'grant_type': 'refresh_token',
       'client_id': EnvironmentConfig.clientId,
@@ -52,17 +52,19 @@ class TokenRefreshService {
     final clientSecret = EnvironmentConfig.clientSecret;
     if (clientSecret.isNotEmpty) body['client_secret'] = clientSecret;
     try {
+      final url = ApiEndpoints.authentication.token;
+      ApiLogger.logRequest('TokenRefresh', 'POST', url);
       final response = await _client
           .post(
-            Uri.parse(ApiEndpoints.authentication.token),
+            Uri.parse(url),
             headers: {'Content-Type': 'application/x-www-form-urlencoded'},
             body: body,
           )
           .timeout(const Duration(seconds: 10));
+      ApiLogger.logResponse('TokenRefresh', response);
 
       if (response.statusCode == 200) {
         final json = _decodeJsonObject(response.body);
-        debugPrint('[TokenRefresh] ✅ Token refreshed successfully');
         return RefreshedTokens(
           accessToken: json['access_token'] as String,
           refreshToken: json['refresh_token'] as String?,
@@ -71,19 +73,12 @@ class TokenRefreshService {
         );
       }
 
-      debugPrint(
-        '[TokenRefresh] ⚠️ Refresh rejected (${response.statusCode}) '
-        '— keeping existing token',
-      );
       return null;
     } on SocketException {
-      debugPrint('[TokenRefresh] 📵 Offline — kept existing token');
       return null;
     } on TimeoutException {
-      debugPrint('[TokenRefresh] ⏱ Refresh timed out — kept existing token');
       return null;
     } catch (e) {
-      debugPrint('[TokenRefresh] ❌ Unexpected refresh error: $e');
       return null;
     }
   }

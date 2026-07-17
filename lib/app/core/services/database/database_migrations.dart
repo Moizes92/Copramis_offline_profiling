@@ -482,6 +482,29 @@ class DatabaseMigrations {
         FOREIGN KEY (submission_local_id) REFERENCES ${DbConstants.stockEventSubmissions}(id) ON DELETE CASCADE
       )
     ''');
+    _createStockBbtGrowersTable(batch);
+  }
+
+  static void _createStockBbtGrowersTable(Batch batch) {
+    batch.execute('''
+      CREATE TABLE IF NOT EXISTS ${DbConstants.stockBbtGrowers} (
+        id TEXT PRIMARY KEY,
+        grower_name TEXT,
+        email TEXT,
+        phone TEXT,
+        certificate_id TEXT,
+        certificate_status TEXT,
+        farms_json TEXT NOT NULL,
+        raw_json TEXT NOT NULL,
+        updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+      )
+    ''');
+    batch.execute(
+      'CREATE INDEX IF NOT EXISTS idx_stock_bbt_growers_name ON ${DbConstants.stockBbtGrowers}(grower_name)',
+    );
+    batch.execute(
+      'CREATE INDEX IF NOT EXISTS idx_stock_bbt_growers_certificate ON ${DbConstants.stockBbtGrowers}(certificate_id)',
+    );
   }
 
   static Future<void> onUpgrade(
@@ -515,6 +538,22 @@ class DatabaseMigrations {
     }
     if (oldVersion < 10) {
       await _migrateV9ToV10(db);
+    }
+    if (oldVersion < 11) {
+      await _migrateV10ToV11(db);
+    }
+  }
+
+  /// Migration from version 10 to version 11
+  /// Adds local BBT grower/farm cache for stock traceability.
+  static Future<void> _migrateV10ToV11(Database db) async {
+    try {
+      final batch = db.batch();
+      _createStockBbtGrowersTable(batch);
+      await batch.commit(noResult: true);
+      debugPrint('[Migration v10->v11] Created stock BBT growers table');
+    } catch (e) {
+      debugPrint('[Migration v10->v11] Error creating BBT growers table: $e');
     }
   }
 

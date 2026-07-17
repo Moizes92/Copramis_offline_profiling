@@ -1,4 +1,5 @@
 import 'dart:io';
+
 /// Increments the patch version and build number in pubspec.yaml.
 ///
 /// Usage:
@@ -46,11 +47,11 @@ Future<void> main() async {
     lines[i] = 'version: $newVersion';
 
     await pubspecFile.writeAsString(lines.join('\n'));
-    print('Version incremented successfully!');
-    print('   Old: $currentVersion');
-    print('   New: $newVersion');
-    print('');
-    print('Ready to build release');
+    stdout.writeln('Version incremented successfully!');
+    stdout.writeln('   Old: $currentVersion');
+    stdout.writeln('   New: $newVersion');
+    stdout.writeln('');
+    stdout.writeln('Ready to build release');
     return;
   }
 
@@ -58,6 +59,6 @@ Future<void> main() async {
 }
 
 Never _fail(String message) {
-  print('Error: $message');
+  stderr.writeln('Error: $message');
   exit(1);
 }

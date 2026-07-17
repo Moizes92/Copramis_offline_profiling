@@ -12,6 +12,7 @@ import 'dart:io';
 
 import 'package:copramis_tool/app/core/config/environment_config.dart';
 import 'package:copramis_tool/app/core/services/endpoints/api_endpoints.dart';
+import 'package:copramis_tool/app/core/services/endpoints/api_logger.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:retry/retry.dart';
@@ -82,10 +83,6 @@ class KeycloakRepository {
     required String username,
     required String password,
   }) async {
-    debugPrint('[Keycloak] ==========================================');
-    debugPrint('[Keycloak] STARTING PARALLEL REALM LOGIN');
-    debugPrint('[Keycloak] ==========================================');
-
     var networkError = false;
     String? firstError;
 
@@ -95,6 +92,7 @@ class KeycloakRepository {
       required String label,
     }) async {
       try {
+        ApiLogger.logRequest(label, 'POST', tokenUrl.toString());
         final response = await _client
             .post(
               tokenUrl,
@@ -104,6 +102,8 @@ class KeycloakRepository {
             .timeout(const Duration(seconds: 20));
 
         debugPrint('[$label] Response status: ${response.statusCode}');
+        ApiLogger.logResponse(label, response);
+
         if (response.statusCode == 200) {
           return TokenResponse.fromJson(_decodeJsonObject(response.body));
         }
@@ -173,9 +173,6 @@ class KeycloakRepository {
       );
     }
 
-    debugPrint(
-      '[Keycloak] Realm login result: portal=${portalToken != null}, backoffice=${backofficeToken != null}',
-    );
     return RealmLoginResult(
       portalToken: portalToken,
       backofficeToken: backofficeToken,
@@ -187,57 +184,36 @@ class KeycloakRepository {
     required String username,
     required String password,
   }) async {
-    debugPrint('[Keycloak] ==========================================');
-    debugPrint('[Keycloak] 🔐 STARTING LOGIN');
-    debugPrint('[Keycloak] ==========================================');
-    debugPrint('[Keycloak] Username: $username');
-    debugPrint('[Keycloak] Token URL: ${ApiEndpoints.authentication.token}');
-    debugPrint('[Keycloak] Client ID: ${EnvironmentConfig.clientId}');
-
     final r = RetryOptions(
       maxAttempts: EnvironmentConfig.maxRetryAttempts,
       delayFactor: EnvironmentConfig.retryDelay,
     );
 
     try {
-      debugPrint('[Keycloak] 📡 Making token request...');
       final response = await r.retry(
         () => _makeTokenRequest(username: username, password: password),
         retryIf: (e) {
-          debugPrint('[Keycloak] Retry check for error: $e');
           return e is SocketException || e is TimeoutException;
         },
       );
-
-      debugPrint('[Keycloak] ------------------------------------------');
-      debugPrint('[Keycloak] Response status: ${response.statusCode}');
-      debugPrint('[Keycloak] Response headers: ${response.headers}');
+      ApiLogger.logResponse('Keycloak', response);
 
       if (response.statusCode == 200) {
         final json = _decodeJsonObject(response.body);
-        debugPrint('[Keycloak] ✅ LOGIN SUCCESSFUL!');
-        debugPrint('[Keycloak] ID Token present: ${json['id_token'] != null}');
-        debugPrint('[Keycloak] Expires in: ${json['expires_in']} seconds');
-        debugPrint('[Keycloak] ==========================================');
         return TokenResponse.fromJson(json);
       } else {
         final errorDescription =
             _extractErrorMessage(response.body) ?? 'Login failed';
-        debugPrint('[Keycloak] ❌ LOGIN FAILED!');
-        debugPrint('[Keycloak] Error: $errorDescription');
-        debugPrint('[Keycloak] ==========================================');
         throw AuthenticationException(
           errorDescription,
           statusCode: response.statusCode,
         );
       }
     } on SocketException {
-      debugPrint('[Keycloak] ❌ No internet connection');
       throw AuthenticationException(
         'No internet connection. Please check your network.',
       );
     } on TimeoutException {
-      debugPrint('[Keycloak] ❌ Connection timed out');
       throw AuthenticationException('Connection timed out. Please try again.');
     }
   }
@@ -255,10 +231,11 @@ class KeycloakRepository {
     };
     final clientSecret = EnvironmentConfig.clientSecret;
     if (clientSecret.isNotEmpty) body['client_secret'] = clientSecret;
-
+    final url = ApiEndpoints.authentication.token;
+    ApiLogger.logRequest('Keycloak', 'POST', url);
     return _client
         .post(
-          Uri.parse(ApiEndpoints.authentication.token),
+          Uri.parse(url),
           headers: {'Content-Type': 'application/x-www-form-urlencoded'},
           body: body,
         )
@@ -309,14 +286,16 @@ class KeycloakRepository {
     };
     final clientSecret = EnvironmentConfig.clientSecret;
     if (clientSecret.isNotEmpty) body['client_secret'] = clientSecret;
-
+    final url = ApiEndpoints.authentication.token;
+    ApiLogger.logRequest('Keycloak', 'POST', url);
     final response = await _client
         .post(
-          Uri.parse(ApiEndpoints.authentication.token),
+          Uri.parse(url),
           headers: {'Content-Type': 'application/x-www-form-urlencoded'},
           body: body,
         )
         .timeout(const Duration(seconds: 20));
+    ApiLogger.logResponse('Keycloak', response);
 
     if (response.statusCode == 200) {
       final json = _decodeJsonObject(response.body);
@@ -339,13 +318,14 @@ class KeycloakRepository {
     if (clientSecret.isNotEmpty) body['client_secret'] = clientSecret;
 
     try {
-      await _client.post(
-        Uri.parse(ApiEndpoints.authentication.logout),
+      final url = ApiEndpoints.authentication.logout;
+      ApiLogger.logRequest('Keycloak', 'POST', url);
+      final response = await _client.post(
+        Uri.parse(url),
         headers: {'Content-Type': 'application/x-www-form-urlencoded'},
         body: body,
       );
-    } catch (e) {
-      debugPrint('[Keycloak] Logout error: $e');
-    }
+      ApiLogger.logResponse('Keycloak', response);
+    } catch (e) {}
   }
 }

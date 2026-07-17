@@ -32,25 +32,18 @@ class StockSyncManager {
 
   Future<StockSyncResult> pullConfig() async {
     try {
-      debugPrint(
-        '[StockSyncManager] ==========================================',
-      );
-      debugPrint('[StockSyncManager] START PULL STOCK CONFIG');
-      debugPrint(
-        '[StockSyncManager] ==========================================',
-      );
       final categories = await _remoteRepo.getOfflineConfig();
+      final bbtGrowers = await _remoteRepo.getBbtGrowers();
       await _localRepo.saveOfflineConfig(categories);
+      await _localRepo.saveBbtGrowers(bbtGrowers);
       final eventCount = categories.fold<int>(
         0,
         (sum, category) => sum + ((category['events'] as List?)?.length ?? 0),
       );
-      debugPrint(
-        '[StockSyncManager] Pull complete: ${categories.length} categories, $eventCount events',
-      );
       return StockSyncResult(
         success: true,
-        message: 'Pulled $eventCount stock event(s)',
+        message:
+            'Pulled $eventCount stock event(s) and ${bbtGrowers.length} BBT grower(s)',
         successCount: eventCount,
       );
     } catch (e) {
@@ -127,4 +120,3 @@ class StockSyncManager {
     );
   }
 }
-

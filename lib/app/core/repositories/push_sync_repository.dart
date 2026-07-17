@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart';
+// import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:retry/retry.dart';
 
@@ -10,6 +10,7 @@ import '../config/environment_config.dart';
 import '../models/sync/push_sync_models.dart';
 import '../services/endpoints/api_endpoints.dart';
 import '../services/storage/secure_storage_service.dart';
+import "../services/endpoints/api_logger.dart";
 
 /// Repository for push sync API operations.
 ///
@@ -64,10 +65,7 @@ class PushSyncRepository {
   }) async {
     final url = _uploadUrl(agentId);
     final body = jsonEncode(applications.map((a) => a.toJson()).toList());
-    debugPrint('[PushSyncRepo] POST $url');
-    debugPrint(
-      '[PushSyncRepo] Uploading ${applications.length} offline application(s)',
-    );
+    ApiLogger.logRequest('PushSyncRepo', 'POST', url);
 
     http.Response response;
     try {
@@ -94,7 +92,7 @@ class PushSyncRepository {
       );
     }
 
-    _logBackendResponse('Upload', url, response);
+    ApiLogger.logResponse('PushSyncRepo', response);
 
     if (response.statusCode == 500 || response.statusCode == 503) {
       final msg =
@@ -124,7 +122,7 @@ class PushSyncRepository {
     String? agentId,
   }) async {
     final url = _statusUrl(sessionId, agentId);
-    debugPrint('[PushSyncRepo] GET $url');
+    ApiLogger.logRequest('PushSyncRepo', 'GET', url);
 
     http.Response response;
     try {
@@ -147,7 +145,7 @@ class PushSyncRepository {
       );
     }
 
-    _logBackendResponse('Status', url, response);
+    ApiLogger.logResponse('PushSyncRepo', response);
 
     if (response.statusCode == 500 || response.statusCode == 503) {
       final msg =
@@ -254,35 +252,6 @@ class PushSyncRepository {
       'Invalid response from server',
       0,
       isRecoverable: true,
-    );
-  }
-
-  void _logBackendResponse(
-    String operation,
-    String url,
-    http.Response response,
-  ) {
-    debugPrint('[PushSyncRepo] $operation response from $url');
-    debugPrint('[PushSyncRepo] HTTP ${response.statusCode}');
-
-    try {
-      final json = jsonDecode(response.body);
-      if (json is Map<String, dynamic>) {
-        final message = _extractErrorMessageFromJson(json) ?? 'No message';
-        debugPrint('[PushSyncRepo] Backend message: $message');
-
-        final sessionId = json['sessionId'] ?? json['session_id'];
-        if (sessionId != null) {
-          debugPrint('[PushSyncRepo] Session ID: $sessionId');
-        }
-        return;
-      }
-    } catch (_) {
-      // Fall through to a redacted size-only message for non-JSON replies.
-    }
-
-    debugPrint(
-      '[PushSyncRepo] Backend body: [redacted, ${response.body.length} chars]',
     );
   }
 }

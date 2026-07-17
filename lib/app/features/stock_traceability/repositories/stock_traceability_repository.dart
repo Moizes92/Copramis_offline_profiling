@@ -2,11 +2,12 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart';
+// import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:retry/retry.dart';
 
 import '../../../core/services/endpoints/api_endpoints.dart';
+import '../../../core/services/endpoints/api_logger.dart';
 import '../../../core/services/storage/secure_storage_service.dart';
 
 class StockTraceabilityRepository {
@@ -53,10 +54,6 @@ class StockTraceabilityRepository {
   }
 
   Future<List<Map<String, dynamic>>> getOfflineConfig() async {
-    debugPrint('[StockTraceRepo] ==========================================');
-    debugPrint('[StockTraceRepo] PULL BACKOFFICE STOCK CONFIG');
-    debugPrint('[StockTraceRepo] ==========================================');
-
     final categories = <Map<String, dynamic>>[];
     for (final category in _eventCategories) {
       final eventsUrl = ApiEndpoints.stockTraceability.eventTypesByCategory(
@@ -101,10 +98,19 @@ class StockTraceabilityRepository {
       0,
       (sum, category) => sum + ((category['events'] as List?)?.length ?? 0),
     );
-    debugPrint(
-      '[StockTraceRepo] Parsed backoffice config: ${categories.length} categories, $eventCount events',
-    );
     return categories;
+  }
+
+  Future<List<Map<String, dynamic>>> getBbtGrowers() async {
+    final json = await _getApiJson(
+      ApiEndpoints.stockTraceability.bbtGrowers,
+      fallbackMessage: 'Failed to pull BBT growers',
+    );
+    final data = json['data'];
+    if (data is! List) {
+      throw const StockTraceabilityException('Invalid BBT growers response');
+    }
+    return data.whereType<Map<String, dynamic>>().toList();
   }
 
   Future<Map<String, dynamic>> pushCropEvent(
@@ -113,11 +119,7 @@ class StockTraceabilityRepository {
     final url = ApiEndpoints.stockTraceability.cropEvents;
     final body = _toBackofficeCropEventRequest(payload);
 
-    debugPrint('[StockTraceRepo] ==========================================');
-    debugPrint('[StockTraceRepo] PUSH BACKOFFICE STOCK EVENT');
-    debugPrint('[StockTraceRepo] POST $url');
-    _debugPrintJson('[StockTraceRepo] Payload', body);
-    debugPrint('[StockTraceRepo] ==========================================');
+    ApiLogger.logRequest('StockTraceRepo', 'POST', url);
 
     final http.Response response;
     try {
@@ -129,15 +131,12 @@ class StockTraceabilityRepository {
         ),
       );
     } on SocketException catch (e) {
-      debugPrint('[StockTraceRepo] Network error while pushing event: $e');
       throw StockTraceabilityException('Network error: $e', 0, true);
     } on TimeoutException {
-      debugPrint('[StockTraceRepo] Timeout while pushing event');
       throw const StockTraceabilityException('Request timed out', 0, true);
     }
 
-    debugPrint('[StockTraceRepo] Push response HTTP ${response.statusCode}');
-    _debugPrintJson('[StockTraceRepo] Push response body', response.body);
+    ApiLogger.logResponse('StockTraceRepo', response);
 
     if (response.statusCode != 200 && response.statusCode != 201) {
       throw StockTraceabilityException(
@@ -157,7 +156,6 @@ class StockTraceabilityRepository {
 
     await _submitBackofficeFormsIfNeeded(payload, json);
 
-    debugPrint('[StockTraceRepo] Push accepted by server');
     return json;
   }
 
@@ -189,8 +187,7 @@ class StockTraceabilityRepository {
     final url = ApiEndpoints.stockTraceability.formSubmissions(eventTypeId);
     final body = {'cropEventId': cropEventId, 'forms': forms};
 
-    debugPrint('[StockTraceRepo] POST $url');
-    _debugPrintJson('[StockTraceRepo] Form payload', body);
+    ApiLogger.logRequest('StockTraceRepo', 'POST', url);
 
     final http.Response response;
     try {
@@ -207,8 +204,7 @@ class StockTraceabilityRepository {
       throw const StockTraceabilityException('Request timed out', 0, true);
     }
 
-    debugPrint('[StockTraceRepo] Form response HTTP ${response.statusCode}');
-    _debugPrintJson('[StockTraceRepo] Form response body', response.body);
+    ApiLogger.logResponse('StockTraceRepo', response);
 
     if (response.statusCode != 200 && response.statusCode != 201) {
       throw StockTraceabilityException(
@@ -246,7 +242,7 @@ class StockTraceabilityRepository {
     String url, {
     required String fallbackMessage,
   }) async {
-    debugPrint('[StockTraceRepo] GET $url');
+    ApiLogger.logRequest('StockTraceRepo', 'GET', url);
     final http.Response response;
     try {
       response = await _withTokenRetry(
@@ -255,15 +251,12 @@ class StockTraceabilityRepository {
         ),
       );
     } on SocketException catch (e) {
-      debugPrint('[StockTraceRepo] Network error while pulling config: $e');
       throw StockTraceabilityException('Network error: $e', 0, true);
     } on TimeoutException {
-      debugPrint('[StockTraceRepo] Timeout while pulling config');
       throw const StockTraceabilityException('Request timed out', 0, true);
     }
 
-    debugPrint('[StockTraceRepo] Pull response HTTP ${response.statusCode}');
-    _debugPrintJson('[StockTraceRepo] Pull response body', response.body);
+    ApiLogger.logResponse('StockTraceRepo', response);
 
     if (response.statusCode != 200) {
       throw StockTraceabilityException(
@@ -371,38 +364,6 @@ class StockTraceabilityRepository {
       if (value is String && value.trim().isNotEmpty) return value.trim();
     }
     return null;
-  }
-
-  void _debugPrintJson(String label, Object? value) {
-    Object? printableValue = value;
-    if (value is String) {
-      try {
-        printableValue = jsonDecode(value);
-      } catch (_) {
-        _debugPrintLong(label, value);
-        return;
-      }
-    }
-
-    const encoder = JsonEncoder.withIndent('  ');
-    _debugPrintLong(label, encoder.convert(printableValue));
-  }
-
-  void _debugPrintLong(String label, String value) {
-    const chunkSize = 900;
-    if (value.isEmpty) {
-      debugPrint('$label: <empty>');
-      return;
-    }
-    debugPrint('$label:');
-    for (var start = 0; start < value.length; start += chunkSize) {
-      final end = (start + chunkSize < value.length)
-          ? start + chunkSize
-          : value.length;
-      final part = value.substring(start, end);
-      final chunk = (start ~/ chunkSize) + 1;
-      debugPrint('[StockTraceRepo] JSON [$chunk]: $part');
-    }
   }
 }
 

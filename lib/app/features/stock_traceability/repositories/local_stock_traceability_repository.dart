@@ -157,6 +157,57 @@ class LocalStockTraceabilityRepository {
     debugPrint('[LocalStockRepo] Offline config saved successfully');
   }
 
+  Future<void> saveBbtGrowers(List<Map<String, dynamic>> growers) async {
+    final db = await _db.database;
+    final now = DateTime.now().toIso8601String();
+
+    await db.transaction((txn) async {
+      await txn.delete(DbConstants.stockBbtGrowers);
+
+      for (final grower in growers) {
+        final id = grower['id']?.toString();
+        if (id == null || id.isEmpty) continue;
+
+        final farms = grower['farm'] ?? grower['farms'] ?? const [];
+        await txn.insert(
+          DbConstants.stockBbtGrowers,
+          {
+            'id': id,
+            'grower_name': grower['growerName']?.toString(),
+            'email': grower['email']?.toString(),
+            'phone': grower['phone']?.toString(),
+            'certificate_id': grower['certificateId']?.toString(),
+            'certificate_status': grower['certificateStatus']?.toString(),
+            'farms_json': jsonEncode(farms),
+            'raw_json': jsonEncode(grower),
+            'updated_at': now,
+          },
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+    });
+  }
+
+  Future<List<Map<String, dynamic>>> getBbtGrowers() async {
+    final db = await _db.database;
+    final rows = await db.query(
+      DbConstants.stockBbtGrowers,
+      orderBy: 'grower_name ASC',
+    );
+    return rows.map((row) {
+      return {
+        'id': row['id'],
+        'growerName': row['grower_name'],
+        'email': row['email'],
+        'phone': row['phone'],
+        'certificateId': row['certificate_id'],
+        'certificateStatus': row['certificate_status'],
+        'farm': _decodeJsonList(row['farms_json']),
+        'raw': _decodeMap(row['raw_json']),
+      }..removeWhere((key, value) => value == null);
+    }).toList();
+  }
+
   Future<List<StockCategory>> getCategories() async {
     final db = await _db.database;
     final rows = await db.rawQuery('''
@@ -563,6 +614,15 @@ class LocalStockTraceabilityRepository {
       if (decoded is List) {
         return decoded.map((item) => item.toString()).toList();
       }
+    } catch (_) {}
+    return const [];
+  }
+
+  List<dynamic> _decodeJsonList(Object? value) {
+    if (value is! String || value.isEmpty) return const [];
+    try {
+      final decoded = jsonDecode(value);
+      if (decoded is List) return decoded;
     } catch (_) {}
     return const [];
   }

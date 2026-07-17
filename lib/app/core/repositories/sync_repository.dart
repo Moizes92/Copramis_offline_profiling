@@ -9,6 +9,7 @@ import 'package:retry/retry.dart';
 import '../config/environment_config.dart';
 import '../models/sync/sync_models.dart';
 import '../services/endpoints/api_endpoints.dart';
+import '../services/endpoints/api_logger.dart';
 import '../services/storage/secure_storage_service.dart';
 
 /// Repository for offline profiling reference-data sync.
@@ -86,9 +87,6 @@ class SyncRepository {
       fallbackMessage: 'Failed to get locations',
     );
     final data = LocationSyncResponse.fromJson(json);
-    debugPrint(
-      '[SyncRepo] Locations: ${data.wardHierarchy.length} hierarchy, ${data.villages.length} villages',
-    );
     return data;
   }
 
@@ -106,9 +104,6 @@ class SyncRepository {
       throw SyncException('Invalid service fields response: missing service');
     }
     final data = ServiceSyncResponse.fromJson(json);
-    debugPrint(
-      '[SyncRepo] Service: ${data.service.name}, fields: ${data.requiredFields.length}',
-    );
     return data;
   }
 
@@ -127,7 +122,6 @@ class SyncRepository {
       fallbackMessage: 'Failed to get required documents',
     );
     final data = DocumentSyncResponse.fromJson(json);
-    debugPrint('[SyncRepo] Documents: ${data.documents.length} required');
     return data;
   }
 
@@ -142,7 +136,6 @@ class SyncRepository {
       fallbackMessage: 'Failed to get crops',
     );
     final data = CropSyncResponse.fromJson(json);
-    debugPrint('[SyncRepo] Crops: ${data.crops.length} total');
     return data;
   }
 
@@ -150,7 +143,7 @@ class SyncRepository {
     String url, {
     required String fallbackMessage,
   }) async {
-    debugPrint('[SyncRepo] GET $url');
+    ApiLogger.logRequest('SyncRepo', 'GET', url);
     final http.Response response;
     try {
       response = await _withTokenRetry(
@@ -164,7 +157,8 @@ class SyncRepository {
       throw SyncException('Request timed out', 0);
     }
 
-    debugPrint('[SyncRepo] HTTP ${response.statusCode}');
+    ApiLogger.logResponse('SyncRepo', response);
+
     if (response.statusCode != 200) {
       throw SyncException(
         _messageForStatus(response.statusCode, response.body) ??

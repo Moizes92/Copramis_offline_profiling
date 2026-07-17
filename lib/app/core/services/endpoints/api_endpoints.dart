@@ -136,6 +136,8 @@ class StockTraceabilityEndpoints {
 
   String get base => ApiEndpoints.backoffice.stockTraceabilityBase;
 
+  String get bbtGrowers => '$base/growers/bbt-sync';
+
   String eventTypesByCategory(String category) =>
       '$base/event-types/by-category/$category';
 

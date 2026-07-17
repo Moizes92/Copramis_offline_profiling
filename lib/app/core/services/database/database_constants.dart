@@ -1,7 +1,7 @@
 /// Database constants for SQLite offline storage
 abstract class DbConstants {
   static const String dbName = 'copramis_offline.db';
-  static const int dbVersion = 10;
+  static const int dbVersion = 11;
 
   // Table names
   static const String syncMetadata = 'sync_metadata';
@@ -26,6 +26,7 @@ abstract class DbConstants {
   static const String stockEventSubmissions = 'stock_event_submissions';
   static const String stockSubmissionActivities = 'stock_submission_activities';
   static const String stockSubmissionForms = 'stock_submission_forms';
+  static const String stockBbtGrowers = 'stock_bbt_growers';
 }
 
 /// Sync status values for records
