@@ -10,6 +10,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:copramis_tool/app/core/config/environment_config.dart';
+import 'package:copramis_tool/app/core/services/endpoints/api_endpoints.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
@@ -53,7 +54,7 @@ class TokenRefreshService {
     try {
       final response = await _client
           .post(
-            Uri.parse(EnvironmentConfig.tokenUrl),
+            Uri.parse(ApiEndpoints.authentication.token),
             headers: {'Content-Type': 'application/x-www-form-urlencoded'},
             body: body,
           )

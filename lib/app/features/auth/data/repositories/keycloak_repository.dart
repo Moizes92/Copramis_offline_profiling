@@ -11,6 +11,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:copramis_tool/app/core/config/environment_config.dart';
+import 'package:copramis_tool/app/core/services/endpoints/api_endpoints.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:retry/retry.dart';
@@ -63,8 +64,10 @@ class RealmLoginResult {
   bool get hasBackoffice => backofficeToken != null;
 
   String get activeRealm => hasBackoffice ? 'backoffice' : 'portal';
-  TokenResponse get activeToken => hasBackoffice ? backofficeToken! : portalToken!;
+  TokenResponse get activeToken =>
+      hasBackoffice ? backofficeToken! : portalToken!;
 }
+
 /// Repository for Keycloak authentication operations
 class KeycloakRepository {
   KeycloakRepository({http.Client? client}) : _client = client ?? http.Client();
@@ -130,7 +133,7 @@ class KeycloakRepository {
 
     final requests = <Future<TokenResponse?>>[
       tryRealm(
-        tokenUrl: Uri.parse(EnvironmentConfig.portalTokenUrl),
+        tokenUrl: Uri.parse(ApiEndpoints.authentication.portalToken),
         body: portalBody,
         label: 'Keycloak/Portal',
       ),
@@ -149,7 +152,7 @@ class KeycloakRepository {
 
       requests.add(
         tryRealm(
-          tokenUrl: Uri.parse(EnvironmentConfig.backofficeTokenUrl),
+          tokenUrl: Uri.parse(ApiEndpoints.authentication.backofficeToken),
           body: backofficeBody,
           label: 'Keycloak/Backoffice',
         ),
@@ -178,6 +181,7 @@ class KeycloakRepository {
       backofficeToken: backofficeToken,
     );
   }
+
   /// Login with username and password (OAuth2 password grant)
   Future<TokenResponse> loginWithCredentials({
     required String username,
@@ -187,7 +191,7 @@ class KeycloakRepository {
     debugPrint('[Keycloak] 🔐 STARTING LOGIN');
     debugPrint('[Keycloak] ==========================================');
     debugPrint('[Keycloak] Username: $username');
-    debugPrint('[Keycloak] Token URL: ${EnvironmentConfig.tokenUrl}');
+    debugPrint('[Keycloak] Token URL: ${ApiEndpoints.authentication.token}');
     debugPrint('[Keycloak] Client ID: ${EnvironmentConfig.clientId}');
 
     final r = RetryOptions(
@@ -254,7 +258,7 @@ class KeycloakRepository {
 
     return _client
         .post(
-          Uri.parse(EnvironmentConfig.tokenUrl),
+          Uri.parse(ApiEndpoints.authentication.token),
           headers: {'Content-Type': 'application/x-www-form-urlencoded'},
           body: body,
         )
@@ -308,7 +312,7 @@ class KeycloakRepository {
 
     final response = await _client
         .post(
-          Uri.parse(EnvironmentConfig.tokenUrl),
+          Uri.parse(ApiEndpoints.authentication.token),
           headers: {'Content-Type': 'application/x-www-form-urlencoded'},
           body: body,
         )
@@ -336,7 +340,7 @@ class KeycloakRepository {
 
     try {
       await _client.post(
-        Uri.parse(EnvironmentConfig.logoutUrl),
+        Uri.parse(ApiEndpoints.authentication.logout),
         headers: {'Content-Type': 'application/x-www-form-urlencoded'},
         body: body,
       );

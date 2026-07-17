@@ -6,7 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:retry/retry.dart';
 
-import '../../../core/config/environment_config.dart';
+import '../../../core/services/endpoints/api_endpoints.dart';
 import '../../../core/services/storage/secure_storage_service.dart';
 
 class StockTraceabilityRepository {
@@ -16,10 +16,7 @@ class StockTraceabilityRepository {
   final http.Client _client;
   final _storage = SecureStorageService();
   static const _timeout = Duration(seconds: 45);
-  static const _basePath = '/traceability/backoffice/api/v1';
   static const _eventCategories = ['PRE_HARVEST', 'HARVEST', 'POST_HARVEST'];
-
-  String get _baseUrl => '${EnvironmentConfig.baseUrl}$_basePath';
 
   Future<Map<String, String>> get _headers async {
     final token = await _storage.ensureValidToken();
@@ -62,7 +59,9 @@ class StockTraceabilityRepository {
 
     final categories = <Map<String, dynamic>>[];
     for (final category in _eventCategories) {
-      final eventsUrl = '$_baseUrl/event-types/by-category/$category';
+      final eventsUrl = ApiEndpoints.stockTraceability.eventTypesByCategory(
+        category,
+      );
       final eventsJson = await _getApiJson(
         eventsUrl,
         fallbackMessage: 'Failed to pull $category event types',
@@ -81,7 +80,7 @@ class StockTraceabilityRepository {
         ]);
         if (code == null || code.isEmpty) continue;
 
-        final detailUrl = '$_baseUrl/event-types/$code/details';
+        final detailUrl = ApiEndpoints.stockTraceability.eventTypeDetails(code);
         final detailJson = await _getApiJson(
           detailUrl,
           fallbackMessage: 'Failed to pull event details for $code',
@@ -111,7 +110,7 @@ class StockTraceabilityRepository {
   Future<Map<String, dynamic>> pushCropEvent(
     Map<String, dynamic> payload,
   ) async {
-    final url = '$_baseUrl/crop-events';
+    final url = ApiEndpoints.stockTraceability.cropEvents;
     final body = _toBackofficeCropEventRequest(payload);
 
     debugPrint('[StockTraceRepo] ==========================================');
@@ -187,11 +186,8 @@ class StockTraceabilityRepository {
     }
 
     final eventTypeId = await _getBackofficeEventTypeId(eventCode);
-    final url = '$_baseUrl/event-types/$eventTypeId/form-submissions';
-    final body = {
-      'cropEventId': cropEventId,
-      'forms': forms,
-    };
+    final url = ApiEndpoints.stockTraceability.formSubmissions(eventTypeId);
+    final body = {'cropEventId': cropEventId, 'forms': forms};
 
     debugPrint('[StockTraceRepo] POST $url');
     _debugPrintJson('[StockTraceRepo] Form payload', body);
@@ -216,7 +212,8 @@ class StockTraceabilityRepository {
 
     if (response.statusCode != 200 && response.statusCode != 201) {
       throw StockTraceabilityException(
-        _extractErrorMessage(response.body) ?? 'Failed to upload stock form data',
+        _extractErrorMessage(response.body) ??
+            'Failed to upload stock form data',
         response.statusCode,
         response.statusCode >= 500,
       );
@@ -232,7 +229,7 @@ class StockTraceabilityRepository {
   }
 
   Future<String> _getBackofficeEventTypeId(String eventCode) async {
-    final url = '$_baseUrl/event-types/by-code/$eventCode';
+    final url = ApiEndpoints.stockTraceability.eventTypeByCode(eventCode);
     final json = await _getApiJson(
       url,
       fallbackMessage: 'Failed to resolve event type for $eventCode',
@@ -307,10 +304,10 @@ class StockTraceabilityRepository {
       'traceCode': payload['traceCode'],
       'activities': payload['activities'],
     }..removeWhere((key, value) {
-        if (value == null) return true;
-        if (value is List && value.isEmpty) return true;
-        return false;
-      });
+      if (value == null) return true;
+      if (value is List && value.isEmpty) return true;
+      return false;
+    });
   }
 
   String? _firstString(Map<String, dynamic> json, List<String> keys) {

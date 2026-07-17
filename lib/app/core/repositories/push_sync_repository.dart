@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -8,6 +8,7 @@ import 'package:retry/retry.dart';
 
 import '../config/environment_config.dart';
 import '../models/sync/push_sync_models.dart';
+import '../services/endpoints/api_endpoints.dart';
 import '../services/storage/secure_storage_service.dart';
 
 /// Repository for push sync API operations.
@@ -20,12 +21,8 @@ class PushSyncRepository {
   final http.Client _client;
   final _storage = SecureStorageService();
   static const _timeout = Duration(seconds: 60);
-  static const _portalBasePath = '/certification/portal/api/v1/offline/upload';
-  static const _staffBasePath = '/certification/backoffice/api/v1/offline/upload';
 
   bool get _isPortal => EnvironmentConfig.isPortalRealm;
-  String get _baseUrl =>
-      '${EnvironmentConfig.baseUrl}${_isPortal ? _portalBasePath : _staffBasePath}';
 
   Future<Map<String, String>> get _headers async {
     final token = await _storage.ensureValidToken();
@@ -176,8 +173,9 @@ class PushSyncRepository {
   }
 
   String _uploadUrl(String? agentId) {
-    if (!_isPortal) return '$_baseUrl/applications';
-    if (agentId == null || agentId.isEmpty) {
+    try {
+      return ApiEndpoints.certification.uploadApplications(agentId: agentId);
+    } on EndpointException {
       throw const PushSyncException(
         'Agent is required for portal upload',
         0,
@@ -185,12 +183,15 @@ class PushSyncRepository {
         operation: 'upload',
       );
     }
-    return '$_baseUrl/applications/$agentId';
   }
 
   String _statusUrl(String sessionId, String? agentId) {
-    if (!_isPortal) return '$_baseUrl/session-status/$sessionId';
-    if (agentId == null || agentId.isEmpty) {
+    try {
+      return ApiEndpoints.certification.uploadSessionStatus(
+        sessionId: sessionId,
+        agentId: agentId,
+      );
+    } on EndpointException {
       throw const PushSyncException(
         'Agent is required for portal status check',
         0,
@@ -198,7 +199,6 @@ class PushSyncRepository {
         operation: 'status_check',
       );
     }
-    return '$_baseUrl/session-status/$sessionId/$agentId';
   }
 
   void dispose() => _client.close();

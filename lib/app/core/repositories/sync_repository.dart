@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -8,6 +8,7 @@ import 'package:retry/retry.dart';
 
 import '../config/environment_config.dart';
 import '../models/sync/sync_models.dart';
+import '../services/endpoints/api_endpoints.dart';
 import '../services/storage/secure_storage_service.dart';
 
 /// Repository for offline profiling reference-data sync.
@@ -20,12 +21,8 @@ class SyncRepository {
   final http.Client _client;
   final _storage = SecureStorageService();
   static const _timeout = Duration(seconds: 30);
-  static const _portalBasePath = '/certification/portal/api/v1/offline/sync';
-  static const _staffBasePath = '/certification/backoffice/api/v1/offline';
 
   bool get _isPortal => EnvironmentConfig.isPortalRealm;
-  String get _baseUrl =>
-      '${EnvironmentConfig.baseUrl}${_isPortal ? _portalBasePath : _staffBasePath}';
 
   Future<Map<String, String>> get _headers async {
     final token = await _storage.ensureValidToken();
@@ -64,7 +61,7 @@ class SyncRepository {
 
   Future<AgentSyncModel> getAgentInfo(String userId) async {
     final json = await _getJson(
-      '${EnvironmentConfig.baseUrl}$_portalBasePath/agent/$userId',
+      ApiEndpoints.certification.portalAgentInfo(userId),
       fallbackMessage: 'Failed to get agent information',
     );
     return AgentSyncModel.fromJson(json);
@@ -72,7 +69,7 @@ class SyncRepository {
 
   Future<SyncStatusModel> getSyncStatus(String certificateId) async {
     final json = await _getJson(
-      '${EnvironmentConfig.baseUrl}$_portalBasePath/status/$certificateId',
+      ApiEndpoints.certification.portalSyncStatus(certificateId),
       fallbackMessage: 'Failed to get sync status',
     );
     return SyncStatusModel.fromJson(json);
@@ -80,7 +77,7 @@ class SyncRepository {
 
   Future<LocationSyncResponse> getLocations({String? certificateId}) async {
     final json = await _getJson(
-      _syncUrl('/locations', '/sync/locations', certificateId: certificateId),
+      ApiEndpoints.certification.locations(certificateId: certificateId),
       fallbackMessage: 'Failed to get locations',
     );
     _throwIfErrorPayload(
@@ -97,7 +94,7 @@ class SyncRepository {
 
   Future<ServiceSyncResponse> getServiceFields({String? certificateId}) async {
     final json = await _getJson(
-      _syncUrl('/service', '/sync/service', certificateId: certificateId),
+      ApiEndpoints.certification.serviceFields(certificateId: certificateId),
       fallbackMessage: 'Failed to get service fields',
     );
     _throwIfErrorPayload(
@@ -115,11 +112,11 @@ class SyncRepository {
     return data;
   }
 
-  Future<DocumentSyncResponse> getRequiredDocuments({String? certificateId}) async {
+  Future<DocumentSyncResponse> getRequiredDocuments({
+    String? certificateId,
+  }) async {
     final json = await _getJson(
-      _syncUrl(
-        '/required-documents',
-        '/sync/required-documents',
+      ApiEndpoints.certification.requiredDocuments(
         certificateId: certificateId,
       ),
       fallbackMessage: 'Failed to get required documents',
@@ -136,7 +133,7 @@ class SyncRepository {
 
   Future<CropSyncResponse> getCrops({String? certificateId}) async {
     final json = await _getJson(
-      _syncUrl('/crops', '/sync/crops', certificateId: certificateId),
+      ApiEndpoints.certification.crops(certificateId: certificateId),
       fallbackMessage: 'Failed to get crops',
     );
     _throwIfErrorPayload(
@@ -147,21 +144,6 @@ class SyncRepository {
     final data = CropSyncResponse.fromJson(json);
     debugPrint('[SyncRepo] Crops: ${data.crops.length} total');
     return data;
-  }
-
-  String _syncUrl(
-    String portalPath,
-    String staffPath, {
-    String? certificateId,
-  }) {
-    if (!_isPortal) return '$_baseUrl$staffPath';
-    if (certificateId == null || certificateId.isEmpty) {
-      throw SyncException('Agent certificate is required for portal sync');
-    }
-    final uri = Uri.parse('$_baseUrl$portalPath').replace(
-      queryParameters: {'certificateId': certificateId},
-    );
-    return uri.toString();
   }
 
   Future<Map<String, dynamic>> _getJson(
