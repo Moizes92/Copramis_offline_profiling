@@ -17,6 +17,7 @@ class StandardDropdownMenu extends StatelessWidget {
   final String? initialSelection;
   final List<DropdownOption> options;
   final ValueChanged<String?> onSelected;
+  final bool enabled;
 
   /// When non-null, shows a red border, shake animation, and error text below.
   final String? errorText;
@@ -27,6 +28,7 @@ class StandardDropdownMenu extends StatelessWidget {
     required this.initialSelection,
     required this.options,
     required this.onSelected,
+    this.enabled = true,
     this.errorText,
     super.key,
   });
@@ -39,6 +41,7 @@ class StandardDropdownMenu extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           DropdownMenu<String>(
+            enabled: enabled,
             initialSelection: initialSelection,
             expandedInsets: EdgeInsets.zero,
             label: Text(label),

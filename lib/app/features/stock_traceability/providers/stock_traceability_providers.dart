@@ -81,6 +81,10 @@ final stockHasConfigProvider = FutureProvider<bool>((ref) {
   return ref.read(localStockTraceabilityRepoProvider).hasConfig();
 });
 
+final stockBbtGrowersProvider = FutureProvider<List<Map<String, dynamic>>>(
+  (ref) => ref.read(localStockTraceabilityRepoProvider).getBbtGrowers(),
+);
+
 class StockSyncUiState {
   const StockSyncUiState({this.isSyncing = false, this.message, this.error});
 

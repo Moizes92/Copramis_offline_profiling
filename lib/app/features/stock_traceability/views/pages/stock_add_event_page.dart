@@ -5,6 +5,7 @@ import '../../../../core/themes/app_colors.dart';
 import '../../../../core/themes/app_theme.dart';
 import '../../../../shared/services/location_service.dart';
 import '../../../../shared/widgets/buttons/shared_button.dart';
+import '../../../../shared/widgets/forms/standard_dropdown_menu.dart';
 import '../../models/stock_models.dart';
 import '../../providers/stock_traceability_providers.dart';
 import '../widgets/stock_activity_selector.dart';
@@ -32,6 +33,12 @@ class _StockAddEventPageState extends ConsumerState<StockAddEventPage> {
   final _checkboxValues = <String, bool>{};
   final _selectedActivityIds = <String>{};
   final _selectedMethodIds = <String>{};
+  String? _selectedGrowerId;
+  String? _selectedFarmId;
+  String? _selectedCropId;
+  String? _growerError;
+  String? _farmError;
+  String? _cropError;
   double? _latitude;
   double? _longitude;
   DateTime _eventDate = DateTime.now();
@@ -51,6 +58,7 @@ class _StockAddEventPageState extends ConsumerState<StockAddEventPage> {
   @override
   Widget build(BuildContext context) {
     final formsAsync = ref.watch(stockFormsProvider(widget.event.id));
+    final growersAsync = ref.watch(stockBbtGrowersProvider);
     final activitiesAsync = ref.watch(stockActivitiesProvider(widget.event.id));
 
     return Scaffold(
@@ -96,6 +104,17 @@ class _StockAddEventPageState extends ConsumerState<StockAddEventPage> {
                           onPickDate: _pickDate,
                         ),
                       ],
+                    ),
+                    const SizedBox(height: 14),
+                    growersAsync.when(
+                      loading: () => const Center(
+                        child: Padding(
+                          padding: EdgeInsets.all(12),
+                          child: CircularProgressIndicator(),
+                        ),
+                      ),
+                      error: (error, _) => Text(error.toString()),
+                      data: (growers) => _buildFarmContextSection(growers),
                     ),
                     const SizedBox(height: 14),
                     StockFormSection(
@@ -244,6 +263,148 @@ class _StockAddEventPageState extends ConsumerState<StockAddEventPage> {
     );
   }
 
+  Widget _buildFarmContextSection(List<Map<String, dynamic>> growers) {
+    final farms = _selectedGrowerId == null
+        ? const <Map<String, dynamic>>[]
+        : _mapsFrom(
+            growers.firstWhere(
+              (grower) => grower['id']?.toString() == _selectedGrowerId,
+              orElse: () => const <String, dynamic>{},
+            )['farm'],
+          );
+    final crops = _selectedFarmId == null
+        ? const <Map<String, dynamic>>[]
+        : _mapsFrom(
+            farms.firstWhere(
+              (farm) => farm['farmId']?.toString() == _selectedFarmId,
+              orElse: () => const <String, dynamic>{},
+            )['crops'],
+          );
+
+    return StockFormSection(
+      title: 'Farm Context',
+      icon: Icons.agriculture_outlined,
+      children: [
+        StandardDropdownMenu(
+          label: 'Grower *',
+          hintText: 'Select grower',
+          initialSelection: _selectedGrowerId,
+          options: growers
+              .where((grower) => _nonEmpty(grower['id']) != null)
+              .map(
+                (grower) => DropdownOption(
+                  value: _nonEmpty(grower['id'])!,
+                  label: _growerLabel(grower),
+                ),
+              )
+              .toList(),
+          errorText: _growerError,
+          onSelected: (value) => setState(() {
+            _selectedGrowerId = value;
+            _selectedFarmId = null;
+            _selectedCropId = null;
+            _growerError = null;
+            _farmError = null;
+            _cropError = null;
+          }),
+        ),
+        const SizedBox(height: 14),
+        StandardDropdownMenu(
+          key: ValueKey('farm-$_selectedGrowerId'),
+          label: 'Farm *',
+          hintText: _selectedGrowerId == null
+              ? 'Select a grower first'
+              : 'Select farm',
+          initialSelection: _selectedFarmId,
+          enabled: _selectedGrowerId != null,
+          options: farms
+              .asMap()
+              .entries
+              .where((entry) => _nonEmpty(entry.value['farmId']) != null)
+              .map(
+                (entry) => DropdownOption(
+                  value: _nonEmpty(entry.value['farmId'])!,
+                  label: _farmLabel(entry.key, entry.value),
+                ),
+              )
+              .toList(),
+          errorText: _farmError,
+          onSelected: (value) => setState(() {
+            _selectedFarmId = value;
+            _selectedCropId = null;
+            _farmError = null;
+            _cropError = null;
+          }),
+        ),
+        const SizedBox(height: 14),
+        StandardDropdownMenu(
+          key: ValueKey('crop-$_selectedGrowerId-$_selectedFarmId'),
+          label: 'Crop *',
+          hintText: _selectedFarmId == null
+              ? 'Select a farm first'
+              : 'Select crop',
+          initialSelection: _selectedCropId,
+          enabled: _selectedFarmId != null,
+          options: crops
+              .where((crop) => _cropId(crop) != null)
+              .map(
+                (crop) => DropdownOption(
+                  value: _cropId(crop)!,
+                  label: _nonEmpty(crop['cropName']) ?? 'Unnamed crop',
+                ),
+              )
+              .toList(),
+          errorText: _cropError,
+          onSelected: (value) => setState(() {
+            _selectedCropId = value;
+            _cropError = null;
+          }),
+        ),
+      ],
+    );
+  }
+
+  List<Map<String, dynamic>> _mapsFrom(dynamic value) {
+    if (value is! List) return const [];
+    return value
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList();
+  }
+
+  String? _nonEmpty(dynamic value) {
+    final text = value?.toString().trim();
+    return text == null || text.isEmpty ? null : text;
+  }
+
+  String? _cropId(Map<String, dynamic> crop) =>
+      _nonEmpty(crop['cropId']) ?? _nonEmpty(crop['id']);
+
+  String _growerLabel(Map<String, dynamic> grower) {
+    final name = _nonEmpty(grower['growerName']) ?? 'Unnamed grower';
+    final phone = _nonEmpty(grower['phone']) ?? 'No phone';
+    return '$name - $phone';
+  }
+
+  String _farmLabel(int index, Map<String, dynamic> farm) {
+    final location = farm['location'] is Map
+        ? Map<String, dynamic>.from(farm['location'] as Map)
+        : const <String, dynamic>{};
+    final ward = _locationName(location, 'ward', 'Ward unavailable');
+    final village = _locationName(location, 'village', 'Village unavailable');
+    final size = _nonEmpty(farm['totalFarmSize']) ?? 'Unknown size';
+    return 'Farm ${String.fromCharCode(65 + index)} - $size ha - $ward - $village';
+  }
+
+  String _locationName(
+    Map<String, dynamic> location,
+    String key,
+    String fallback,
+  ) {
+    final item = location[key];
+    return item is Map ? _nonEmpty(item['name']) ?? fallback : fallback;
+  }
+
   Future<void> _pickDate() async {
     final picked = await showDatePicker(
       context: context,
@@ -258,9 +419,19 @@ class _StockAddEventPageState extends ConsumerState<StockAddEventPage> {
 
   Future<void> _save() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
-    setState(() => _saving = true);
+    if (_selectedGrowerId == null ||
+        _selectedFarmId == null ||
+        _selectedCropId == null) {
+      setState(() {
+        _growerError = _selectedGrowerId == null ? 'Select a grower' : null;
+        _farmError = _selectedFarmId == null ? 'Select a farm' : null;
+        _cropError = _selectedCropId == null ? 'Select a crop' : null;
+      });
+      return;
+    }
 
     try {
+      setState(() => _saving = true);
       final forms = await ref.read(stockFormsProvider(widget.event.id).future);
       final formDataByNo = <int, Map<String, dynamic>>{};
       for (final form in forms) {
@@ -299,6 +470,9 @@ class _StockAddEventPageState extends ConsumerState<StockAddEventPage> {
         notes: _notesController.text.trim().isEmpty
             ? null
             : _notesController.text.trim(),
+        growerId: _selectedGrowerId,
+        farmId: _selectedFarmId,
+        cropId: _selectedCropId,
         latitude: _latitude,
         longitude: _longitude,
         activities: activityDrafts,
