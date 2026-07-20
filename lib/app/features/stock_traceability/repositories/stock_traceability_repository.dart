@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-// import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:retry/retry.dart';
 
@@ -94,10 +93,6 @@ class StockTraceabilityRepository {
       });
     }
 
-    final eventCount = categories.fold<int>(
-      0,
-      (sum, category) => sum + ((category['events'] as List?)?.length ?? 0),
-    );
     return categories;
   }
 
@@ -105,6 +100,7 @@ class StockTraceabilityRepository {
     final json = await _getApiJson(
       ApiEndpoints.stockTraceability.bbtGrowers,
       fallbackMessage: 'Failed to pull BBT growers',
+      maxResponseLogLength: ApiLogger.noTruncation,
     );
     final data = json['data'];
     if (data is! List) {
@@ -241,6 +237,7 @@ class StockTraceabilityRepository {
   Future<Map<String, dynamic>> _getApiJson(
     String url, {
     required String fallbackMessage,
+    int maxResponseLogLength = ApiLogger.defaultMaxBodyLength,
   }) async {
     ApiLogger.logRequest('StockTraceRepo', 'GET', url);
     final http.Response response;
@@ -256,7 +253,11 @@ class StockTraceabilityRepository {
       throw const StockTraceabilityException('Request timed out', 0, true);
     }
 
-    ApiLogger.logResponse('StockTraceRepo', response);
+    ApiLogger.logResponse(
+      'StockTraceRepo',
+      response,
+      maxBodyLength: maxResponseLogLength,
+    );
 
     if (response.statusCode != 200) {
       throw StockTraceabilityException(
