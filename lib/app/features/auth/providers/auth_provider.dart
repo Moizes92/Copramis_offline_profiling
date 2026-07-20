@@ -4,6 +4,7 @@ import 'package:copramis_tool/app/features/auth/data/repositories/keycloak_repos
 import 'package:copramis_tool/app/core/config/environment_config.dart';
 import 'package:copramis_tool/app/core/repositories/sync_repository.dart';
 import 'package:copramis_tool/app/core/services/storage/secure_storage_service.dart';
+import 'package:copramis_tool/app/core/services/auth/session_expiration_service.dart';
 import 'package:copramis_tool/app/core/providers/data_providers.dart'
     as core_data;
 import 'package:copramis_tool/app/features/grower_registration/providers/registration_data_providers.dart'
@@ -63,6 +64,7 @@ class AuthNotifier extends Notifier<AuthState> {
     state = AuthLoading();
 
     try {
+      SessionExpirationService.instance.reset();
       final result = await _repository.loginBothRealms(
         username: username,
         password: password,
@@ -127,6 +129,7 @@ class AuthNotifier extends Notifier<AuthState> {
       debugPrint('[Auth] Stack trace: $stackTrace');
     }
   }
+
   /// Logout
   Future<void> logout() async {
     try {
@@ -196,8 +199,3 @@ class AuthNotifier extends Notifier<AuthState> {
 final authProvider = NotifierProvider<AuthNotifier, AuthState>(
   AuthNotifier.new,
 );
-
-
-
-
-

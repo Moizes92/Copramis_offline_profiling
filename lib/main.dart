@@ -1,4 +1,5 @@
 import 'package:copramis_tool/app/core/config/environment_config.dart';
+import 'package:copramis_tool/app/core/services/auth/session_expiration_service.dart';
 import 'package:copramis_tool/app/core/services/navigation/app_router.dart';
 import 'package:copramis_tool/app/core/themes/app_theme.dart';
 import 'package:copramis_tool/app/core/views/widgets/app_lifecycle_observer.dart';
@@ -6,6 +7,7 @@ import 'package:copramis_tool/app/shared/services/map_tile_cache_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -32,19 +34,43 @@ void main() async {
   runApp(const ProviderScope(child: CopramIsProfilingApp()));
 }
 
-class CopramIsProfilingApp extends ConsumerWidget {
+class CopramIsProfilingApp extends ConsumerStatefulWidget {
   const CopramIsProfilingApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final router = ref.watch(appRouterProvider);
+  ConsumerState<CopramIsProfilingApp> createState() =>
+      _CopramIsProfilingAppState();
+}
 
+class _CopramIsProfilingAppState extends ConsumerState<CopramIsProfilingApp> {
+  late final GoRouter _router;
+
+  @override
+  void initState() {
+    super.initState();
+    _router = ref.read(appRouterProvider);
+    SessionExpirationService.instance.addListener(_redirectToLogin);
+  }
+
+  void _redirectToLogin() {
+    if (!SessionExpirationService.instance.isExpired) return;
+    _router.go('${Routes.login}?reason=session_expired');
+  }
+
+  @override
+  void dispose() {
+    SessionExpirationService.instance.removeListener(_redirectToLogin);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     return AppLifecycleObserver(
       child: MaterialApp.router(
         title: 'COPRAMIS Profiling Tool',
         debugShowCheckedModeBanner: false,
         theme: AppTheme.lightTheme,
-        routerConfig: router,
+        routerConfig: _router,
       ),
     );
   }

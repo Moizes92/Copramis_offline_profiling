@@ -1,4 +1,5 @@
 import 'package:copramis_tool/app/core/config/environment_config.dart';
+import 'package:copramis_tool/app/core/services/auth/session_expiration_service.dart';
 import 'package:copramis_tool/app/core/views/pages/splash_page.dart';
 import 'package:copramis_tool/app/features/auth/views/pages/login_page.dart';
 import 'package:copramis_tool/app/features/dashboard/views/pages/dashboard_page.dart';
@@ -54,6 +55,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
   return GoRouter(
     initialLocation: Routes.splash,
     debugLogDiagnostics: true,
+    refreshListenable: SessionExpirationService.instance,
+    redirect: (context, state) {
+      if (SessionExpirationService.instance.isExpired &&
+          state.matchedLocation != Routes.login) {
+        return '${Routes.login}?reason=session_expired';
+      }
+      return null;
+    },
     routes: [
       GoRoute(
         path: Routes.splash,
@@ -63,7 +72,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: Routes.login,
         name: 'login',
-        builder: (context, state) => const LoginPage(),
+        builder: (context, state) => LoginPage(
+          showSessionExpiredMessage:
+              state.uri.queryParameters['reason'] == 'session_expired',
+        ),
       ),
       GoRoute(
         path: Routes.workspaceSelection,

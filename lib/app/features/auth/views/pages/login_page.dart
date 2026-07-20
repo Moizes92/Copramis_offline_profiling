@@ -20,7 +20,9 @@ import 'package:go_router/go_router.dart';
 
 /// Agent Login Page
 class LoginPage extends ConsumerStatefulWidget {
-  const LoginPage({super.key});
+  const LoginPage({super.key, this.showSessionExpiredMessage = false});
+
+  final bool showSessionExpiredMessage;
 
   @override
   ConsumerState<LoginPage> createState() => _LoginPageState();
@@ -30,6 +32,32 @@ class _LoginPageState extends ConsumerState<LoginPage> with KeyboardMixin {
   final _formKey = GlobalKey<FormState>();
   final _usernameController = TextEditingController();
   final _passwordController = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.showSessionExpiredMessage) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        showDialog<void>(
+          context: context,
+          barrierDismissible: false,
+          builder: (dialogContext) => AlertDialog(
+            title: const Text('Session expired'),
+            content: const Text(
+              'You were logged out due to inactivity. Please sign in again.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(),
+                child: const Text('OK'),
+              ),
+            ],
+          ),
+        );
+      });
+    }
+  }
 
   @override
   void dispose() {
@@ -366,7 +394,6 @@ class _LoginHeaderAction extends StatelessWidget {
   final IconData icon;
   final VoidCallback onTap;
 
-  
   @override
   Widget build(BuildContext context) {
     return Tooltip(

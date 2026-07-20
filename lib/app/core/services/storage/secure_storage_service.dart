@@ -9,6 +9,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:jwt_decoder/jwt_decoder.dart';
 import 'package:flutter/foundation.dart';
 import 'package:copramis_tool/app/core/services/auth/token_refresh_service.dart';
+import 'package:copramis_tool/app/core/services/auth/session_expiration_service.dart';
 
 /// Storage keys for secure storage
 class _StorageKeys {
@@ -224,6 +225,15 @@ class SecureStorageService {
     await _storage.deleteAll(aOptions: _androidOptions, iOptions: _iosOptions);
   }
 
+  /// Clears the unusable session and tells the router to return to login.
+  Future<void> _expireSession() async {
+    debugPrint(
+      '[SecureStorage] Session expired; clearing tokens and redirecting to login',
+    );
+    await clearAll();
+    SessionExpirationService.instance.expire();
+  }
+
   // ---------------------------------------------------------------------------
   // Token refresh helper
   // ---------------------------------------------------------------------------
@@ -254,9 +264,10 @@ class SecureStorageService {
     final storedRefreshToken = await getRefreshToken();
     if (storedRefreshToken == null || storedRefreshToken.isEmpty) {
       debugPrint(
-        '[SecureStorage] ⚠️ No refresh token stored — using old access token',
+        '[SecureStorage] No refresh token stored; session has expired',
       );
-      return token;
+      await _expireSession();
+      return null;
     }
 
     RefreshedTokens? refreshed = await TokenRefreshService.refresh(
@@ -264,8 +275,9 @@ class SecureStorageService {
     );
 
     if (refreshed == null) {
-      debugPrint('[SecureStorage] Refresh failed; keeping old token');
-      return token;
+      debugPrint('[SecureStorage] Refresh failed; ending expired session');
+      await _expireSession();
+      return null;
     }
 
     // Persist the new credentials.
@@ -305,6 +317,7 @@ class SecureStorageService {
       debugPrint(
         '[SecureStorage] ❌ Force-refresh failed — all methods exhausted',
       );
+      await _expireSession();
       return null;
     }
 
