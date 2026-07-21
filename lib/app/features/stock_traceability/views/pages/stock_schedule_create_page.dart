@@ -22,15 +22,28 @@ class StockScheduleCreatePage extends ConsumerStatefulWidget {
 class _StockScheduleCreatePageState
     extends ConsumerState<StockScheduleCreatePage> {
   final _formKey = GlobalKey<FormState>();
-  final _locationController = TextEditingController();
-  final _growersController = TextEditingController(text: '1');
+  final _growersController = TextEditingController();
+  final _regions = <StockScheduleLocation>[];
+  final _districts = <StockScheduleLocation>[];
+  final _councils = <StockScheduleLocation>[];
+  final _wards = <StockScheduleLocation>[];
+  final _villages = <StockScheduleLocation>[];
+  StockScheduleLocation? _region;
+  StockScheduleLocation? _district;
+  StockScheduleLocation? _council;
+  StockScheduleLocation? _ward;
+  StockScheduleLocation? _village;
   final _queue = <StockScheduleEntry>[];
   DateTime _plannedDate = DateTime.now();
   int? _editingIndex;
+  @override
+  void initState() {
+    super.initState();
+    _loadRegions();
+  }
 
   @override
   void dispose() {
-    _locationController.dispose();
     _growersController.dispose();
     super.dispose();
   }
@@ -65,26 +78,56 @@ class _StockScheduleCreatePageState
               const SizedBox(height: 16),
               _ScheduleStepCard(
                 number: '1',
-                title: 'Date',
+                title: 'Visit date',
                 icon: Icons.calendar_month_outlined,
-                child: _DateSelector(date: _plannedDate, onTap: _pickDate),
+                child: _DateStrip(
+                  selectedDate: _plannedDate,
+                  onSelected: (date) => setState(() => _plannedDate = date),
+                  onPickCustomDate: _pickDate,
+                ),
               ),
               const SizedBox(height: 14),
               _ScheduleStepCard(
                 number: '2',
-                title: 'Location',
+                title: 'Visit location',
                 icon: Icons.place_outlined,
-                child: CustomTextField(
-                  controller: _locationController,
-                  labelText: 'Visit location',
-                  hintText: 'Dodoma, Chamwino, Makole',
-                  textInputAction: TextInputAction.next,
-                  validator: (value) {
-                    if (value == null || value.trim().isEmpty) {
-                      return 'Visit location is required';
-                    }
-                    return null;
-                  },
+                child: Column(
+                  children: [
+                    _LocationDropdown(
+                      label: 'Region',
+                      value: _region,
+                      options: _regions,
+                      onChanged: _selectRegion,
+                    ),
+                    _LocationDropdown(
+                      label: 'District',
+                      value: _district,
+                      options: _districts,
+                      enabled: _region != null,
+                      onChanged: _selectDistrict,
+                    ),
+                    _LocationDropdown(
+                      label: 'Council',
+                      value: _council,
+                      options: _councils,
+                      enabled: _district != null,
+                      onChanged: _selectCouncil,
+                    ),
+                    _LocationDropdown(
+                      label: 'Ward',
+                      value: _ward,
+                      options: _wards,
+                      enabled: _council != null,
+                      onChanged: _selectWard,
+                    ),
+                    _LocationDropdown(
+                      label: 'Village',
+                      value: _village,
+                      options: _villages,
+                      enabled: _ward != null,
+                      onChanged: (value) => setState(() => _village = value),
+                    ),
+                  ],
                 ),
               ),
               const SizedBox(height: 14),
@@ -111,7 +154,7 @@ class _StockScheduleCreatePageState
               const SizedBox(height: 14),
               _ScheduleStepCard(
                 number: '4',
-                title: 'Queue',
+                title: 'Visit plan',
                 icon: Icons.playlist_add_check_outlined,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -138,7 +181,7 @@ class _StockScheduleCreatePageState
                     const SizedBox(height: 14),
                     if (_queue.isEmpty)
                       Text(
-                        'Add one or more visit entries before submitting.',
+                        'Add visits to your plan, then submit them together.',
                         style: TextStyle(
                           fontSize: 12.5,
                           height: 1.35,
@@ -179,6 +222,87 @@ class _StockScheduleCreatePageState
     );
   }
 
+  String get _locationLabel => [
+    _region,
+    _district,
+    _council,
+    _ward,
+    _village,
+  ].whereType<StockScheduleLocation>().map((item) => item.name).join(', ');
+
+  Future<void> _loadRegions() async {
+    final values = await ref
+        .read(stockScheduleRepositoryProvider)
+        .getLocations('REGION');
+    if (mounted) setState(() => _regions.addAll(values));
+  }
+
+  Future<void> _selectRegion(StockScheduleLocation? value) async {
+    setState(() {
+      _region = value;
+      _district = _council = _ward = _village = null;
+      _districts.clear();
+      _councils.clear();
+      _wards.clear();
+      _villages.clear();
+    });
+    if (value == null) return;
+    final values = await ref
+        .read(stockScheduleRepositoryProvider)
+        .getLocations('DISTRICT', regionId: value.id);
+    if (mounted) setState(() => _districts.addAll(values));
+  }
+
+  Future<void> _selectDistrict(StockScheduleLocation? value) async {
+    setState(() {
+      _district = value;
+      _council = _ward = _village = null;
+      _councils.clear();
+      _wards.clear();
+      _villages.clear();
+    });
+    if (value == null) return;
+    final values = await ref
+        .read(stockScheduleRepositoryProvider)
+        .getLocations('COUNCIL', districtId: value.id);
+    if (mounted) setState(() => _councils.addAll(values));
+  }
+
+  Future<void> _selectCouncil(StockScheduleLocation? value) async {
+    setState(() {
+      _council = value;
+      _ward = _village = null;
+      _wards.clear();
+      _villages.clear();
+    });
+    if (value == null) return;
+    final values = await ref
+        .read(stockScheduleRepositoryProvider)
+        .getLocations('WARD', councilId: value.id);
+    if (mounted) setState(() => _wards.addAll(values));
+  }
+
+  Future<void> _selectWard(StockScheduleLocation? value) async {
+    setState(() {
+      _ward = value;
+      _village = null;
+      _villages.clear();
+    });
+    if (value == null) return;
+    final values = await ref
+        .read(stockScheduleRepositoryProvider)
+        .getLocations('VILLAGE', wardId: value.id);
+    if (mounted) setState(() => _villages.addAll(values));
+  }
+
+  void _clearLocation() {
+    _region = _district = _council = _ward = _village = null;
+    _districts.clear();
+    _councils.clear();
+    _wards.clear();
+    _villages.clear();
+  }
+
   Future<void> _pickDate() async {
     final picked = await showDatePicker(
       context: context,
@@ -193,11 +317,23 @@ class _StockScheduleCreatePageState
 
   void _addOrUpdateEntry() {
     if (!(_formKey.currentState?.validate() ?? false)) return;
+    if (_village == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Select location down to village')),
+      );
+      return;
+    }
     final entry = ref
         .read(stockScheduleProvider.notifier)
         .createDraft(
           plannedDate: _plannedDate,
-          location: _locationController.text,
+          location: _locationLabel,
+          locationId: _village!.id,
+          regionId: _region!.id,
+          districtId: _district!.id,
+          councilId: _council!.id,
+          wardId: _ward!.id,
+          villageId: _village!.id,
           plannedGrowers: int.tryParse(_growersController.text) ?? 1,
         );
 
@@ -208,8 +344,8 @@ class _StockScheduleCreatePageState
         _queue[_editingIndex!] = entry;
         _editingIndex = null;
       }
-      _locationController.clear();
-      _growersController.text = '1';
+      _growersController.clear();
+      _clearLocation();
     });
   }
 
@@ -218,7 +354,6 @@ class _StockScheduleCreatePageState
     setState(() {
       _editingIndex = index;
       _plannedDate = entry.plannedDate;
-      _locationController.text = entry.location;
       _growersController.text = entry.plannedGrowers.toString();
     });
   }
@@ -230,21 +365,30 @@ class _StockScheduleCreatePageState
     });
   }
 
-  void _submitSchedules() {
-    ref.read(stockScheduleProvider.notifier).submitSchedules(_queue);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          _queue.length == 1
-              ? 'Schedule submitted'
-              : '${_queue.length} schedules submitted',
+  Future<void> _submitSchedules() async {
+    try {
+      await ref.read(stockScheduleProvider.notifier).submitSchedules(_queue);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            _queue.length == 1
+                ? 'Schedule submitted'
+                : '${_queue.length} schedules submitted',
+          ),
+          backgroundColor: AppColors.success,
+          behavior: SnackBarBehavior.floating,
         ),
-        backgroundColor: AppColors.success,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      ),
-    );
-    Navigator.pop(context);
+      );
+      Navigator.pop(context);
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Failed to submit schedule. Please retry.'),
+        ),
+      );
+    }
   }
 }
 
@@ -365,39 +509,134 @@ class _ScheduleStepCard extends StatelessWidget {
   }
 }
 
-class _DateSelector extends StatelessWidget {
-  const _DateSelector({required this.date, required this.onTap});
+class _DateStrip extends StatelessWidget {
+  const _DateStrip({
+    required this.selectedDate,
+    required this.onSelected,
+    required this.onPickCustomDate,
+  });
 
-  final DateTime date;
+  final DateTime selectedDate;
+  final ValueChanged<DateTime> onSelected;
+  final VoidCallback onPickCustomDate;
+
+  @override
+  Widget build(BuildContext context) {
+    final today = DateTime.now();
+    final days = List.generate(
+      14,
+      (index) => DateTime(today.year, today.month, today.day + index),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          formatScheduleDate(selectedDate),
+          style: const TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w800,
+            color: AppTheme.textPrimary,
+          ),
+        ),
+        const SizedBox(height: 12),
+        SizedBox(
+          height: 78,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            physics: const BouncingScrollPhysics(),
+            itemCount: days.length + 1,
+            separatorBuilder: (_, _) => const SizedBox(width: 8),
+            itemBuilder: (context, index) {
+              if (index == days.length) {
+                return _DateChoice(
+                  label: 'More',
+                  value: Icons.calendar_today_outlined,
+                  selected: false,
+                  onTap: onPickCustomDate,
+                );
+              }
+              final date = days[index];
+              final selected =
+                  stockScheduleDateOnly(date) ==
+                  stockScheduleDateOnly(selectedDate);
+              return _DateChoice(
+                label: [
+                  'Mon',
+                  'Tue',
+                  'Wed',
+                  'Thu',
+                  'Fri',
+                  'Sat',
+                  'Sun',
+                ][date.weekday - 1],
+                day: date.day.toString(),
+                selected: selected,
+                onTap: () => onSelected(date),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _DateChoice extends StatelessWidget {
+  const _DateChoice({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.day,
+    this.value,
+  });
+
+  final String label;
+  final String? day;
+  final IconData? value;
+  final bool selected;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(14),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+        width: 58,
+        alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: AppColors.muted,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppColors.border),
+          color: selected ? AppColors.primary : AppColors.muted,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: selected ? AppColors.primary : AppColors.border,
+          ),
         ),
-        child: Row(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(Icons.event_outlined, color: AppColors.primary),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                formatScheduleDate(date),
-                style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w800,
-                  color: AppTheme.textPrimary,
-                ),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 11,
+                color: selected ? Colors.white70 : AppTheme.textSecondary,
               ),
             ),
-            const Icon(Icons.expand_more_rounded, color: AppTheme.textHint),
+            const SizedBox(height: 3),
+            if (value != null)
+              Icon(
+                value,
+                size: 18,
+                color: selected ? Colors.white : AppColors.primary,
+              )
+            else
+              Text(
+                day!,
+                style: TextStyle(
+                  fontSize: 19,
+                  fontWeight: FontWeight.w900,
+                  color: selected ? Colors.white : AppTheme.textPrimary,
+                ),
+              ),
           ],
         ),
       ),
@@ -482,4 +721,43 @@ class _QueuedScheduleTile extends StatelessWidget {
       ),
     );
   }
+}
+
+class _LocationDropdown extends StatelessWidget {
+  const _LocationDropdown({
+    required this.label,
+    required this.value,
+    required this.options,
+    required this.onChanged,
+    this.enabled = true,
+  });
+  final String label;
+  final StockScheduleLocation? value;
+  final List<StockScheduleLocation> options;
+  final ValueChanged<StockScheduleLocation?> onChanged;
+  final bool enabled;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 12),
+    child: DropdownButtonFormField<StockScheduleLocation>(
+      initialValue: value,
+      isExpanded: true,
+      decoration: InputDecoration(
+        labelText: label,
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+      ),
+      hint: Text(enabled ? 'Select $label' : 'Select previous location first'),
+      items: options
+          .map(
+            (item) => DropdownMenuItem(
+              value: item,
+              child: Text(item.name, overflow: TextOverflow.ellipsis),
+            ),
+          )
+          .toList(),
+      onChanged: enabled ? onChanged : null,
+      validator: (_) =>
+          label == 'Village' && value == null ? 'Village is required' : null,
+    ),
+  );
 }

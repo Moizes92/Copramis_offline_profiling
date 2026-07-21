@@ -142,6 +142,10 @@ class StockTraceabilityEndpoints {
   String get bbtGrowers => '$backofficeBase/growers/bbt-sync';
 
   String get cropEvents => '$backofficeBase/offline-sync/crop-events';
+
+  String get schedules => '$backofficeBase/traceability-schedules';
+
+  String get locations => '$backofficeBase/locations';
 }
 
 class EndpointException implements Exception {

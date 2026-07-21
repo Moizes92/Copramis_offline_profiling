@@ -6,6 +6,12 @@ class StockScheduleEntry {
     required this.plannedGrowers,
     this.submittedAt,
     this.checkedInAt,
+    this.locationId,
+    this.regionId,
+    this.districtId,
+    this.councilId,
+    this.wardId,
+    this.villageId,
   });
 
   final String id;
@@ -14,7 +20,48 @@ class StockScheduleEntry {
   final int plannedGrowers;
   final DateTime? submittedAt;
   final DateTime? checkedInAt;
+  final String? locationId;
+  final String? regionId;
+  final String? districtId;
+  final String? councilId;
+  final String? wardId;
+  final String? villageId;
 
+  factory StockScheduleEntry.fromJson(Map<String, dynamic> json) {
+    return StockScheduleEntry(
+      id: json['id']?.toString() ?? '',
+      plannedDate:
+          DateTime.tryParse(json['plannedDate']?.toString() ?? '') ??
+          DateTime.now(),
+      location:
+          json['locationName']?.toString() ??
+          json['location']?.toString() ??
+          '',
+      plannedGrowers:
+          (json['growersToVisitCount'] as num?)?.toInt() ??
+          (json['farmsToVisitCount'] as num?)?.toInt() ??
+          1,
+      locationId: json['locationId']?.toString(),
+      regionId: json['regionId']?.toString(),
+      districtId: json['districtId']?.toString(),
+      councilId: json['councilId']?.toString(),
+      wardId: json['wardId']?.toString(),
+      villageId: json['villageId']?.toString(),
+    );
+  }
+
+  Map<String, dynamic> toPayload() => {
+    'plannedDate':
+        '${plannedDate.year}-${plannedDate.month.toString().padLeft(2, '0')}-${plannedDate.day.toString().padLeft(2, '0')}',
+    'locationId': locationId,
+    'locationName': location,
+    'regionId': regionId,
+    'districtId': districtId,
+    'councilId': councilId,
+    'wardId': wardId,
+    'villageId': villageId,
+    'growersToVisitCount': plannedGrowers,
+  }..removeWhere((key, value) => value == null || value == '');
   bool get isSubmitted => submittedAt != null;
   bool get isCheckedIn => checkedInAt != null;
 
@@ -70,4 +117,15 @@ bool _isSameDay(DateTime left, DateTime right) {
 
 DateTime _dateOnly(DateTime value) {
   return DateTime(value.year, value.month, value.day);
+}
+
+class StockScheduleLocation {
+  const StockScheduleLocation({required this.id, required this.name});
+  final String id;
+  final String name;
+  factory StockScheduleLocation.fromJson(Map<String, dynamic> json) =>
+      StockScheduleLocation(
+        id: json['id']?.toString() ?? '',
+        name: json['name']?.toString() ?? '',
+      );
 }
