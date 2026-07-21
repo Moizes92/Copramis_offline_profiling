@@ -134,22 +134,14 @@ class CertificationEndpoints {
 class StockTraceabilityEndpoints {
   const StockTraceabilityEndpoints._();
 
-  String get base => ApiEndpoints.backoffice.stockTraceabilityBase;
+  String get backofficeBase => ApiEndpoints.backoffice.stockTraceabilityBase;
 
-  String get bbtGrowers => '$base/growers/bbt-sync';
+  String get offlineConfig =>
+      '${EnvironmentConfig.baseUrl}/traceability/portal/api/v1/event-types/offline-config';
 
-  String eventTypesByCategory(String category) =>
-      '$base/event-types/by-category/$category';
+  String get bbtGrowers => '$backofficeBase/growers/bbt-sync';
 
-  String eventTypeDetails(String code) => '$base/event-types/$code/details';
-
-  String get cropEvents => '$base/crop-events';
-
-  String formSubmissions(String eventTypeId) =>
-      '$base/event-types/$eventTypeId/form-submissions';
-
-  String eventTypeByCode(String eventCode) =>
-      '$base/event-types/by-code/$eventCode';
+  String get cropEvents => '$backofficeBase/offline-sync/crop-events';
 }
 
 class EndpointException implements Exception {

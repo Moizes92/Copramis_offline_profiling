@@ -16,7 +16,6 @@ class StockTraceabilityRepository {
   final http.Client _client;
   final _storage = SecureStorageService();
   static const _timeout = Duration(seconds: 45);
-  static const _eventCategories = ['PRE_HARVEST', 'HARVEST', 'POST_HARVEST'];
 
   Future<Map<String, String>> get _headers async {
     final token = await _storage.ensureValidToken();
@@ -53,47 +52,15 @@ class StockTraceabilityRepository {
   }
 
   Future<List<Map<String, dynamic>>> getOfflineConfig() async {
-    final categories = <Map<String, dynamic>>[];
-    for (final category in _eventCategories) {
-      final eventsUrl = ApiEndpoints.stockTraceability.eventTypesByCategory(
-        category,
-      );
-      final eventsJson = await _getApiJson(
-        eventsUrl,
-        fallbackMessage: 'Failed to pull $category event types',
-      );
-      final events = eventsJson['data'];
-      if (events is! List) {
-        throw StockTraceabilityException('Invalid $category event response');
-      }
-
-      final details = <Map<String, dynamic>>[];
-      for (final event in events.whereType<Map<String, dynamic>>()) {
-        final code = _firstString(event, const [
-          'eventCode',
-          'eventTypeCode',
-          'code',
-        ]);
-        if (code == null || code.isEmpty) continue;
-
-        final detailUrl = ApiEndpoints.stockTraceability.eventTypeDetails(code);
-        final detailJson = await _getApiJson(
-          detailUrl,
-          fallbackMessage: 'Failed to pull event details for $code',
-        );
-        final detail = detailJson['data'];
-        if (detail is Map<String, dynamic>) details.add(detail);
-      }
-
-      categories.add({
-        'category': category,
-        'categoryName': _categoryName(category),
-        'description': _categoryDescription(category),
-        'events': details,
-      });
+    final json = await _getApiJson(
+      ApiEndpoints.stockTraceability.offlineConfig,
+      fallbackMessage: 'Failed to pull offline stock configuration',
+    );
+    final data = json['data'];
+    if (data is! List) {
+      throw const StockTraceabilityException('Invalid offline configuration');
     }
-
-    return categories;
+    return data.whereType<Map<String, dynamic>>().toList();
   }
 
   Future<List<Map<String, dynamic>>> getBbtGrowers() async {
@@ -113,7 +80,7 @@ class StockTraceabilityRepository {
     Map<String, dynamic> payload,
   ) async {
     final url = ApiEndpoints.stockTraceability.cropEvents;
-    final body = _toBackofficeCropEventRequest(payload);
+    final body = payload;
 
     ApiLogger.logRequest('StockTraceRepo', 'POST', url);
 
@@ -150,88 +117,7 @@ class StockTraceabilityRepository {
       );
     }
 
-    await _submitBackofficeFormsIfNeeded(payload, json);
-
     return json;
-  }
-
-  Future<void> _submitBackofficeFormsIfNeeded(
-    Map<String, dynamic> originalPayload,
-    Map<String, dynamic> createResponse,
-  ) async {
-    final forms = originalPayload['forms'];
-    if (forms is! List || forms.isEmpty) return;
-
-    final data = createResponse['data'];
-    final cropEventId = data is Map<String, dynamic>
-        ? _stringValue(data['cropEventId'] ?? data['id'])
-        : null;
-    if (cropEventId == null || cropEventId.isEmpty) {
-      throw const StockTraceabilityException(
-        'Backoffice crop event was created but no event ID was returned for form upload',
-      );
-    }
-
-    final eventCode = originalPayload['eventCode'] as String?;
-    if (eventCode == null || eventCode.isEmpty) {
-      throw const StockTraceabilityException(
-        'Event code is required to upload backoffice form data',
-      );
-    }
-
-    final eventTypeId = await _getBackofficeEventTypeId(eventCode);
-    final url = ApiEndpoints.stockTraceability.formSubmissions(eventTypeId);
-    final body = {'cropEventId': cropEventId, 'forms': forms};
-
-    ApiLogger.logRequest('StockTraceRepo', 'POST', url);
-
-    final http.Response response;
-    try {
-      response = await _withTokenRetry(
-        (headers) => _retryRequest(
-          () => _client
-              .post(Uri.parse(url), headers: headers, body: jsonEncode(body))
-              .timeout(_timeout),
-        ),
-      );
-    } on SocketException catch (e) {
-      throw StockTraceabilityException('Network error: $e', 0, true);
-    } on TimeoutException {
-      throw const StockTraceabilityException('Request timed out', 0, true);
-    }
-
-    ApiLogger.logResponse('StockTraceRepo', response);
-
-    if (response.statusCode != 200 && response.statusCode != 201) {
-      throw StockTraceabilityException(
-        _extractErrorMessage(response.body) ??
-            'Failed to upload stock form data',
-        response.statusCode,
-        response.statusCode >= 500,
-      );
-    }
-
-    final json = _decodeJsonObject(response.body);
-    if (json['success'] == false) {
-      throw StockTraceabilityException(
-        _extractErrorMessageFromJson(json) ?? 'Stock form data was rejected',
-        response.statusCode,
-      );
-    }
-  }
-
-  Future<String> _getBackofficeEventTypeId(String eventCode) async {
-    final url = ApiEndpoints.stockTraceability.eventTypeByCode(eventCode);
-    final json = await _getApiJson(
-      url,
-      fallbackMessage: 'Failed to resolve event type for $eventCode',
-    );
-    final data = json['data'];
-    if (data is Map<String, dynamic>) {
-      final id = data['id'];
-      if (id is String && id.isNotEmpty) return id;
-    }
-    throw StockTraceabilityException('Event type not found for $eventCode');
   }
 
   Future<Map<String, dynamic>> _getApiJson(
@@ -275,65 +161,6 @@ class StockTraceabilityRepository {
     }
     return json;
   }
-
-  Map<String, dynamic> _toBackofficeCropEventRequest(
-    Map<String, dynamic> payload,
-  ) {
-    final event = <String, dynamic>{
-      'eventCode': payload['eventCode'],
-      'eventTypeCode': payload['eventCode'],
-      'eventDate': payload['eventDate'],
-      'notes': payload['notes'],
-      'growerId': payload['growerId'],
-      'farmId': payload['farmId'],
-      'cropId': payload['cropId'],
-      'latitude': payload['latitude'],
-      'longitude': payload['longitude'],
-      'photoUrl': payload['photoUrl'],
-    }..removeWhere((key, value) => value == null);
-
-    return {
-      'event': event,
-      'traceabilityMasterId': payload['traceabilityMasterId'],
-      'traceCode': payload['traceCode'],
-      'activities': payload['activities'],
-    }..removeWhere((key, value) {
-      if (value == null) return true;
-      if (value is List && value.isEmpty) return true;
-      return false;
-    });
-  }
-
-  String? _firstString(Map<String, dynamic> json, List<String> keys) {
-    for (final key in keys) {
-      final value = json[key];
-      if (value is String && value.trim().isNotEmpty) return value.trim();
-    }
-    return null;
-  }
-
-  String? _stringValue(Object? value) {
-    if (value == null) return null;
-    final stringValue = value.toString().trim();
-    return stringValue.isEmpty ? null : stringValue;
-  }
-
-  String _categoryName(String category) => switch (category) {
-    'PRE_HARVEST' => 'Pre Harvest',
-    'HARVEST' => 'Harvest',
-    'POST_HARVEST' => 'Post Harvest',
-    _ => category,
-  };
-
-  String _categoryDescription(String category) => switch (category) {
-    'PRE_HARVEST' =>
-      'Pre-harvest traceability configuration, events, activities, operation methods, and forms.',
-    'HARVEST' =>
-      'Harvest traceability configuration, events, activities, operation methods, and forms.',
-    'POST_HARVEST' =>
-      'Post-harvest traceability configuration, events, activities, operation methods, and forms.',
-    _ => '',
-  };
 
   Map<String, dynamic> _decodeJsonObject(String body) {
     try {

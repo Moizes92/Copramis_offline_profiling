@@ -522,18 +522,29 @@ class LocalStockTraceabilityRepository {
       orderBy: 'form_no ASC',
     );
 
-    final activities = activityRows.map((row) {
-      return {
-        'activityIds': _decodeStringList(row['activity_ids_json']),
-        'operationMethodIds': _decodeStringList(
-          row['operation_method_ids_json'],
-        ),
-        'activityDate': row['activity_date'],
-        'labourersCount': row['labourers_count'],
-        'professionalId': row['professional_id'],
-        'professionalName': row['professional_name'],
-      }..removeWhere((key, value) => value == null);
-    }).toList();
+    final activities = <Map<String, dynamic>>[];
+    for (final row in activityRows) {
+      final activityIds = _decodeStringList(row['activity_ids_json']);
+      final methodIds = _decodeStringList(row['operation_method_ids_json']);
+      if (activityIds.isEmpty) continue;
+      for (final methodId in methodIds) {
+        activities.add({
+          'activityTypeId': activityIds.first,
+          'operationMethodId': methodId,
+        });
+      }
+    }
+
+    final eventRows = await db.query(
+      DbConstants.stockEventTypes,
+      columns: ['event_name'],
+      where: 'id = ?',
+      whereArgs: [submission['event_type_id']],
+      limit: 1,
+    );
+    final eventName = eventRows.isEmpty
+        ? null
+        : eventRows.first['event_name']?.toString();
 
     final forms = formRows.map((row) {
       return {
@@ -546,6 +557,7 @@ class LocalStockTraceabilityRepository {
         {
           'submissionId': submission['submission_id'],
           'eventCode': submission['event_code'],
+          'eventName': eventName,
           'traceabilityMasterId': submission['traceability_master_id'],
           'traceCode': submission['trace_code'],
           'eventDate': submission['event_date'],
