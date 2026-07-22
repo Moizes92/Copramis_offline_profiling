@@ -53,7 +53,7 @@ class StockTraceabilityRepository {
 
   Future<List<Map<String, dynamic>>> getOfflineConfig() async {
     final json = await _getApiJson(
-      ApiEndpoints.stockTraceability.offlineConfig,
+      ApiEndpoints.stockTraceability.eventOfflineConfig,
       fallbackMessage: 'Failed to pull offline stock configuration',
     );
     final data = json['data'];

@@ -33,6 +33,10 @@ class _StockScheduleCreatePageState
   StockScheduleLocation? _council;
   StockScheduleLocation? _ward;
   StockScheduleLocation? _village;
+  String? _locationLoadError;
+  bool _loadingRegions = true;
+  String? _loadingLocationLevel;
+  bool _submitting = false;
   final _queue = <StockScheduleEntry>[];
   DateTime _plannedDate = DateTime.now();
   int? _editingIndex;
@@ -72,7 +76,7 @@ class _StockScheduleCreatePageState
           key: _formKey,
           child: ListView(
             physics: const BouncingScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 112),
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 132),
             children: [
               _OnlineNotice(hasInternet: hasInternet),
               const SizedBox(height: 16),
@@ -80,11 +84,7 @@ class _StockScheduleCreatePageState
                 number: '1',
                 title: 'Visit date',
                 icon: Icons.calendar_month_outlined,
-                child: _DateStrip(
-                  selectedDate: _plannedDate,
-                  onSelected: (date) => setState(() => _plannedDate = date),
-                  onPickCustomDate: _pickDate,
-                ),
+                child: _DateSelector(date: _plannedDate, onTap: _pickDate),
               ),
               const SizedBox(height: 14),
               _ScheduleStepCard(
@@ -93,40 +93,71 @@ class _StockScheduleCreatePageState
                 icon: Icons.place_outlined,
                 child: Column(
                   children: [
-                    _LocationDropdown(
-                      label: 'Region',
-                      value: _region,
-                      options: _regions,
-                      onChanged: _selectRegion,
-                    ),
-                    _LocationDropdown(
-                      label: 'District',
-                      value: _district,
-                      options: _districts,
-                      enabled: _region != null,
-                      onChanged: _selectDistrict,
-                    ),
-                    _LocationDropdown(
-                      label: 'Council',
-                      value: _council,
-                      options: _councils,
-                      enabled: _district != null,
-                      onChanged: _selectCouncil,
-                    ),
-                    _LocationDropdown(
-                      label: 'Ward',
-                      value: _ward,
-                      options: _wards,
-                      enabled: _council != null,
-                      onChanged: _selectWard,
-                    ),
-                    _LocationDropdown(
-                      label: 'Village',
-                      value: _village,
-                      options: _villages,
-                      enabled: _ward != null,
-                      onChanged: (value) => setState(() => _village = value),
-                    ),
+                    if (_locationLoadError != null)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                _locationLoadError!,
+                                style: const TextStyle(
+                                  color: AppColors.destructive,
+                                ),
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: _loadingRegions ? null : _loadRegions,
+                              child: const Text('Retry'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    if (_loadingRegions)
+                      const _LocationLoading(message: 'Loading regions...')
+                    else
+                      _LocationDropdown(
+                        label: 'Region',
+                        value: _region,
+                        options: _regions,
+                        onChanged: _selectRegion,
+                      ),
+                    if (_loadingLocationLevel == 'DISTRICT')
+                      const _LocationLoading(message: 'Loading districts...')
+                    else if (_region != null)
+                      _LocationDropdown(
+                        label: 'District',
+                        value: _district,
+                        options: _districts,
+                        onChanged: _selectDistrict,
+                      ),
+                    if (_loadingLocationLevel == 'COUNCIL')
+                      const _LocationLoading(message: 'Loading councils...')
+                    else if (_district != null)
+                      _LocationDropdown(
+                        label: 'Council',
+                        value: _council,
+                        options: _councils,
+                        onChanged: _selectCouncil,
+                      ),
+                    if (_loadingLocationLevel == 'WARD')
+                      const _LocationLoading(message: 'Loading wards...')
+                    else if (_council != null)
+                      _LocationDropdown(
+                        label: 'Ward',
+                        value: _ward,
+                        options: _wards,
+                        onChanged: _selectWard,
+                      ),
+                    if (_loadingLocationLevel == 'VILLAGE')
+                      const _LocationLoading(message: 'Loading villages...')
+                    else if (_ward != null)
+                      _LocationDropdown(
+                        label: 'Village',
+                        value: _village,
+                        options: _villages,
+                        onChanged: (value) => setState(() => _village = value),
+                      ),
                   ],
                 ),
               ),
@@ -160,22 +191,27 @@ class _StockScheduleCreatePageState
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     SharedButton(
-                      height: 46,
+                      height: 48,
+                      type: ButtonType.outlined,
                       color: AppColors.primary,
+                      borderColor: AppColors.primary.withValues(alpha: 0.45),
                       disabled: !hasInternet,
                       onPressed: hasInternet ? _addOrUpdateEntry : null,
                       leadingIcon: Icon(
                         _editingIndex == null
                             ? Icons.add_rounded
                             : Icons.done_rounded,
-                        color: Colors.white,
+                        color: AppColors.primary,
                         size: 18,
                       ),
                       label: Text(
                         _editingIndex == null
                             ? 'Add schedule entry'
                             : 'Update schedule entry',
-                        style: const TextStyle(fontWeight: FontWeight.w800),
+                        style: const TextStyle(
+                          color: AppColors.primary,
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
                     ),
                     const SizedBox(height: 14),
@@ -205,14 +241,21 @@ class _StockScheduleCreatePageState
         ),
       ),
       bottomNavigationBar: SafeArea(
-        minimum: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+        minimum: const EdgeInsets.fromLTRB(20, 8, 20, 32),
         child: SharedButton(
           color: AppColors.primary,
-          disabled: !hasInternet || _queue.isEmpty,
-          onPressed: hasInternet && _queue.isNotEmpty ? _submitSchedules : null,
-          leadingIcon: const Icon(Icons.cloud_upload_outlined),
+          isLoading: _submitting,
+          disabled: _submitting || !hasInternet || _queue.isEmpty,
+          onPressed: !_submitting && hasInternet && _queue.isNotEmpty
+              ? _submitSchedules
+              : null,
+          leadingIcon: _submitting
+              ? null
+              : const Icon(Icons.cloud_upload_outlined, color: Colors.white),
           label: Text(
-            _queue.length == 1
+            _submitting
+                ? 'Submitting schedules...'
+                : _queue.length == 1
                 ? 'Submit schedule'
                 : 'Submit ${_queue.length} schedules',
             style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
@@ -231,10 +274,37 @@ class _StockScheduleCreatePageState
   ].whereType<StockScheduleLocation>().map((item) => item.name).join(', ');
 
   Future<void> _loadRegions() async {
-    final values = await ref
-        .read(stockScheduleRepositoryProvider)
-        .getLocations('REGION');
-    if (mounted) setState(() => _regions.addAll(values));
+    setState(() {
+      _loadingRegions = true;
+      _locationLoadError = null;
+      _loadingLocationLevel = null;
+      _clearLocation();
+    });
+    try {
+      final values = await ref
+          .read(stockScheduleRepositoryProvider)
+          .getLocations('REGION');
+      if (mounted) {
+        setState(() {
+          _regions
+            ..clear()
+            ..addAll(values);
+          _locationLoadError = values.isEmpty
+              ? 'No regions available. Please retry.'
+              : null;
+          _loadingRegions = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _regions.clear();
+          _loadingRegions = false;
+          _locationLoadError =
+              'Could not load regions. Check your connection and retry.';
+        });
+      }
+    }
   }
 
   Future<void> _selectRegion(StockScheduleLocation? value) async {
@@ -245,12 +315,28 @@ class _StockScheduleCreatePageState
       _councils.clear();
       _wards.clear();
       _villages.clear();
+      _locationLoadError = null;
+      _loadingLocationLevel = value == null ? null : 'DISTRICT';
     });
     if (value == null) return;
-    final values = await ref
-        .read(stockScheduleRepositoryProvider)
-        .getLocations('DISTRICT', regionId: value.id);
-    if (mounted) setState(() => _districts.addAll(values));
+    try {
+      final values = await ref
+          .read(stockScheduleRepositoryProvider)
+          .getLocations('DISTRICT', regionId: value.id);
+      if (mounted) {
+        setState(() {
+          _districts.addAll(values);
+          _loadingLocationLevel = null;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _loadingLocationLevel = null;
+          _locationLoadError = 'Could not load districts. Please retry.';
+        });
+      }
+    }
   }
 
   Future<void> _selectDistrict(StockScheduleLocation? value) async {
@@ -260,12 +346,28 @@ class _StockScheduleCreatePageState
       _councils.clear();
       _wards.clear();
       _villages.clear();
+      _locationLoadError = null;
+      _loadingLocationLevel = value == null ? null : 'COUNCIL';
     });
     if (value == null) return;
-    final values = await ref
-        .read(stockScheduleRepositoryProvider)
-        .getLocations('COUNCIL', districtId: value.id);
-    if (mounted) setState(() => _councils.addAll(values));
+    try {
+      final values = await ref
+          .read(stockScheduleRepositoryProvider)
+          .getLocations('COUNCIL', districtId: value.id);
+      if (mounted) {
+        setState(() {
+          _councils.addAll(values);
+          _loadingLocationLevel = null;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _loadingLocationLevel = null;
+          _locationLoadError = 'Could not load councils. Please retry.';
+        });
+      }
+    }
   }
 
   Future<void> _selectCouncil(StockScheduleLocation? value) async {
@@ -274,12 +376,28 @@ class _StockScheduleCreatePageState
       _ward = _village = null;
       _wards.clear();
       _villages.clear();
+      _locationLoadError = null;
+      _loadingLocationLevel = value == null ? null : 'WARD';
     });
     if (value == null) return;
-    final values = await ref
-        .read(stockScheduleRepositoryProvider)
-        .getLocations('WARD', councilId: value.id);
-    if (mounted) setState(() => _wards.addAll(values));
+    try {
+      final values = await ref
+          .read(stockScheduleRepositoryProvider)
+          .getLocations('WARD', councilId: value.id);
+      if (mounted) {
+        setState(() {
+          _wards.addAll(values);
+          _loadingLocationLevel = null;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _loadingLocationLevel = null;
+          _locationLoadError = 'Could not load wards. Please retry.';
+        });
+      }
+    }
   }
 
   Future<void> _selectWard(StockScheduleLocation? value) async {
@@ -287,12 +405,28 @@ class _StockScheduleCreatePageState
       _ward = value;
       _village = null;
       _villages.clear();
+      _locationLoadError = null;
+      _loadingLocationLevel = value == null ? null : 'VILLAGE';
     });
     if (value == null) return;
-    final values = await ref
-        .read(stockScheduleRepositoryProvider)
-        .getLocations('VILLAGE', wardId: value.id);
-    if (mounted) setState(() => _villages.addAll(values));
+    try {
+      final values = await ref
+          .read(stockScheduleRepositoryProvider)
+          .getLocations('VILLAGE', wardId: value.id);
+      if (mounted) {
+        setState(() {
+          _villages.addAll(values);
+          _loadingLocationLevel = null;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _loadingLocationLevel = null;
+          _locationLoadError = 'Could not load villages. Please retry.';
+        });
+      }
+    }
   }
 
   void _clearLocation() {
@@ -366,6 +500,7 @@ class _StockScheduleCreatePageState
   }
 
   Future<void> _submitSchedules() async {
+    setState(() => _submitting = true);
     try {
       await ref.read(stockScheduleProvider.notifier).submitSchedules(_queue);
       if (!mounted) return;
@@ -388,6 +523,8 @@ class _StockScheduleCreatePageState
           content: Text('Failed to submit schedule. Please retry.'),
         ),
       );
+    } finally {
+      if (mounted) setState(() => _submitting = false);
     }
   }
 }
@@ -509,139 +646,39 @@ class _ScheduleStepCard extends StatelessWidget {
   }
 }
 
-class _DateStrip extends StatelessWidget {
-  const _DateStrip({
-    required this.selectedDate,
-    required this.onSelected,
-    required this.onPickCustomDate,
-  });
-
-  final DateTime selectedDate;
-  final ValueChanged<DateTime> onSelected;
-  final VoidCallback onPickCustomDate;
-
-  @override
-  Widget build(BuildContext context) {
-    final today = DateTime.now();
-    final days = List.generate(
-      14,
-      (index) => DateTime(today.year, today.month, today.day + index),
-    );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          formatScheduleDate(selectedDate),
-          style: const TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.w800,
-            color: AppTheme.textPrimary,
-          ),
-        ),
-        const SizedBox(height: 12),
-        SizedBox(
-          height: 78,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            physics: const BouncingScrollPhysics(),
-            itemCount: days.length + 1,
-            separatorBuilder: (_, _) => const SizedBox(width: 8),
-            itemBuilder: (context, index) {
-              if (index == days.length) {
-                return _DateChoice(
-                  label: 'More',
-                  value: Icons.calendar_today_outlined,
-                  selected: false,
-                  onTap: onPickCustomDate,
-                );
-              }
-              final date = days[index];
-              final selected =
-                  stockScheduleDateOnly(date) ==
-                  stockScheduleDateOnly(selectedDate);
-              return _DateChoice(
-                label: [
-                  'Mon',
-                  'Tue',
-                  'Wed',
-                  'Thu',
-                  'Fri',
-                  'Sat',
-                  'Sun',
-                ][date.weekday - 1],
-                day: date.day.toString(),
-                selected: selected,
-                onTap: () => onSelected(date),
-              );
-            },
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _DateChoice extends StatelessWidget {
-  const _DateChoice({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-    this.day,
-    this.value,
-  });
-
-  final String label;
-  final String? day;
-  final IconData? value;
-  final bool selected;
+class _DateSelector extends StatelessWidget {
+  const _DateSelector({required this.date, required this.onTap});
+  final DateTime date;
   final VoidCallback onTap;
-
   @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(14),
-      child: Container(
-        width: 58,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: selected ? AppColors.primary : AppColors.muted,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: selected ? AppColors.primary : AppColors.border,
-          ),
-        ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 11,
-                color: selected ? Colors.white70 : AppTheme.textSecondary,
+  Widget build(BuildContext context) => InkWell(
+    onTap: onTap,
+    borderRadius: BorderRadius.circular(14),
+    child: Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.muted,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.event_outlined, color: AppColors.primary),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              formatScheduleDate(date),
+              style: const TextStyle(
+                fontWeight: FontWeight.w800,
+                color: AppTheme.textPrimary,
               ),
             ),
-            const SizedBox(height: 3),
-            if (value != null)
-              Icon(
-                value,
-                size: 18,
-                color: selected ? Colors.white : AppColors.primary,
-              )
-            else
-              Text(
-                day!,
-                style: TextStyle(
-                  fontSize: 19,
-                  fontWeight: FontWeight.w900,
-                  color: selected ? Colors.white : AppTheme.textPrimary,
-                ),
-              ),
-          ],
-        ),
+          ),
+          const Icon(Icons.expand_more_rounded, color: AppTheme.textHint),
+        ],
       ),
-    );
-  }
+    ),
+  );
 }
 
 class _QueuedScheduleTile extends StatelessWidget {
@@ -723,41 +760,115 @@ class _QueuedScheduleTile extends StatelessWidget {
   }
 }
 
+class _LocationLoading extends StatelessWidget {
+  const _LocationLoading({required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.grey.shade300, width: 1),
+      ),
+      child: Row(
+        children: [
+          const SizedBox(
+            width: 18,
+            height: 18,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+          const SizedBox(width: 12),
+          Text(
+            message,
+            style: TextStyle(
+              color: Colors.grey.shade700,
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _LocationDropdown extends StatelessWidget {
   const _LocationDropdown({
     required this.label,
     required this.value,
     required this.options,
     required this.onChanged,
-    this.enabled = true,
   });
+
   final String label;
   final StockScheduleLocation? value;
   final List<StockScheduleLocation> options;
   final ValueChanged<StockScheduleLocation?> onChanged;
-  final bool enabled;
+
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 12),
-    child: DropdownButtonFormField<StockScheduleLocation>(
-      initialValue: value,
-      isExpanded: true,
-      decoration: InputDecoration(
-        labelText: label,
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+  Widget build(BuildContext context) {
+    final border = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(16),
+      borderSide: BorderSide(color: Colors.grey.shade300, width: 1),
+    );
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: DropdownButtonFormField<StockScheduleLocation>(
+        key: ValueKey('$label-${value?.id ?? 'empty'}-${options.length}'),
+        initialValue: value,
+        isExpanded: true,
+        icon: const Icon(Icons.keyboard_arrow_down_rounded),
+        decoration: InputDecoration(
+          labelText: label,
+          labelStyle: TextStyle(color: Colors.grey.shade700, fontSize: 16),
+          floatingLabelStyle: TextStyle(
+            color: Colors.grey.shade700,
+            fontSize: 16,
+          ),
+          hintStyle: TextStyle(color: Colors.grey.shade500, fontSize: 16),
+          isDense: true,
+          filled: true,
+          fillColor: Colors.white,
+          contentPadding: const EdgeInsets.symmetric(
+            vertical: 16,
+            horizontal: 16,
+          ),
+          border: border,
+          enabledBorder: border,
+          disabledBorder: border,
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(16),
+            borderSide: const BorderSide(color: AppTheme.primary, width: 1),
+          ),
+          errorBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(16),
+            borderSide: const BorderSide(color: Colors.red, width: 1),
+          ),
+          focusedErrorBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(16),
+            borderSide: const BorderSide(color: Colors.red, width: 1),
+          ),
+        ),
+        hint: Text('Select $label'),
+        items: options
+            .map(
+              (item) => DropdownMenuItem(
+                value: item,
+                child: Text(item.name, overflow: TextOverflow.ellipsis),
+              ),
+            )
+            .toList(),
+        onChanged: onChanged,
+        validator: (_) =>
+            label == 'Village' && value == null ? 'Village is required' : null,
       ),
-      hint: Text(enabled ? 'Select $label' : 'Select previous location first'),
-      items: options
-          .map(
-            (item) => DropdownMenuItem(
-              value: item,
-              child: Text(item.name, overflow: TextOverflow.ellipsis),
-            ),
-          )
-          .toList(),
-      onChanged: enabled ? onChanged : null,
-      validator: (_) =>
-          label == 'Village' && value == null ? 'Village is required' : null,
-    ),
-  );
+    );
+  }
 }

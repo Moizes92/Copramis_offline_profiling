@@ -79,8 +79,13 @@ class StockScheduleRepository {
     if (response.statusCode != 200)
       throw StateError('Failed to load locations');
     final data = _object(response.body)['data'];
-    if (data is! List) return const [];
-    return data
+    final items = data is List
+        ? data
+        : data is Map
+        ? (data['content'] ?? data['items'] ?? data['data'] ?? const [])
+        : const [];
+    if (items is! List) return const [];
+    return items
         .whereType<Map>()
         .map(
           (item) =>

@@ -133,11 +133,11 @@ class CertificationEndpoints {
 
 class StockTraceabilityEndpoints {
   const StockTraceabilityEndpoints._();
+   /// Returns the base URL for stock traceability endpoints, depending on the environment.
+ String get backofficeBase => ApiEndpoints.backoffice.stockTraceabilityBase;
 
-  String get backofficeBase => ApiEndpoints.backoffice.stockTraceabilityBase;
+ String get eventOfflineConfig => '$backofficeBase/events-types/offline-config';
 
-  String get offlineConfig =>
-      '${EnvironmentConfig.baseUrl}/traceability/portal/api/v1/event-types/offline-config';
 
   String get bbtGrowers => '$backofficeBase/growers/bbt-sync';
 
