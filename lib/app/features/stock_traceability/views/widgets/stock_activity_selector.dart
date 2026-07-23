@@ -6,77 +6,75 @@ import '../../models/stock_models.dart';
 class StockActivitySelector extends StatelessWidget {
   const StockActivitySelector({
     super.key,
-    required this.activity,
-    required this.selectedActivityIds,
+    required this.activities,
+    required this.selectedActivityId,
     required this.selectedMethodIds,
-    required this.onChanged,
+    required this.onActivityChanged,
+    required this.onMethodChanged,
   });
 
-  final StockActivity activity;
-  final Set<String> selectedActivityIds;
+  final List<StockActivity> activities;
+  final String? selectedActivityId;
   final Set<String> selectedMethodIds;
-  final VoidCallback onChanged;
+  final ValueChanged<String?> onActivityChanged;
+  final ValueChanged<String> onMethodChanged;
 
   @override
   Widget build(BuildContext context) {
-    final selected = selectedActivityIds.contains(activity.id);
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      decoration: BoxDecoration(
-        color: selected
-            ? AppColors.primary.withValues(alpha: 0.06)
-            : AppColors.muted.withValues(alpha: 0.65),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Column(
-        children: [
-          CheckboxListTile(
-            value: selected,
-            contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-            title: Text(
-              activity.activityName,
-              style: const TextStyle(fontWeight: FontWeight.w700),
-            ),
-            controlAffinity: ListTileControlAffinity.leading,
-            onChanged: (value) {
-              if (value == true) {
-                selectedActivityIds.add(activity.id);
-              } else {
-                selectedActivityIds.remove(activity.id);
-                for (final method in activity.methods) {
-                  selectedMethodIds.remove(method.id);
-                }
-              }
-              onChanged();
-            },
+    final activity = _selectedActivity;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        DropdownButtonFormField<String>(
+          initialValue: selectedActivityId,
+          isExpanded: true,
+          decoration: const InputDecoration(labelText: 'Activity'),
+          items: activities
+              .map(
+                (item) => DropdownMenuItem(
+                  value: item.id,
+                  child: Text(item.activityName),
+                ),
+              )
+              .toList(),
+          onChanged: onActivityChanged,
+          validator: (value) => value == null ? 'Select an activity' : null,
+        ),
+        if (activity != null && activity.methods.isNotEmpty) ...[
+          const SizedBox(height: 14),
+          const Text(
+            'Operation methods',
+            style: TextStyle(fontWeight: FontWeight.w700),
           ),
-          if (selected && activity.methods.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: activity.methods.map((method) {
-                  final methodSelected = selectedMethodIds.contains(method.id);
-                  return FilterChip(
-                    label: Text(method.methodName),
-                    selected: methodSelected,
-                    onSelected: (value) {
-                      if (value) {
-                        selectedMethodIds.add(method.id);
-                      } else {
-                        selectedMethodIds.remove(method.id);
-                      }
-                      onChanged();
-                    },
-                    selectedColor: AppColors.primary.withValues(alpha: 0.18),
-                    checkmarkColor: AppColors.primary,
-                  );
-                }).toList(),
-              ),
-            ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: activity.methods.map((method) {
+              final isSelected = selectedMethodIds.contains(method.id);
+              return FilterChip(
+                avatar: Checkbox(
+                  value: isSelected,
+                  onChanged: (_) => onMethodChanged(method.id),
+                  activeColor: AppColors.primary,
+                ),
+                label: Text(method.methodName),
+                selected: isSelected,
+                showCheckmark: false,
+                selectedColor: AppColors.primary.withValues(alpha: 0.14),
+                onSelected: (_) => onMethodChanged(method.id),
+              );
+            }).toList(),
+          ),
         ],
-      ),
+      ],
     );
+  }
+
+  StockActivity? get _selectedActivity {
+    for (final item in activities) {
+      if (item.id == selectedActivityId) return item;
+    }
+    return null;
   }
 }

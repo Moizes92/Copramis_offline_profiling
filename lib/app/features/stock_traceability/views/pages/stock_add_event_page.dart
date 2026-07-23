@@ -6,11 +6,13 @@ import '../../../../core/themes/app_theme.dart';
 import '../../../../shared/widgets/buttons/shared_button.dart';
 import '../../models/stock_models.dart';
 import '../../providers/stock_traceability_providers.dart';
+import '../widgets/stock_activity_section.dart';
+import '../widgets/stock_load_error.dart';
 import '../widgets/stock_dynamic_form_field.dart';
 import '../widgets/stock_form_section.dart';
+import '../widgets/stock_grower_selector.dart';
 import '../widgets/stock_trace_details_section.dart';
 
-/// Records one stock event locally, ready for the next sync.
 class StockAddEventPage extends ConsumerStatefulWidget {
   const StockAddEventPage({super.key, required this.event});
 
@@ -22,16 +24,17 @@ class StockAddEventPage extends ConsumerStatefulWidget {
 
 class _StockAddEventPageState extends ConsumerState<StockAddEventPage> {
   final _formKey = GlobalKey<FormState>();
-  final _traceCodeController = TextEditingController();
   final _notesController = TextEditingController();
   final _controllers = <String, TextEditingController>{};
   final _selections = <String, dynamic>{};
+  final _methodIds = <String>{};
   DateTime _eventDate = DateTime.now();
+  StockGrowerSelection? _growerSelection;
+  String? _activityId;
   bool _saving = false;
 
   @override
   void dispose() {
-    _traceCodeController.dispose();
     _notesController.dispose();
     for (final controller in _controllers.values) {
       controller.dispose();
@@ -42,6 +45,7 @@ class _StockAddEventPageState extends ConsumerState<StockAddEventPage> {
   @override
   Widget build(BuildContext context) {
     final forms = ref.watch(stockFormsProvider(widget.event.id));
+    final growers = ref.watch(stockBbtGrowersProvider);
     return Scaffold(
       backgroundColor: AppTheme.backgroundWhite,
       appBar: AppBar(
@@ -53,23 +57,34 @@ class _StockAddEventPageState extends ConsumerState<StockAddEventPage> {
       ),
       body: forms.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, _) => _LoadError(
-          message: error.toString(),
-          onRetry: () => ref.invalidate(stockFormsProvider(widget.event.id)),
+        error: (error, _) =>
+            StockLoadError(message: error.toString(), onRetry: _retry),
+        data: (items) => growers.when(
+          loading: () => const Center(child: CircularProgressIndicator()),
+          error: (error, _) =>
+              StockLoadError(message: error.toString(), onRetry: _retry),
+          data: (savedGrowers) => items.isEmpty || savedGrowers.isEmpty
+              ? StockLoadError(
+                  message: items.isEmpty
+                      ? 'No form configuration was found. Pull stock data and try again.'
+                      : 'No BBT growers were found. Pull stock data and try again.',
+                  onRetry: _retry,
+                )
+              : _formBody(items, savedGrowers),
         ),
-        data: (items) => items.isEmpty
-            ? _LoadError(
-                message:
-                    'No form configuration was found for this event. Pull the latest stock config and try again.',
-                onRetry: () =>
-                    ref.invalidate(stockFormsProvider(widget.event.id)),
-              )
-            : _formBody(forms: items),
       ),
     );
   }
 
-  Widget _formBody({required List<StockFormConfig> forms}) {
+  void _retry() {
+    ref.invalidate(stockFormsProvider(widget.event.id));
+    ref.invalidate(stockBbtGrowersProvider);
+  }
+
+  Widget _formBody(
+    List<StockFormConfig> forms,
+    List<Map<String, dynamic>> growers,
+  ) {
     return SafeArea(
       child: Form(
         key: _formKey,
@@ -80,11 +95,22 @@ class _StockAddEventPageState extends ConsumerState<StockAddEventPage> {
                 padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
                 children: [
                   StockFormSection(
+                    title: 'Grower and crop',
+                    icon: Icons.agriculture_outlined,
+                    children: [
+                      StockGrowerSelector(
+                        growers: growers,
+                        onChanged: (value) => setState(() {
+                          _growerSelection = value;
+                        }),
+                      ),
+                    ],
+                  ),
+                  StockFormSection(
                     title: 'Event details',
                     icon: Icons.event_note_outlined,
                     children: [
                       StockTraceDetailsSection(
-                        traceCodeController: _traceCodeController,
                         notesController: _notesController,
                         eventDateLabel: _dateLabel,
                         onPickDate: _pickDate,
@@ -92,6 +118,20 @@ class _StockAddEventPageState extends ConsumerState<StockAddEventPage> {
                     ],
                   ),
                   ...forms.map(_buildForm),
+                  StockActivitySection(
+                    eventTypeId: widget.event.id,
+                    selectedActivityId: _activityId,
+                    selectedMethodIds: _methodIds,
+                    onActivityChanged: (value) => setState(() {
+                      _activityId = value;
+                      _methodIds.clear();
+                    }),
+                    onMethodChanged: (id) => setState(() {
+                      _methodIds.contains(id)
+                          ? _methodIds.remove(id)
+                          : _methodIds.add(id);
+                    }),
+                  ),
                 ],
               ),
             ),
@@ -114,25 +154,21 @@ class _StockAddEventPageState extends ConsumerState<StockAddEventPage> {
     );
   }
 
-  Widget _buildForm(StockFormConfig form) {
-    return StockFormSection(
-      title: form.name,
-      icon: Icons.assignment_outlined,
-      children: form.fields.map((field) {
-        final key = _fieldKey(form, field);
-        return StockDynamicFormField(
-          field: field,
-          controller: _controllers.putIfAbsent(key, TextEditingController.new),
-          dropdownValue: _selections[key],
-          checkboxValue: _selections[key] as bool? ?? false,
-          onDropdownChanged: (value) =>
-              setState(() => _selections[key] = value),
-          onCheckboxChanged: (value) =>
-              setState(() => _selections[key] = value),
-        );
-      }).toList(),
-    );
-  }
+  Widget _buildForm(StockFormConfig form) => StockFormSection(
+    title: form.name,
+    icon: Icons.assignment_outlined,
+    children: form.fields.map((field) {
+      final key = _fieldKey(form, field);
+      return StockDynamicFormField(
+        field: field,
+        controller: _controllers.putIfAbsent(key, TextEditingController.new),
+        dropdownValue: _selections[key],
+        checkboxValue: _selections[key] as bool? ?? false,
+        onDropdownChanged: (value) => setState(() => _selections[key] = value),
+        onCheckboxChanged: (value) => setState(() => _selections[key] = value),
+      );
+    }).toList(),
+  );
 
   String get _dateLabel =>
       MaterialLocalizations.of(context).formatMediumDate(_eventDate);
@@ -148,7 +184,11 @@ class _StockAddEventPageState extends ConsumerState<StockAddEventPage> {
   }
 
   Future<void> _save(List<StockFormConfig> forms) async {
-    if (!(_formKey.currentState?.validate() ?? false)) return;
+    if (!(_formKey.currentState?.validate() ?? false) ||
+        _growerSelection == null) {
+      return;
+    }
+    final selection = _growerSelection!;
     setState(() => _saving = true);
     try {
       await ref
@@ -158,8 +198,20 @@ class _StockAddEventPageState extends ConsumerState<StockAddEventPage> {
               eventTypeId: widget.event.id,
               eventCode: widget.event.eventCode,
               eventDate: _eventDate.toIso8601String(),
-              traceCode: _traceCodeController.text.trim(),
+              growerId: selection.growerId,
+              farmId: selection.farmId,
+              cropId: selection.cropId,
+              traceCode: selection.traceCode,
+              traceabilityMasterId: selection.traceabilityMasterId,
               notes: _notesController.text.trim(),
+              activities: _activityId == null
+                  ? const []
+                  : [
+                      StockSubmissionActivityDraft(
+                        activityIds: [_activityId!],
+                        operationMethodIds: _methodIds.toList(),
+                      ),
+                    ],
               formDataByNo: {
                 for (final form in forms) form.formNo: _formValues(form),
               },
@@ -186,44 +238,11 @@ class _StockAddEventPageState extends ConsumerState<StockAddEventPage> {
 
   Map<String, dynamic> _formValues(StockFormConfig form) => {
     for (final field in form.fields)
-      field.name: _valueFor(_fieldKey(form, field), field),
+      field.name: field.type == 'select' || field.type == 'boolean'
+          ? _selections[_fieldKey(form, field)]
+          : _controllers[_fieldKey(form, field)]?.text.trim(),
   };
-
-  dynamic _valueFor(String key, StockFormField field) {
-    if (field.type == 'select' || field.type == 'boolean') {
-      return _selections[key];
-    }
-    return _controllers[key]?.text.trim();
-  }
 
   String _fieldKey(StockFormConfig form, StockFormField field) =>
       '${form.formNo}:${field.name}';
-}
-
-class _LoadError extends StatelessWidget {
-  const _LoadError({required this.message, required this.onRetry});
-
-  final String message;
-  final VoidCallback onRetry;
-
-  @override
-  Widget build(BuildContext context) => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(Icons.assignment_late_outlined, size: 48),
-          const SizedBox(height: 12),
-          Text(message, textAlign: TextAlign.center),
-          const SizedBox(height: 16),
-          SharedButton(
-            onPressed: onRetry,
-            mainAxisSize: MainAxisSize.min,
-            label: const Text('Try again'),
-          ),
-        ],
-      ),
-    ),
-  );
 }
