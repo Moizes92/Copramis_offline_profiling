@@ -136,7 +136,7 @@ class StockTraceabilityEndpoints {
    /// Returns the base URL for stock traceability endpoints, depending on the environment.
  String get backofficeBase => ApiEndpoints.backoffice.stockTraceabilityBase;
 
- String get eventOfflineConfig => '$backofficeBase/events-types/offline-config';
+ String get eventOfflineConfig => '$backofficeBase/event-types/offline-config';
 
 
   String get bbtGrowers => '$backofficeBase/growers/bbt-sync';
