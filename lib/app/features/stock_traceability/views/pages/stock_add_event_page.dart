@@ -163,7 +163,7 @@ class _StockAddEventPageState extends ConsumerState<StockAddEventPage> {
         field: field,
         controller: _controllers.putIfAbsent(key, TextEditingController.new),
         dropdownValue: _selections[key],
-        checkboxValue: _selections[key] as bool? ?? false,
+        checkboxValue: _selections[key] == true,
         onDropdownChanged: (value) => setState(() => _selections[key] = value),
         onCheckboxChanged: (value) => setState(() => _selections[key] = value),
       );
