@@ -7,7 +7,7 @@ import '../../../../shared/widgets/modals/modal_sheet.dart';
 import '../pages/stock_add_event_page.dart';
 import '../../models/stock_models.dart';
 import '../../providers/stock_traceability_providers.dart';
-import '../widgets/stock_status_badge.dart';
+import '../widgets/stock_submission_card.dart';
 
 class StockEventRecordsPage extends ConsumerWidget {
   const StockEventRecordsPage({super.key, required this.event});
@@ -68,7 +68,7 @@ class StockEventRecordsPage extends ConsumerWidget {
                     padding: const EdgeInsets.fromLTRB(20, 6, 20, 96),
                     itemCount: items.length,
                     itemBuilder: (context, index) {
-                      return _SubmissionCard(item: items[index]);
+                      return StockSubmissionCard(item: items[index]);
                     },
                   );
                 },
@@ -265,94 +265,6 @@ class _InfoRow extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-class _SubmissionCard extends StatelessWidget {
-  const _SubmissionCard({required this.item});
-
-  final StockSubmissionSummary item;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(15),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  item.traceCode?.isNotEmpty == true
-                      ? item.traceCode!
-                      : 'No trace code',
-                  style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w800,
-                    color: AppTheme.textPrimary,
-                  ),
-                ),
-              ),
-              StockStatusBadge(status: item.syncStatus),
-            ],
-          ),
-          const SizedBox(height: 7),
-          Row(
-            children: [
-              Icon(
-                Icons.calendar_today_outlined,
-                size: 14,
-                color: Colors.grey.shade500,
-              ),
-              const SizedBox(width: 5),
-              Text(
-                item.eventDate,
-                style: TextStyle(fontSize: 12.5, color: Colors.grey.shade600),
-              ),
-            ],
-          ),
-          if (item.notes?.isNotEmpty == true) ...[
-            const SizedBox(height: 8),
-            Text(
-              item.notes!,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 12.5,
-                height: 1.35,
-                color: Colors.grey.shade700,
-              ),
-            ),
-          ],
-          if (item.errorMessage?.isNotEmpty == true) ...[
-            const SizedBox(height: 10),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: AppColors.destructive.withValues(alpha: 0.07),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Text(
-                item.errorMessage!,
-                style: const TextStyle(
-                  fontSize: 12,
-                  color: AppColors.destructive,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          ],
-        ],
-      ),
     );
   }
 }

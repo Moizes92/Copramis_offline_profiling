@@ -243,6 +243,7 @@ class StockSubmissionSummary {
     required this.eventDate,
     required this.syncStatus,
     required this.createdAt,
+    this.growerName,
     this.traceCode,
     this.traceabilityMasterId,
     this.notes,
@@ -258,6 +259,7 @@ class StockSubmissionSummary {
   final String eventDate;
   final String syncStatus;
   final String createdAt;
+  final String? growerName;
   final String? traceCode;
   final String? traceabilityMasterId;
   final String? notes;
@@ -274,6 +276,7 @@ class StockSubmissionSummary {
       eventDate: row['event_date'] as String? ?? '',
       syncStatus: row['sync_status'] as String? ?? 'PENDING',
       createdAt: row['created_at'] as String? ?? '',
+      growerName: row['grower_name'] as String?,
       traceCode: row['trace_code'] as String?,
       traceabilityMasterId: row['traceability_master_id'] as String?,
       notes: row['notes'] as String?,
@@ -303,6 +306,7 @@ class StockSubmissionDraft {
     required this.eventDate,
     required this.formDataByNo,
     this.traceabilityMasterId,
+    this.growerName,
     this.traceCode,
     this.notes,
     this.growerId,
@@ -319,6 +323,7 @@ class StockSubmissionDraft {
   final String eventCode;
   final String eventDate;
   final String? traceabilityMasterId;
+  final String? growerName;
   final String? traceCode;
   final String? notes;
   final String? growerId;

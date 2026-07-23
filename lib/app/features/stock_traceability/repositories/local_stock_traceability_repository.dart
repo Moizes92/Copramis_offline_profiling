@@ -355,9 +355,10 @@ class LocalStockTraceabilityRepository {
     final db = await _db.database;
     final rows = await db.rawQuery(
       '''
-      SELECT s.*, e.event_name, e.category
+      SELECT s.*, e.event_name, e.category, g.grower_name
       FROM ${DbConstants.stockEventSubmissions} s
       LEFT JOIN ${DbConstants.stockEventTypes} e ON e.id = s.event_type_id
+      LEFT JOIN ${DbConstants.stockBbtGrowers} g ON g.id = s.grower_id
       ORDER BY s.created_at DESC
       LIMIT ?
     ''',
@@ -372,9 +373,10 @@ class LocalStockTraceabilityRepository {
     final db = await _db.database;
     final rows = await db.rawQuery(
       '''
-      SELECT s.*, e.event_name, e.category
+      SELECT s.*, e.event_name, e.category, g.grower_name
       FROM ${DbConstants.stockEventSubmissions} s
       LEFT JOIN ${DbConstants.stockEventTypes} e ON e.id = s.event_type_id
+      LEFT JOIN ${DbConstants.stockBbtGrowers} g ON g.id = s.grower_id
       WHERE s.event_type_id = ?
       ORDER BY s.created_at DESC
     ''',

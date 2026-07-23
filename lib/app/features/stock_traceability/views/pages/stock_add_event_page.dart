@@ -220,6 +220,7 @@ class _StockAddEventPageState extends ConsumerState<StockAddEventPage> {
       ref.invalidate(stockSubmissionsForEventProvider(widget.event.id));
       ref.invalidate(stockRecentSubmissionsProvider);
       ref.invalidate(stockCountsProvider);
+      ref.invalidate(stockEventsByCategoryProvider(widget.event.category));
       if (!mounted) return;
       Navigator.of(context).pop();
       ScaffoldMessenger.of(context).showSnackBar(

@@ -12,7 +12,7 @@ import '../../../../shared/widgets/workspace_switch_sheet.dart';
 import '../../models/stock_models.dart';
 import '../../providers/stock_traceability_providers.dart';
 import '../widgets/stock_schedule_dashboard_section.dart';
-import '../widgets/stock_status_badge.dart';
+import '../widgets/stock_submission_card.dart';
 
 class StockDashboardPage extends ConsumerWidget {
   const StockDashboardPage({super.key});
@@ -106,7 +106,7 @@ class StockDashboardPage extends ConsumerWidget {
                   if (items.isEmpty) return const _StockEmptyState();
                   return Column(
                     children: items
-                        .map((item) => _RecentStockSubmissionCard(item: item))
+                        .map((item) => StockSubmissionCard(item: item))
                         .toList(),
                   );
                 },
@@ -374,76 +374,6 @@ class _StockSyncCard extends ConsumerWidget {
         backgroundColor: success ? AppColors.success : AppColors.destructive,
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      ),
-    );
-  }
-}
-
-class _RecentStockSubmissionCard extends StatelessWidget {
-  const _RecentStockSubmissionCard({required this.item});
-
-  final StockSubmissionSummary item;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(15),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.035),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 46,
-            height: 46,
-            decoration: BoxDecoration(
-              color: AppColors.primary.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: const Icon(Icons.route_outlined, color: AppColors.primary),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  item.eventName,
-                  style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w800,
-                    color: AppTheme.textPrimary,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  item.traceCode?.isNotEmpty == true
-                      ? item.traceCode!
-                      : 'No trace code',
-                  style: TextStyle(fontSize: 12.5, color: Colors.grey.shade600),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  item.eventDate,
-                  style: TextStyle(fontSize: 11.5, color: Colors.grey.shade500),
-                ),
-              ],
-            ),
-          ),
-          StockStatusBadge(status: item.syncStatus),
-        ],
       ),
     );
   }
