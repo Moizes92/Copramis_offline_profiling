@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/themes/app_colors.dart';
 import '../../models/stock_models.dart';
+import 'stock_field_decoration.dart';
 
 class StockActivitySelector extends StatelessWidget {
   const StockActivitySelector({
@@ -28,7 +29,7 @@ class StockActivitySelector extends StatelessWidget {
         DropdownButtonFormField<String>(
           initialValue: selectedActivityId,
           isExpanded: true,
-          decoration: const InputDecoration(labelText: 'Activity'),
+          decoration: stockFieldDecoration(context, 'Activity'),
           items: activities
               .map(
                 (item) => DropdownMenuItem(

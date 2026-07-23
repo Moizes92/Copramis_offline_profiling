@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'stock_field_decoration.dart';
+
 class StockGrowerSelection {
   const StockGrowerSelection({
     required this.growerId,
@@ -44,7 +46,7 @@ class _StockGrowerSelectorState extends State<StockGrowerSelector> {
         DropdownButtonFormField<Map<String, dynamic>>(
           initialValue: _grower,
           isExpanded: true,
-          decoration: const InputDecoration(labelText: 'Grower'),
+          decoration: stockFieldDecoration(context, 'Grower'),
           items: widget.growers
               .map(
                 (grower) => DropdownMenuItem(
@@ -65,7 +67,7 @@ class _StockGrowerSelectorState extends State<StockGrowerSelector> {
         DropdownButtonFormField<Map<String, dynamic>>(
           initialValue: _farm,
           isExpanded: true,
-          decoration: const InputDecoration(labelText: 'Farm'),
+          decoration: stockFieldDecoration(context, 'Farm'),
           items: farms
               .map(
                 (farm) => DropdownMenuItem(
@@ -87,7 +89,7 @@ class _StockGrowerSelectorState extends State<StockGrowerSelector> {
         DropdownButtonFormField<Map<String, dynamic>>(
           initialValue: _crop,
           isExpanded: true,
-          decoration: const InputDecoration(labelText: 'Crop'),
+          decoration: stockFieldDecoration(context, 'Crop'),
           items: crops
               .map(
                 (crop) => DropdownMenuItem(

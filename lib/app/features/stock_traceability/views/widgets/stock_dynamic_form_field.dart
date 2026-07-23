@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../shared/widgets/forms/custom_text_field.dart';
 import '../../models/stock_models.dart';
+import 'stock_field_decoration.dart';
 
 class StockDynamicFormField extends StatelessWidget {
   const StockDynamicFormField({
@@ -32,27 +33,7 @@ class StockDynamicFormField extends StatelessWidget {
         child: DropdownButtonFormField<dynamic>(
           initialValue: dropdownValue,
           isExpanded: true,
-          decoration: InputDecoration(
-            labelText: field.label,
-            filled: true,
-            fillColor: Colors.white,
-            contentPadding: const EdgeInsets.symmetric(
-              vertical: 16,
-              horizontal: 16,
-            ),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(16),
-              borderSide: BorderSide(color: Colors.grey.shade300),
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(16),
-              borderSide: BorderSide(color: Colors.grey.shade300),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(16),
-              borderSide: BorderSide(color: Theme.of(context).primaryColor),
-            ),
-          ),
+          decoration: stockFieldDecoration(context, field.label),
           items: options
               .map(
                 (option) => DropdownMenuItem<dynamic>(
