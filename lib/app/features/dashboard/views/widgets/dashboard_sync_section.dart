@@ -182,7 +182,7 @@ class DashboardSyncSection extends ConsumerWidget {
             height: 44,
             leadingIcon: Icon(
               Icons.cloud_upload,
-              color: canPush ? AppTheme.primary : Colors.grey.shade400,
+              color: canPush ? AppTheme.secondary : Colors.grey.shade400,
               size: 18,
             ),
             label: Text(
@@ -190,7 +190,7 @@ class DashboardSyncSection extends ConsumerWidget {
               style: TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w600,
-                color: canPush ? AppTheme.primary : Colors.grey.shade400,
+                color: canPush ? AppTheme.secondary : Colors.grey.shade400,
               ),
             ),
           ),

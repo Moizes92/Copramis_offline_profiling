@@ -319,13 +319,13 @@ class _StockSyncCard extends ConsumerWidget {
                   onPressed: canPush ? () => _push(context, ref) : null,
                   leadingIcon: Icon(
                     Icons.cloud_upload_outlined,
-                    color: canPush ? AppColors.primary : Colors.grey.shade400,
+                    color: canPush ? AppTheme.secondary : Colors.grey.shade400,
                     size: 18,
                   ),
                   label: Text(
                     'Push Data',
                     style: TextStyle(
-                      color: canPush ? AppColors.primary : Colors.grey.shade400,
+                      color: canPush ? AppTheme.secondary : Colors.grey.shade400,
                       fontSize: 14,
                       fontWeight: FontWeight.w700,
                     ),
