@@ -47,7 +47,7 @@ class StockEventRecordsPage extends ConsumerWidget {
       body: SafeArea(
         child: Column(
           children: [
-            _EventHeader(event: event),
+            // _EventHeader(event: event),
             Expanded(
               child: submissionsAsync.when(
                 loading: () => const Center(child: CircularProgressIndicator()),
@@ -171,67 +171,67 @@ class StockEventRecordsPage extends ConsumerWidget {
   }
 }
 
-class _EventHeader extends StatelessWidget {
-  const _EventHeader({required this.event});
+// class _EventHeader extends StatelessWidget {
+//   const _EventHeader({required this.event});
 
-  final StockEventType event;
+//   final StockEventType event;
 
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.primary.withValues(alpha: 0.07),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.primary.withValues(alpha: 0.1)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 5,
-                ),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text(
-                  _humanize(event.category),
-                  style: const TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.primary,
-                  ),
-                ),
-              ),
-              const Spacer(),
-              Text(
-                '${event.activityCount} activities',
-                style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
+//   @override
+//   Widget build(BuildContext context) {
+//     return Container(
+//       margin: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+//       padding: const EdgeInsets.all(16),
+//       decoration: BoxDecoration(
+//         color: AppColors.primary.withValues(alpha: 0.07),
+//         borderRadius: BorderRadius.circular(18),
+//         border: Border.all(color: AppColors.primary.withValues(alpha: 0.1)),
+//       ),
+//       child: Column(
+//         crossAxisAlignment: CrossAxisAlignment.start,
+//         children: [
+//           Row(
+//             children: [
+//               Container(
+//                 padding: const EdgeInsets.symmetric(
+//                   horizontal: 10,
+//                   vertical: 5,
+//                 ),
+//                 decoration: BoxDecoration(
+//                   color: Colors.white,
+//                   borderRadius: BorderRadius.circular(20),
+//                 ),
+//                 child: Text(
+//                   _humanize(event.category),
+//                   style: const TextStyle(
+//                     fontSize: 11.5,
+//                     fontWeight: FontWeight.w800,
+//                     color: AppColors.primary,
+//                   ),
+//                 ),
+//               ),
+//               const Spacer(),
+//               Text(
+//                 '${event.activityCount} activities',
+//                 style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
+//               ),
+//             ],
+//           ),
+//         ],
+//       ),
+//     );
+//   }
 
-  String _humanize(String value) {
-    return value
-        .split('_')
-        .map(
-          (part) => part.isEmpty
-              ? part
-              : '${part[0].toUpperCase()}${part.substring(1).toLowerCase()}',
-        )
-        .join(' ');
-  }
-}
+//   String _humanize(String value) {
+//     return value
+//         .split('_')
+//         .map(
+//           (part) => part.isEmpty
+//               ? part
+//               : '${part[0].toUpperCase()}${part.substring(1).toLowerCase()}',
+//         )
+//         .join(' ');
+//   }
+// }
 
 class _InfoRow extends StatelessWidget {
   const _InfoRow({required this.label, required this.value});

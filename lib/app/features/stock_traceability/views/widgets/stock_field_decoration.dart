@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/themes/app_theme.dart';
+
 InputDecoration stockFieldDecoration(BuildContext context, String label) {
   return InputDecoration(
     labelText: label,
+    labelStyle: TextStyle(color: Colors.grey.shade700, fontSize: 16),
+    floatingLabelStyle: const TextStyle(color: Colors.black87, fontSize: 16),
     filled: true,
     fillColor: Colors.white,
     contentPadding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
@@ -16,7 +20,7 @@ InputDecoration stockFieldDecoration(BuildContext context, String label) {
     ),
     focusedBorder: OutlineInputBorder(
       borderRadius: BorderRadius.circular(16),
-      borderSide: BorderSide(color: Theme.of(context).primaryColor),
+      borderSide: const BorderSide(color: AppTheme.primary, width: 1),
     ),
   );
 }
