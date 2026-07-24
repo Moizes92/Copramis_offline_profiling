@@ -38,6 +38,11 @@ class StockStatusBadge extends StatelessWidget {
 
   _StatusMeta _statusMeta(String status) {
     return switch (status) {
+      SyncStatus.draft => const _StatusMeta(
+        label: 'Draft',
+        icon: Icons.edit_outlined,
+        color: AppTheme.textSecondary,
+      ),
       SyncStatus.synced => const _StatusMeta(
         label: 'Synced',
         icon: Icons.check_circle,

@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../../core/themes/app_colors.dart';
 import '../../../../core/themes/app_theme.dart';
-import '../../../../shared/widgets/buttons/shared_button.dart';
+import '../../../../core/services/database/database_constants.dart';
 import '../../models/stock_models.dart';
 import '../../providers/stock_traceability_providers.dart';
 import '../widgets/stock_activity_section.dart';
@@ -12,6 +11,7 @@ import '../widgets/stock_dynamic_form_field.dart';
 import '../widgets/stock_form_section.dart';
 import '../widgets/stock_grower_selector.dart';
 import '../widgets/stock_trace_details_section.dart';
+import '../widgets/stock_submission_actions.dart';
 
 class StockAddEventPage extends ConsumerStatefulWidget {
   const StockAddEventPage({super.key, required this.event});
@@ -135,18 +135,10 @@ class _StockAddEventPageState extends ConsumerState<StockAddEventPage> {
                 ],
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.all(20),
-              child: SharedButton(
-                onPressed: _saving ? null : () => _save(forms),
-                isLoading: _saving,
-                color: AppColors.primary,
-                leadingIcon: const Icon(Icons.save_outlined),
-                label: const Text(
-                  'Save Offline Event',
-                  style: TextStyle(fontWeight: FontWeight.w800),
-                ),
-              ),
+            StockSubmissionActions(
+              isSaving: _saving,
+              onSaveDraft: () => _save(forms, isDraft: true),
+              onSave: () => _save(forms, isDraft: false),
             ),
           ],
         ),
@@ -183,26 +175,29 @@ class _StockAddEventPageState extends ConsumerState<StockAddEventPage> {
     if (date != null) setState(() => _eventDate = date);
   }
 
-  Future<void> _save(List<StockFormConfig> forms) async {
+  Future<void> _save(
+    List<StockFormConfig> forms, {
+    required bool isDraft,
+  }) async {
     if (!(_formKey.currentState?.validate() ?? false) ||
         _growerSelection == null) {
       return;
     }
-    final selection = _growerSelection!;
+    final selection = _growerSelection;
     setState(() => _saving = true);
     try {
       await ref
-          .read(localStockTraceabilityRepoProvider)
-          .saveSubmission(
-            StockSubmissionDraft(
+          .read(stockSubmissionEditorRepoProvider)
+          .save(
+            draft: StockSubmissionDraft(
               eventTypeId: widget.event.id,
               eventCode: widget.event.eventCode,
               eventDate: _eventDate.toIso8601String(),
-              growerId: selection.growerId,
-              farmId: selection.farmId,
-              cropId: selection.cropId,
-              traceCode: selection.traceCode,
-              traceabilityMasterId: selection.traceabilityMasterId,
+              growerId: selection?.growerId,
+              farmId: selection?.farmId,
+              cropId: selection?.cropId,
+              traceCode: selection?.traceCode,
+              traceabilityMasterId: selection?.traceabilityMasterId,
               notes: _notesController.text.trim(),
               activities: _activityId == null
                   ? const []
@@ -216,6 +211,7 @@ class _StockAddEventPageState extends ConsumerState<StockAddEventPage> {
                 for (final form in forms) form.formNo: _formValues(form),
               },
             ),
+            status: isDraft ? SyncStatus.draft : SyncStatus.pending,
           );
       ref.invalidate(stockSubmissionsForEventProvider(widget.event.id));
       ref.invalidate(stockRecentSubmissionsProvider);

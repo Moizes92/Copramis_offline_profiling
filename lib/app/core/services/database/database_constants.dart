@@ -31,6 +31,7 @@ abstract class DbConstants {
 
 /// Sync status values for records
 abstract class SyncStatus {
+  static const String draft = 'DRAFT';
   static const String pending = 'PENDING';
   static const String syncing = 'SYNCING';
   static const String synced = 'SYNCED';

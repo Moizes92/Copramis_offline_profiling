@@ -3,11 +3,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/stock_models.dart';
 import '../repositories/local_stock_traceability_repository.dart';
 import '../repositories/stock_traceability_repository.dart';
+import '../repositories/stock_submission_editor_repository.dart';
 import '../services/stock_sync_manager.dart';
 
 final localStockTraceabilityRepoProvider =
     Provider<LocalStockTraceabilityRepository>(
       (ref) => LocalStockTraceabilityRepository(),
+    );
+
+final stockSubmissionEditorRepoProvider =
+    Provider<StockSubmissionEditorRepository>(
+      (ref) => StockSubmissionEditorRepository(),
     );
 
 final stockTraceabilityRepoProvider = Provider<StockTraceabilityRepository>(
