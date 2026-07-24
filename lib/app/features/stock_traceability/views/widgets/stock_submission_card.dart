@@ -6,6 +6,7 @@ import '../../../../core/themes/app_theme.dart';
 import '../../../../shared/widgets/modals/modal_sheet.dart';
 import '../../models/stock_models.dart';
 import '../../providers/stock_traceability_providers.dart';
+import 'stock_context_menu.dart';
 import 'stock_status_badge.dart';
 
 class StockSubmissionCard extends StatelessWidget {
@@ -68,34 +69,20 @@ class StockSubmissionCard extends StatelessWidget {
             children: [
               StockStatusBadge(status: item.syncStatus),
               const SizedBox(height: 8),
-              PopupMenuButton<String>(
-                icon: const Icon(
-                  Icons.more_vert,
-                  color: AppTheme.textSecondary,
-                ),
-                onSelected: (value) {
-                  if (value == 'view') _showDetails(context);
-                  if (value == 'edit') onEdit?.call();
-                },
-                itemBuilder: (_) => [
-                  const PopupMenuItem(
-                    value: 'view',
-                    child: Text('View details'),
+              StockContextMenu(
+                actions: [
+                  StockMenuAction(
+                    label: 'View details',
+                    icon: Icons.visibility_outlined,
+                    onTap: () => _showDetails(context),
                   ),
                   if (onEdit != null)
-                    const PopupMenuItem(value: 'edit', child: Text('Edit')),
+                    StockMenuAction(
+                      label: 'Edit',
+                      icon: Icons.edit_outlined,
+                      onTap: onEdit!,
+                    ),
                 ],
-              ),
-              InkWell(
-                onTap: () => _showDetails(context),
-                borderRadius: BorderRadius.circular(20),
-                child: const Padding(
-                  padding: EdgeInsets.all(4),
-                  child: Icon(
-                    Icons.chevron_right_rounded,
-                    color: AppTheme.textSecondary,
-                  ),
-                ),
               ),
             ],
           ),
