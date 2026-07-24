@@ -1,10 +1,10 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../../core/themes/app_theme.dart';
+import '../../../../core/themes/app_colors.dart';
 import '../../models/stock_models.dart';
 import '../../providers/stock_traceability_providers.dart';
-import 'stock_status_badge.dart';
+import 'stock_submission_details_components.dart';
 
 class StockSubmissionDetailsSheet extends ConsumerStatefulWidget {
   const StockSubmissionDetailsSheet({super.key, required this.item});
@@ -31,11 +31,13 @@ class _StockSubmissionDetailsSheetState
   Widget build(BuildContext context) => FutureBuilder<Map<String, dynamic>>(
     future: _payload,
     builder: (context, snapshot) {
-      if (!snapshot.hasData)
+      if (snapshot.hasError) return const _DetailsError();
+      if (!snapshot.hasData) {
         return const SizedBox(
-          height: 260,
+          height: 280,
           child: Center(child: CircularProgressIndicator()),
         );
+      }
       return _Details(item: widget.item, payload: snapshot.data!);
     },
   );
@@ -49,105 +51,100 @@ class _Details extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ConstrainedBox(
     constraints: BoxConstraints(
-      maxHeight: MediaQuery.of(context).size.height * .8,
+      maxHeight: MediaQuery.sizeOf(context).height * .82,
     ),
     child: SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+      padding: const EdgeInsets.fromLTRB(20, 10, 20, 28),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      item.eventName,
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w800,
-                        color: AppTheme.textPrimary,
-                      ),
-                    ),
-                    Text(
-                      item.growerName ?? 'Grower unavailable',
-                      style: TextStyle(color: Colors.grey.shade600),
-                    ),
-                  ],
+          // Center(
+          //   child: Container(
+          //     width: 38,
+          //     height: 4,
+          //     decoration: BoxDecoration(
+          //       color: AppColors.border,
+          //       borderRadius: BorderRadius.circular(10),
+          //     ),
+          //   ),
+          // ),
+          // const SizedBox(height: 18),
+          StockDetailsHeader(item: item),
+          const SizedBox(height: 18),
+          StockDetailsFacts(item: item),
+          if (_hasText(item.notes))
+            _card(
+              StockDetailsSectionCard(
+                title: 'Notes',
+                icon: Icons.notes_outlined,
+                child: Text(item.notes!, style: stockDetailsBodyStyle),
+              ),
+            ),
+          if (_activities.isNotEmpty)
+            _card(
+              StockDetailsSectionCard(
+                title: 'Activities',
+                icon: Icons.checklist_outlined,
+                child: Text(
+                  '${_activities.length} operation method${_activities.length == 1 ? '' : 's'} recorded',
+                  style: stockDetailsBodyStyle,
                 ),
               ),
-              StockStatusBadge(status: item.syncStatus),
-            ],
-          ),
-          const SizedBox(height: 20),
-          _section('Event information', [
-            _row('Trace code', item.traceCode),
-            _row('Event date', item.eventDate.split('T').first),
-            _row('Notes', item.notes),
-          ]),
+            ),
           ..._forms(),
-          if (item.errorMessage?.isNotEmpty == true)
-            _section('Sync issue', [_row('Message', item.errorMessage)]),
+          if (_hasText(item.errorMessage))
+            _card(
+              StockDetailsSectionCard(
+                title: 'Sync issue',
+                icon: Icons.error_outline,
+                color: AppColors.destructive,
+                child: Text(
+                  item.errorMessage!,
+                  style: stockDetailsBodyStyle.copyWith(
+                    color: AppColors.destructive,
+                  ),
+                ),
+              ),
+            ),
         ],
       ),
     ),
   );
 
+  List<dynamic> get _activities => payload['activities'] as List? ?? const [];
+  Widget _card(Widget child) =>
+      Padding(padding: const EdgeInsets.only(top: 18), child: child);
+
   List<Widget> _forms() {
     final forms = payload['forms'] as List? ?? const [];
     return forms.whereType<Map>().map((form) {
       final data = form['formData'] is Map ? form['formData'] as Map : const {};
-      return _section(
-        'Form ${form['formNo'] ?? ''}',
-        data.entries
-            .map((entry) => _row(_label(entry.key), entry.value?.toString()))
-            .toList(),
+      final rows = data.entries
+          .where((entry) => _hasText(entry.value?.toString()))
+          .toList();
+      if (rows.isEmpty) return const SizedBox.shrink();
+      return _card(
+        StockDetailsSectionCard(
+          title: 'Form ${form['formNo'] ?? ''}',
+          icon: Icons.assignment_outlined,
+          child: Column(
+            children: [
+              for (var index = 0; index < rows.length; index++) ...[
+                StockDetailsAnswerRow(
+                  label: _label(rows[index].key),
+                  value: rows[index].value.toString(),
+                ),
+                if (index < rows.length - 1)
+                  const Divider(height: 20, color: AppColors.border),
+              ],
+            ],
+          ),
+        ),
       );
     }).toList();
   }
 
-  Widget _section(String title, List<Widget> rows) => Padding(
-    padding: const EdgeInsets.only(bottom: 18),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          title,
-          style: const TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w800,
-            color: AppTheme.textPrimary,
-          ),
-        ),
-        const SizedBox(height: 8),
-        ...rows,
-      ],
-    ),
-  );
-
-  Widget _row(String label, String? value) => Padding(
-    padding: const EdgeInsets.only(bottom: 7),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(
-          width: 110,
-          child: Text(
-            label,
-            style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
-          ),
-        ),
-        Expanded(
-          child: Text(
-            value?.isNotEmpty == true ? value! : 'â€”',
-            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
-          ),
-        ),
-      ],
-    ),
-  );
-
+  bool _hasText(String? value) => value?.trim().isNotEmpty == true;
   String _label(Object value) => value
       .toString()
       .replaceAllMapped(
@@ -157,3 +154,11 @@ class _Details extends StatelessWidget {
       .replaceFirstMapped(RegExp(r'^.'), (match) => match[0]!.toUpperCase());
 }
 
+class _DetailsError extends StatelessWidget {
+  const _DetailsError();
+  @override
+  Widget build(BuildContext context) => const SizedBox(
+    height: 220,
+    child: Center(child: Text('Event details are unavailable.')),
+  );
+}
