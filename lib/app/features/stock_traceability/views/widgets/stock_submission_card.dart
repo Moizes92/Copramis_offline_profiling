@@ -9,9 +9,10 @@ import '../../providers/stock_traceability_providers.dart';
 import 'stock_status_badge.dart';
 
 class StockSubmissionCard extends StatelessWidget {
-  const StockSubmissionCard({super.key, required this.item});
+  const StockSubmissionCard({super.key, required this.item, this.onEdit});
 
   final StockSubmissionSummary item;
+  final VoidCallback? onEdit;
 
   @override
   Widget build(BuildContext context) {
@@ -67,6 +68,24 @@ class StockSubmissionCard extends StatelessWidget {
             children: [
               StockStatusBadge(status: item.syncStatus),
               const SizedBox(height: 8),
+              PopupMenuButton<String>(
+                icon: const Icon(
+                  Icons.more_vert,
+                  color: AppTheme.textSecondary,
+                ),
+                onSelected: (value) {
+                  if (value == 'view') _showDetails(context);
+                  if (value == 'edit') onEdit?.call();
+                },
+                itemBuilder: (_) => [
+                  const PopupMenuItem(
+                    value: 'view',
+                    child: Text('View details'),
+                  ),
+                  if (onEdit != null)
+                    const PopupMenuItem(value: 'edit', child: Text('Edit')),
+                ],
+              ),
               InkWell(
                 onTap: () => _showDetails(context),
                 borderRadius: BorderRadius.circular(20),
