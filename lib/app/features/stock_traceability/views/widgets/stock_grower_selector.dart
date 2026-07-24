@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 
 import 'stock_field_decoration.dart';
 
@@ -10,7 +10,6 @@ class StockGrowerSelection {
     this.traceCode,
     this.traceabilityMasterId,
   });
-
   final String growerId;
   final String farmId;
   final String cropId;
@@ -23,10 +22,11 @@ class StockGrowerSelector extends StatefulWidget {
     super.key,
     required this.growers,
     required this.onChanged,
+    this.selection,
   });
-
   final List<Map<String, dynamic>> growers;
   final ValueChanged<StockGrowerSelection?> onChanged;
+  final StockGrowerSelection? selection;
 
   @override
   State<StockGrowerSelector> createState() => _StockGrowerSelectorState();
@@ -36,6 +36,25 @@ class _StockGrowerSelectorState extends State<StockGrowerSelector> {
   String? _growerId;
   String? _farmId;
   String? _cropId;
+
+  @override
+  void initState() {
+    super.initState();
+    _applySelection(widget.selection);
+  }
+
+  @override
+  void didUpdateWidget(covariant StockGrowerSelector oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.selection != oldWidget.selection)
+      _applySelection(widget.selection);
+  }
+
+  void _applySelection(StockGrowerSelection? value) {
+    _growerId = value?.growerId;
+    _farmId = value?.farmId;
+    _cropId = value?.cropId;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -101,25 +120,23 @@ class _StockGrowerSelectorState extends State<StockGrowerSelector> {
     required String Function(Map<String, dynamic>) itemLabel,
     required ValueChanged<String?> onChanged,
     bool enabled = true,
-  }) {
-    return DropdownButtonFormField<String>(
-      initialValue: value,
-      isExpanded: true,
-      decoration: stockFieldDecoration(context, label),
-      items: items
-          .map((item) => (item, itemId(item)))
-          .where((entry) => entry.$2 != null)
-          .map(
-            (entry) => DropdownMenuItem(
-              value: entry.$2,
-              child: Text(itemLabel(entry.$1)),
-            ),
-          )
-          .toList(),
-      onChanged: enabled ? onChanged : null,
-      validator: (current) => current == null ? 'Select a $label' : null,
-    );
-  }
+  }) => DropdownButtonFormField<String>(
+    initialValue: value,
+    isExpanded: true,
+    decoration: stockFieldDecoration(context, label),
+    items: items
+        .map((item) => (item, itemId(item)))
+        .where((entry) => entry.$2 != null)
+        .map(
+          (entry) => DropdownMenuItem(
+            value: entry.$2,
+            child: Text(itemLabel(entry.$1)),
+          ),
+        )
+        .toList(),
+    onChanged: enabled ? onChanged : null,
+    validator: (current) => current == null ? 'Select a $label' : null,
+  );
 
   StockGrowerSelection? _selection(
     Map<String, dynamic>? grower,
@@ -170,7 +187,7 @@ class _StockGrowerSelectorState extends State<StockGrowerSelector> {
     final certificate = grower['certificateId']?.toString();
     return certificate == null || certificate.isEmpty
         ? name
-        : '$name — $certificate';
+        : '$name â€” $certificate';
   }
 
   String _farmLabel(Map<String, dynamic> farm, int index) {
@@ -182,7 +199,8 @@ class _StockGrowerSelectorState extends State<StockGrowerSelector> {
     final unit = farm['sizeUnit'];
     final sizeLabel = size == null
         ? ''
-        : ' — $size${unit == null ? '' : ' $unit'}';
-    return 'Farm ${index + 1}${place.isEmpty ? '' : ' — $place'}$sizeLabel';
+        : ' â€” $size${unit == null ? '' : ' $unit'}';
+    return 'Farm ${index + 1}${place.isEmpty ? '' : ' â€” $place'}$sizeLabel';
   }
 }
+

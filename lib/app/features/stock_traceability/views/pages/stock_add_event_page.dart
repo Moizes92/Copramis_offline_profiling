@@ -1,22 +1,22 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../../core/themes/app_theme.dart';
 import '../../../../core/services/database/database_constants.dart';
+import '../../../../core/themes/app_theme.dart';
 import '../../models/stock_models.dart';
 import '../../providers/stock_traceability_providers.dart';
-import '../widgets/stock_activity_section.dart';
-import '../widgets/stock_load_error.dart';
 import '../widgets/stock_dynamic_form_field.dart';
 import '../widgets/stock_form_section.dart';
 import '../widgets/stock_grower_selector.dart';
-import '../widgets/stock_trace_details_section.dart';
-import '../widgets/stock_submission_actions.dart';
+import '../widgets/stock_load_error.dart';
+import '../widgets/stock_event_editor_body.dart';
+import '../widgets/stock_leave_dialog.dart';
 
 class StockAddEventPage extends ConsumerStatefulWidget {
-  const StockAddEventPage({super.key, required this.event});
+  const StockAddEventPage({super.key, required this.event, this.editId});
 
   final StockEventType event;
+  final int? editId;
 
   @override
   ConsumerState<StockAddEventPage> createState() => _StockAddEventPageState();
@@ -24,18 +24,28 @@ class StockAddEventPage extends ConsumerStatefulWidget {
 
 class _StockAddEventPageState extends ConsumerState<StockAddEventPage> {
   final _formKey = GlobalKey<FormState>();
-  final _notesController = TextEditingController();
+  final _notes = TextEditingController();
   final _controllers = <String, TextEditingController>{};
-  final _selections = <String, dynamic>{};
+  final _values = <String, dynamic>{};
   final _methodIds = <String>{};
-  DateTime _eventDate = DateTime.now();
-  StockGrowerSelection? _growerSelection;
+  List<StockFormConfig> _availableForms = const [];
+  DateTime _date = DateTime.now();
+  StockGrowerSelection? _grower;
   String? _activityId;
+  int? _localId;
   bool _saving = false;
+  bool _restoring = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _localId = widget.editId;
+    if (_localId != null) Future.microtask(_restore);
+  }
 
   @override
   void dispose() {
-    _notesController.dispose();
+    _notes.dispose();
     for (final controller in _controllers.values) {
       controller.dispose();
     }
@@ -46,103 +56,62 @@ class _StockAddEventPageState extends ConsumerState<StockAddEventPage> {
   Widget build(BuildContext context) {
     final forms = ref.watch(stockFormsProvider(widget.event.id));
     final growers = ref.watch(stockBbtGrowersProvider);
-    return Scaffold(
-      backgroundColor: AppTheme.backgroundWhite,
-      appBar: AppBar(
-        title: Text(widget.event.eventName),
-        leading: IconButton(
-          icon: const Icon(Icons.close, color: AppTheme.textPrimary),
-          onPressed: () => Navigator.of(context).maybePop(),
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (_, _) => _leave(),
+      child: Scaffold(
+        backgroundColor: AppTheme.backgroundWhite,
+        appBar: AppBar(
+          title: Text(widget.event.eventName),
+          leading: IconButton(icon: const Icon(Icons.close), onPressed: _leave),
         ),
-      ),
-      body: forms.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, _) =>
-            StockLoadError(message: error.toString(), onRetry: _retry),
-        data: (items) => growers.when(
-          loading: () => const Center(child: CircularProgressIndicator()),
-          error: (error, _) =>
-              StockLoadError(message: error.toString(), onRetry: _retry),
-          data: (savedGrowers) => items.isEmpty || savedGrowers.isEmpty
-              ? StockLoadError(
-                  message: items.isEmpty
-                      ? 'No form configuration was found. Pull stock data and try again.'
-                      : 'No BBT growers were found. Pull stock data and try again.',
-                  onRetry: _retry,
-                )
-              : _formBody(items, savedGrowers),
-        ),
+        body: _restoring
+            ? const Center(child: CircularProgressIndicator())
+            : forms.when(
+                loading: () => const Center(child: CircularProgressIndicator()),
+                error: (e, _) => StockLoadError(message: '$e', onRetry: _retry),
+                data: (items) => growers.when(
+                  loading: () =>
+                      const Center(child: CircularProgressIndicator()),
+                  error: (e, _) =>
+                      StockLoadError(message: '$e', onRetry: _retry),
+                  data: (saved) => _body(items, saved),
+                ),
+              ),
       ),
     );
   }
 
-  void _retry() {
-    ref.invalidate(stockFormsProvider(widget.event.id));
-    ref.invalidate(stockBbtGrowersProvider);
-  }
-
-  Widget _formBody(
+  Widget _body(
     List<StockFormConfig> forms,
     List<Map<String, dynamic>> growers,
   ) {
-    return SafeArea(
-      child: Form(
-        key: _formKey,
-        child: Column(
-          children: [
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
-                children: [
-                  StockFormSection(
-                    title: 'Grower and crop',
-                    icon: Icons.agriculture_outlined,
-                    children: [
-                      StockGrowerSelector(
-                        growers: growers,
-                        onChanged: (value) => setState(() {
-                          _growerSelection = value;
-                        }),
-                      ),
-                    ],
-                  ),
-                  StockFormSection(
-                    title: 'Event details',
-                    icon: Icons.event_note_outlined,
-                    children: [
-                      StockTraceDetailsSection(
-                        notesController: _notesController,
-                        eventDateLabel: _dateLabel,
-                        onPickDate: _pickDate,
-                      ),
-                    ],
-                  ),
-                  ...forms.map(_buildForm),
-                  StockActivitySection(
-                    eventTypeId: widget.event.id,
-                    selectedActivityId: _activityId,
-                    selectedMethodIds: _methodIds,
-                    onActivityChanged: (value) => setState(() {
-                      _activityId = value;
-                      _methodIds.clear();
-                    }),
-                    onMethodChanged: (id) => setState(() {
-                      _methodIds.contains(id)
-                          ? _methodIds.remove(id)
-                          : _methodIds.add(id);
-                    }),
-                  ),
-                ],
-              ),
-            ),
-            StockSubmissionActions(
-              isSaving: _saving,
-              onSaveDraft: () => _save(forms, isDraft: true),
-              onSave: () => _save(forms, isDraft: false),
-            ),
-          ],
-        ),
+    _availableForms = forms;
+    return StockEventEditorBody(
+      formKey: _formKey,
+      forms: forms,
+      growers: growers,
+      grower: _grower,
+      notes: _notes,
+      dateLabel: _dateLabel,
+      onPickDate: _pickDate,
+      formSections: forms.map(_buildForm).toList(),
+      eventTypeId: widget.event.id,
+      activityId: _activityId,
+      methodIds: _methodIds,
+      onGrowerChanged: (value) => setState(() => _grower = value),
+      onActivityChanged: (value) => setState(() {
+        _activityId = value;
+        _methodIds.clear();
+      }),
+      onMethodChanged: (id) => setState(
+        () => _methodIds.contains(id)
+            ? _methodIds.remove(id)
+            : _methodIds.add(id),
       ),
+      isSaving: _saving,
+      onSaveDraft: () => _save(forms, isDraft: true),
+      onSave: () => _save(forms, isDraft: false),
     );
   }
 
@@ -150,55 +119,83 @@ class _StockAddEventPageState extends ConsumerState<StockAddEventPage> {
     title: form.name,
     icon: Icons.assignment_outlined,
     children: form.fields.map((field) {
-      final key = _fieldKey(form, field);
+      final key = _key(form, field);
       return StockDynamicFormField(
         field: field,
-        controller: _controllers.putIfAbsent(key, TextEditingController.new),
-        dropdownValue: _selections[key],
-        checkboxValue: _selections[key] == true,
-        onDropdownChanged: (value) => setState(() => _selections[key] = value),
-        onCheckboxChanged: (value) => setState(() => _selections[key] = value),
+        controller: _controllers.putIfAbsent(
+          key,
+          () => TextEditingController(text: _values[key]?.toString() ?? ''),
+        ),
+        dropdownValue: _values[key],
+        checkboxValue: _values[key] == true,
+        onDropdownChanged: (value) => setState(() => _values[key] = value),
+        onCheckboxChanged: (value) => setState(() => _values[key] = value),
       );
     }).toList(),
   );
 
-  String get _dateLabel =>
-      MaterialLocalizations.of(context).formatMediumDate(_eventDate);
-
-  Future<void> _pickDate() async {
-    final date = await showDatePicker(
-      context: context,
-      initialDate: _eventDate,
-      firstDate: DateTime(2020),
-      lastDate: DateTime.now(),
-    );
-    if (date != null) setState(() => _eventDate = date);
+  Future<void> _restore() async {
+    setState(() => _restoring = true);
+    final draft = await ref
+        .read(stockSubmissionEditorRepoProvider)
+        .load(_localId!);
+    if (!mounted || draft == null) return;
+    final activity = draft.activities.isEmpty ? null : draft.activities.first;
+    setState(() {
+      _date = DateTime.tryParse(draft.eventDate) ?? _date;
+      _notes.text = draft.notes ?? '';
+      _grower =
+          draft.growerId == null || draft.farmId == null || draft.cropId == null
+          ? null
+          : StockGrowerSelection(
+              growerId: draft.growerId!,
+              farmId: draft.farmId!,
+              cropId: draft.cropId!,
+              traceCode: draft.traceCode,
+              traceabilityMasterId: draft.traceabilityMasterId,
+            );
+      _activityId = activity?.activityIds.isEmpty == false
+          ? activity!.activityIds.first
+          : null;
+      _methodIds
+        ..clear()
+        ..addAll(activity?.operationMethodIds ?? const []);
+      for (final form in draft.formDataByNo.entries) {
+        for (final value in form.value.entries) {
+          final key = '${form.key}:${value.key}';
+          _values[key] = value.value;
+          _controllers[key]?.text = value.value?.toString() ?? '';
+        }
+      }
+      _restoring = false;
+    });
   }
 
   Future<void> _save(
     List<StockFormConfig> forms, {
     required bool isDraft,
   }) async {
-    if (!(_formKey.currentState?.validate() ?? false) ||
-        _growerSelection == null) {
+    if (!isDraft &&
+        (!(_formKey.currentState?.validate() ?? false) || _grower == null))
       return;
-    }
-    final selection = _growerSelection;
     setState(() => _saving = true);
     try {
+      final selected = _grower;
       await ref
           .read(stockSubmissionEditorRepoProvider)
           .save(
+            localId: _localId,
+            status: isDraft ? SyncStatus.draft : SyncStatus.pending,
             draft: StockSubmissionDraft(
               eventTypeId: widget.event.id,
               eventCode: widget.event.eventCode,
-              eventDate: _eventDate.toIso8601String(),
-              growerId: selection?.growerId,
-              farmId: selection?.farmId,
-              cropId: selection?.cropId,
-              traceCode: selection?.traceCode,
-              traceabilityMasterId: selection?.traceabilityMasterId,
-              notes: _notesController.text.trim(),
+              eventDate: _date.toIso8601String(),
+              growerId: selected?.growerId,
+              farmId: selected?.farmId,
+              cropId: selected?.cropId,
+              traceCode: selected?.traceCode,
+              traceabilityMasterId: selected?.traceabilityMasterId,
+              notes: _notes.text.trim(),
               activities: _activityId == null
                   ? const []
                   : [
@@ -211,23 +208,22 @@ class _StockAddEventPageState extends ConsumerState<StockAddEventPage> {
                 for (final form in forms) form.formNo: _formValues(form),
               },
             ),
-            status: isDraft ? SyncStatus.draft : SyncStatus.pending,
           );
-      ref.invalidate(stockSubmissionsForEventProvider(widget.event.id));
-      ref.invalidate(stockRecentSubmissionsProvider);
-      ref.invalidate(stockCountsProvider);
-      ref.invalidate(stockEventsByCategoryProvider(widget.event.category));
+      _refresh();
       if (!mounted) return;
       Navigator.of(context).pop();
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Stock event saved for offline sync.')),
+        SnackBar(
+          content: Text(
+            isDraft ? 'Draft saved.' : 'Stock event saved for offline sync.',
+          ),
+        ),
       );
     } catch (_) {
-      if (mounted) {
+      if (mounted)
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Could not save this stock event.')),
         );
-      }
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -236,10 +232,31 @@ class _StockAddEventPageState extends ConsumerState<StockAddEventPage> {
   Map<String, dynamic> _formValues(StockFormConfig form) => {
     for (final field in form.fields)
       field.name: field.type == 'select' || field.type == 'boolean'
-          ? _selections[_fieldKey(form, field)]
-          : _controllers[_fieldKey(form, field)]?.text.trim(),
+          ? _values[_key(form, field)]
+          : _controllers[_key(form, field)]?.text.trim(),
   };
 
-  String _fieldKey(StockFormConfig form, StockFormField field) =>
-      '${form.formNo}:${field.name}';
+  Future<void> _leave() async {
+    switch (await showStockLeaveDialog(context)) {
+      case StockLeaveChoice.discard:
+        if (mounted) Navigator.of(context).pop();
+      case StockLeaveChoice.saveDraft:
+        _save(_availableForms, isDraft: true);
+      case StockLeaveChoice.keepEditing:
+        break;
+    }
+  }
+
+  String get _dateLabel => MaterialLocalizations.of(context).formatMediumDate(_date);
+  String _key(StockFormConfig form, StockFormField field) => '${form.formNo}:${field.name}';
+  void _retry() { ref.invalidate(stockFormsProvider(widget.event.id)); ref.invalidate(stockBbtGrowersProvider); }
+  Future<void> _pickDate() async {
+    final value = await showDatePicker(context: context, initialDate: _date, firstDate: DateTime(2020), lastDate: DateTime.now());
+    if (value != null) setState(() => _date = value);
+  }
+  void _refresh() { ref.invalidate(stockSubmissionsForEventProvider(widget.event.id)); ref.invalidate(stockRecentSubmissionsProvider); ref.invalidate(stockCountsProvider); ref.invalidate(stockEventsByCategoryProvider(widget.event.category)); }
 }
+
+
+
+

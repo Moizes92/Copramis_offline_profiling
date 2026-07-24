@@ -1,4 +1,4 @@
-import 'dart:convert';
+﻿import 'dart:convert';
 
 import 'package:copramis_tool/app/core/services/database/database_constants.dart';
 import 'package:copramis_tool/app/core/services/database/database_service.dart';
@@ -70,6 +70,83 @@ class StockSubmissionEditorRepository {
     });
   }
 
+  Future<StockSubmissionDraft?> load(int localId) async {
+    final db = await _database.database;
+    final rows = await db.query(
+      DbConstants.stockEventSubmissions,
+      where: 'id = ?',
+      whereArgs: [localId],
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    final forms = await db.query(
+      DbConstants.stockSubmissionForms,
+      where: 'submission_local_id = ?',
+      whereArgs: [localId],
+    );
+    final activities = await db.query(
+      DbConstants.stockSubmissionActivities,
+      where: 'submission_local_id = ?',
+      whereArgs: [localId],
+    );
+    final row = rows.single;
+    return StockSubmissionDraft(
+      eventTypeId: row['event_type_id'] as String? ?? '',
+      eventCode: row['event_code'] as String? ?? '',
+      eventDate: row['event_date'] as String? ?? '',
+      traceabilityMasterId: row['traceability_master_id'] as String?,
+      traceCode: row['trace_code'] as String?,
+      notes: row['notes'] as String?,
+      growerId: row['grower_id'] as String?,
+      farmId: row['farm_id'] as String?,
+      cropId: row['crop_id'] as String?,
+      activities: activities.map(_activity).toList(),
+      formDataByNo: {
+        for (final form in forms) form['form_no'] as int: _form(form),
+      },
+    );
+  }
+
+  Future<StockCounts> getCounts() async {
+    final db = await _database.database;
+    final rows = await db.rawQuery('''
+      SELECT sync_status, COUNT(*) AS count
+      FROM ${DbConstants.stockEventSubmissions}
+      GROUP BY sync_status
+    ''');
+    var pending = 0;
+    var synced = 0;
+    var failed = 0;
+    var total = 0;
+    for (final row in rows) {
+      final count = row['count'] as int? ?? 0;
+      total += count;
+      switch (row['sync_status']) {
+        case SyncStatus.synced:
+          synced += count;
+        case SyncStatus.error:
+          failed += count;
+        case SyncStatus.pending:
+          pending += count;
+      }
+    }
+    return StockCounts(
+      pending: pending,
+      synced: synced,
+      failed: failed,
+      total: total,
+    );
+  }
+
+  Future<void> discardDraft(int localId) async {
+    final db = await _database.database;
+    await db.delete(
+      DbConstants.stockEventSubmissions,
+      where: 'id = ? AND sync_status = ?',
+      whereArgs: [localId, SyncStatus.draft],
+    );
+  }
+
   Future<int> _update(dynamic txn, int id, Map<String, Object?> values) async {
     await txn.update(
       DbConstants.stockEventSubmissions,
@@ -79,4 +156,21 @@ class StockSubmissionEditorRepository {
     );
     return id;
   }
+
+  StockSubmissionActivityDraft _activity(Map<String, Object?> row) =>
+      StockSubmissionActivityDraft(
+        activityIds: _strings(row['activity_ids_json']),
+        operationMethodIds: _strings(row['operation_method_ids_json']),
+      );
+
+  Map<String, dynamic> _form(Map<String, Object?> row) {
+    final value = jsonDecode(row['form_data_json'] as String? ?? '{}');
+    return value is Map ? Map<String, dynamic>.from(value) : const {};
+  }
+
+  List<String> _strings(Object? encoded) {
+    final value = jsonDecode(encoded as String? ?? '[]');
+    return value is List ? value.map((item) => item.toString()).toList() : [];
+  }
 }
+

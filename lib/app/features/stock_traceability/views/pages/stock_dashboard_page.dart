@@ -12,7 +12,7 @@ import '../../../../shared/widgets/workspace_switch_sheet.dart';
 import '../../models/stock_models.dart';
 import '../../providers/stock_traceability_providers.dart';
 import '../widgets/stock_schedule_dashboard_section.dart';
-import '../widgets/stock_submission_card.dart';
+import '../widgets/stock_submission_card_host.dart';
 
 class StockDashboardPage extends ConsumerWidget {
   const StockDashboardPage({super.key});
@@ -106,7 +106,7 @@ class StockDashboardPage extends ConsumerWidget {
                   if (items.isEmpty) return const _StockEmptyState();
                   return Column(
                     children: items
-                        .map((item) => StockSubmissionCard(item: item))
+                        .map((item) => StockSubmissionCardHost(item: item))
                         .toList(),
                   );
                 },
@@ -325,7 +325,9 @@ class _StockSyncCard extends ConsumerWidget {
                   label: Text(
                     'Push Data',
                     style: TextStyle(
-                      color: canPush ? AppTheme.secondary : Colors.grey.shade400,
+                      color: canPush
+                          ? AppTheme.secondary
+                          : Colors.grey.shade400,
                       fontSize: 14,
                       fontWeight: FontWeight.w700,
                     ),

@@ -80,7 +80,7 @@ final stockSubmissionsForEventProvider =
     });
 
 final stockCountsProvider = FutureProvider<StockCounts>((ref) {
-  return ref.read(localStockTraceabilityRepoProvider).getCounts();
+  return ref.read(stockSubmissionEditorRepoProvider).getCounts();
 });
 
 final stockHasConfigProvider = FutureProvider<bool>((ref) {
