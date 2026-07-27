@@ -10,6 +10,7 @@ import '../widgets/stock_dynamic_form_field.dart';
 import '../widgets/stock_form_section.dart';
 import '../widgets/stock_grower_selector.dart';
 import '../widgets/stock_load_error.dart';
+import '../widgets/stock_location_capture.dart';
 import '../widgets/stock_event_editor_body.dart';
 import '../widgets/stock_leave_dialog.dart';
 
@@ -72,8 +73,26 @@ class _StockAddEventPageState extends ConsumerState<StockAddEventPage> {
       child: Scaffold(
         backgroundColor: AppTheme.backgroundWhite,
         appBar: AppBar(
-          title: Text(widget.event.eventName),
           leading: IconButton(icon: const Icon(Icons.close), onPressed: _leave),
+          centerTitle: true,
+          title: Text(
+            widget.event.eventName,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+          ),
+          actions: [
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: StockLocationCapture(
+                latitude: _latitude,
+                longitude: _longitude,
+                isCapturing: _capturingLocation,
+                error: _locationError,
+                onRetry: _captureLocation,
+              ),
+            ),
+          ],
         ),
         body: _restoring
             ? const Center(child: CircularProgressIndicator())
@@ -122,10 +141,6 @@ class _StockAddEventPageState extends ConsumerState<StockAddEventPage> {
             ? _methodIds.remove(id)
             : _methodIds.add(id),
       ),
-      latitude: _latitude,
-      longitude: _longitude,
-      isCapturingLocation: _capturingLocation,
-      locationError: _locationError,
       isSaving: _saving,
       onSaveDraft: () => _save(forms, isDraft: true),
       onSave: () => _save(forms, isDraft: false),

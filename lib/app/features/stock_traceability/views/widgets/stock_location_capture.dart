@@ -10,58 +10,76 @@ class StockLocationCapture extends StatelessWidget {
     required this.longitude,
     required this.isCapturing,
     this.error,
+    this.onRetry,
   });
 
   final double? latitude;
   final double? longitude;
   final bool isCapturing;
   final String? error;
+  final VoidCallback? onRetry;
 
   bool get _hasCoordinates => latitude != null && longitude != null;
+  bool get _canRetry => error != null && !isCapturing && onRetry != null;
 
   @override
   Widget build(BuildContext context) {
-    final status = _status;
-    final color = _hasCoordinates
-        ? AppColors.success
-        : isCapturing
-        ? AppColors.primary
-        : error == null
-        ? AppTheme.textSecondary
-        : AppColors.destructive;
-
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: Colors.grey.shade50,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.border),
-      ),
+    final color = _color;
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minWidth: 74, maxWidth: 112),
       child: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          if (isCapturing)
-            const SizedBox(
-              width: 20,
-              height: 20,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            )
-          else
-            Icon(_icon, color: color, size: 22),
-          const SizedBox(width: 10),
           Expanded(
-            child: Text(
-              status,
-              style: TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w700,
-                color: color,
-              ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (isCapturing)
+                  const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                else
+                  Icon(_icon, color: color, size: 19),
+                const SizedBox(height: 2),
+                Text(
+                  _status,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    height: 1.05,
+                    fontWeight: FontWeight.w700,
+                    color: color,
+                  ),
+                ),
+              ],
             ),
           ),
+          if (_canRetry) ...[
+            const SizedBox(width: 2),
+            IconButton(
+              tooltip: 'Retry location',
+              icon: const Icon(Icons.refresh_rounded, size: 18),
+              color: AppColors.destructive,
+              visualDensity: VisualDensity.compact,
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints.tightFor(width: 28, height: 28),
+              onPressed: onRetry,
+            ),
+          ],
         ],
       ),
     );
+  }
+
+  Color get _color {
+    if (_hasCoordinates) return AppColors.success;
+    if (isCapturing) return AppColors.primary;
+    if (error != null) return AppColors.destructive;
+    return AppTheme.textSecondary;
   }
 
   IconData get _icon {
@@ -71,9 +89,9 @@ class StockLocationCapture extends StatelessWidget {
   }
 
   String get _status {
-    if (isCapturing) return 'Capturing location...';
-    if (_hasCoordinates) return 'Location captured';
-    if (error != null) return 'Location unavailable';
-    return 'Preparing location capture...';
+    if (isCapturing) return 'Capturing';
+    if (_hasCoordinates) return 'Captured';
+    if (error != null) return 'Failed';
+    return 'Preparing';
   }
 }

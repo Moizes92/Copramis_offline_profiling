@@ -4,7 +4,6 @@ import '../../models/stock_models.dart';
 import 'stock_activity_section.dart';
 import 'stock_form_section.dart';
 import 'stock_grower_selector.dart';
-import 'stock_location_capture.dart';
 import 'stock_submission_actions.dart';
 import 'stock_trace_details_section.dart';
 
@@ -25,10 +24,6 @@ class StockEventEditorBody extends StatelessWidget {
     required this.onGrowerChanged,
     required this.onActivityChanged,
     required this.onMethodChanged,
-    required this.latitude,
-    required this.longitude,
-    required this.isCapturingLocation,
-    this.locationError,
     required this.isSaving,
     required this.onSaveDraft,
     required this.onSave,
@@ -47,10 +42,6 @@ class StockEventEditorBody extends StatelessWidget {
   final ValueChanged<StockGrowerSelection?> onGrowerChanged;
   final ValueChanged<String?> onActivityChanged;
   final ValueChanged<String> onMethodChanged;
-  final double? latitude;
-  final double? longitude;
-  final bool isCapturingLocation;
-  final String? locationError;
   final bool isSaving;
   final VoidCallback onSaveDraft;
   final VoidCallback onSave;
@@ -76,13 +67,6 @@ class StockEventEditorBody extends StatelessWidget {
                     ),
                   ],
                 ),
-                StockLocationCapture(
-                  latitude: latitude,
-                  longitude: longitude,
-                  isCapturing: isCapturingLocation,
-                  error: locationError,
-                ),
-                const SizedBox(height: 12),
                 StockFormSection(
                   title: 'Event details',
                   icon: Icons.event_note_outlined,
