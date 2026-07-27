@@ -40,12 +40,8 @@ class StockSubmissionCardHost extends ConsumerWidget {
     }
     showCustomBottomSheet(
       context: context,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.of(context).size.height * .9,
-        ),
-        child: StockAddEventPage(event: event, editId: item.id),
-      ),
+      fixedHeight: MediaQuery.of(context).size.height * 0.96,
+      child: StockAddEventPage(event: event, editId: item.id),
     );
   }
 

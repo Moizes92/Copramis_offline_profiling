@@ -316,10 +316,9 @@ class SecureStorageService {
     final storedRefreshToken = await getRefreshToken();
     if (storedRefreshToken == null || storedRefreshToken.isEmpty) {
       debugPrint(
-        '[SecureStorage] No refresh token stored; session has expired',
+        '[SecureStorage] No refresh token stored; using existing token until API rejects it',
       );
-      await _expireSession();
-      return null;
+      return token;
     }
 
     RefreshedTokens? refreshed = await TokenRefreshService.refresh(
@@ -327,9 +326,10 @@ class SecureStorageService {
     );
 
     if (refreshed == null) {
-      debugPrint('[SecureStorage] Refresh failed; ending expired session');
-      await _expireSession();
-      return null;
+      debugPrint(
+        '[SecureStorage] Refresh failed; using existing token until API rejects it',
+      );
+      return token;
     }
 
     // Persist the new credentials.

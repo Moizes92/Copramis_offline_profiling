@@ -1,5 +1,4 @@
 import 'package:copramis_tool/app/core/config/environment_config.dart';
-import 'package:copramis_tool/app/core/services/auth/session_expiration_service.dart';
 import 'package:copramis_tool/app/core/services/navigation/app_router.dart';
 import 'package:copramis_tool/app/core/themes/app_theme.dart';
 import 'package:copramis_tool/app/core/views/widgets/app_lifecycle_observer.dart';
@@ -49,18 +48,6 @@ class _CopramIsProfilingAppState extends ConsumerState<CopramIsProfilingApp> {
   void initState() {
     super.initState();
     _router = ref.read(appRouterProvider);
-    SessionExpirationService.instance.addListener(_redirectToLogin);
-  }
-
-  void _redirectToLogin() {
-    if (!SessionExpirationService.instance.isExpired) return;
-    _router.go('${Routes.login}?reason=session_expired');
-  }
-
-  @override
-  void dispose() {
-    SessionExpirationService.instance.removeListener(_redirectToLogin);
-    super.dispose();
   }
 
   @override

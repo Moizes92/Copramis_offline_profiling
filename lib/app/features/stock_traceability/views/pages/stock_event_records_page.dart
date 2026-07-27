@@ -150,12 +150,8 @@ class StockEventRecordsPage extends ConsumerWidget {
   void _showAddEventSheet(BuildContext context, StockEventType event) {
     showCustomBottomSheet(
       context: context,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.of(context).size.height * 0.9,
-        ),
-        child: StockAddEventPage(event: event),
-      ),
+      fixedHeight: MediaQuery.of(context).size.height * 0.96,
+      child: StockAddEventPage(event: event),
     );
   }
 

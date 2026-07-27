@@ -48,6 +48,8 @@ class StockEventEditorBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SafeArea(
+    top: false,
+    bottom: false,
     child: Form(
       key: formKey,
       child: Column(
