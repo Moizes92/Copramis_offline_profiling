@@ -51,7 +51,7 @@ class StockDashboardPage extends ConsumerWidget {
             size: 20,
           ),
           IconButton(
-            tooltip: 'Switch workspace',
+            tooltip:'Switch workspace',
             icon: const Icon(Icons.swap_horiz_rounded),
             color: AppTheme.textSecondary,
             onPressed: () => showWorkspaceSwitchSheet(context, ref),

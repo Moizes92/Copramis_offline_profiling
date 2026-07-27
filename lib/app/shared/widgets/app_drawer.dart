@@ -159,8 +159,8 @@ class AppDrawer extends ConsumerWidget {
       context: context,
       child: LogoutConfirmationSheet(
         onConfirm: () async {
-          ref.read(authProvider.notifier).logout();
-          context.go(Routes.login);
+          await ref.read(authProvider.notifier).logout();
+          if (context.mounted) context.go(Routes.login);
         },
       ),
     );

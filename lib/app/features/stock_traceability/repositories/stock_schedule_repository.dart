@@ -26,8 +26,9 @@ class StockScheduleRepository {
       Uri.parse(ApiEndpoints.stockTraceability.schedules),
       headers: await _headers,
     );
-    if (response.statusCode != 200)
+    if (response.statusCode != 200) {
       throw StateError('Failed to load schedules');
+    }
     final body = _object(response.body);
     final data = body['data'];
     final items = data is List
@@ -76,8 +77,9 @@ class StockScheduleRepository {
       ApiEndpoints.stockTraceability.locations,
     ).replace(queryParameters: query);
     final response = await _client.get(uri, headers: await _headers);
-    if (response.statusCode != 200)
+    if (response.statusCode != 200) {
       throw StateError('Failed to load locations');
+    }
     final data = _object(response.body)['data'];
     final items = data is List
         ? data

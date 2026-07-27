@@ -1,4 +1,4 @@
-﻿import 'dart:convert';
+import 'dart:convert';
 
 import 'package:copramis_tool/app/core/services/database/database_constants.dart';
 import 'package:copramis_tool/app/core/services/database/database_service.dart';
@@ -30,6 +30,11 @@ class StockSubmissionEditorRepository {
         'grower_id': draft.growerId,
         'farm_id': draft.farmId,
         'crop_id': draft.cropId,
+        'latitude': draft.latitude,
+        'longitude': draft.longitude,
+        'geo_location': draft.geoLocation,
+        'photo_url': draft.photoUrl,
+        'photo_path': draft.photoPath,
         'sync_status': status,
         'updated_at': now,
       };
@@ -100,6 +105,11 @@ class StockSubmissionEditorRepository {
       growerId: row['grower_id'] as String?,
       farmId: row['farm_id'] as String?,
       cropId: row['crop_id'] as String?,
+      latitude: (row['latitude'] as num?)?.toDouble(),
+      longitude: (row['longitude'] as num?)?.toDouble(),
+      geoLocation: row['geo_location'] as String?,
+      photoUrl: row['photo_url'] as String?,
+      photoPath: row['photo_path'] as String?,
       activities: activities.map(_activity).toList(),
       formDataByNo: {
         for (final form in forms) form['form_no'] as int: _form(form),
@@ -173,4 +183,3 @@ class StockSubmissionEditorRepository {
     return value is List ? value.map((item) => item.toString()).toList() : [];
   }
 }
-

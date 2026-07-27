@@ -1,4 +1,4 @@
-﻿// GENERATED CODE - DO NOT MODIFY BY HAND
+// GENERATED CODE - DO NOT MODIFY BY HAND
 
 part of 'push_sync_models.dart';
 
@@ -63,7 +63,7 @@ Map<String, dynamic> _$ApplicantPayloadToJson(ApplicantPayload instance) =>
       'applicantDocuments': instance.applicantDocuments
           ?.map((e) => e.toJson())
           .toList(),
-      if (instance.staffRegistration case final value?) 'staffRegistration': value,
+      'staffRegistration': ?instance.staffRegistration,
     };
 
 LocationHierarchyPayload _$LocationHierarchyPayloadFromJson(
@@ -169,7 +169,7 @@ Map<String, dynamic> _$ApplicationDetailPayloadToJson(
 ) => <String, dynamic>{
   'serviceFields': instance.serviceFields?.map((e) => e.toJson()).toList(),
   'farms': instance.farms.map((e) => e.toJson()).toList(),
-  if (instance.staffRegistration case final value?) 'staffRegistration': value,
+  'staffRegistration': ?instance.staffRegistration,
 };
 
 ServiceFieldPayload _$ServiceFieldPayloadFromJson(Map<String, dynamic> json) =>
@@ -331,4 +331,3 @@ Map<String, dynamic> _$FailedUploadToJson(FailedUpload instance) =>
       'errorMessage': instance.errorMessage,
       'field': instance.field,
     };
-

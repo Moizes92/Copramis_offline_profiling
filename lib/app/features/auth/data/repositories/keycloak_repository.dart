@@ -326,6 +326,8 @@ class KeycloakRepository {
         body: body,
       );
       ApiLogger.logResponse('Keycloak', response);
-    } catch (e) {}
+    } catch (e) {
+      // Logout is best-effort; local token clearing still proceeds.
+    }
   }
 }

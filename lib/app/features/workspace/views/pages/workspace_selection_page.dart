@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -41,7 +41,7 @@ class WorkspaceSelectionPage extends ConsumerWidget {
               ),
               const SizedBox(height: 8),
               Text(
-                'Select the workflow you want to use today.',
+                'Select the workflow for this device.',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 14,
@@ -87,7 +87,7 @@ class WorkspaceSelectionPage extends ConsumerWidget {
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        'You can switch workspace later from the app bar.',
+                        'This choice is saved for offline use on this device.',
                         style: TextStyle(
                           fontSize: 12.5,
                           color: Colors.grey.shade700,
@@ -200,5 +200,3 @@ class _WorkspaceCard extends StatelessWidget {
     );
   }
 }
-
-

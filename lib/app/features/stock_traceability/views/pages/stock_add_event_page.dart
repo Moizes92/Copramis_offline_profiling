@@ -1,7 +1,8 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/services/database/database_constants.dart';
+import '../../../../shared/services/location_service.dart';
 import '../../../../core/themes/app_theme.dart';
 import '../../models/stock_models.dart';
 import '../../providers/stock_traceability_providers.dart';
@@ -32,15 +33,24 @@ class _StockAddEventPageState extends ConsumerState<StockAddEventPage> {
   DateTime _date = DateTime.now();
   StockGrowerSelection? _grower;
   String? _activityId;
+  double? _latitude;
+  double? _longitude;
+  String? _geoLocation;
+  String? _locationError;
   int? _localId;
   bool _saving = false;
   bool _restoring = false;
+  bool _capturingLocation = false;
 
   @override
   void initState() {
     super.initState();
     _localId = widget.editId;
-    if (_localId != null) Future.microtask(_restore);
+    if (_localId != null) {
+      Future.microtask(_restore);
+    } else {
+      Future.microtask(_captureLocation);
+    }
   }
 
   @override
@@ -99,7 +109,10 @@ class _StockAddEventPageState extends ConsumerState<StockAddEventPage> {
       eventTypeId: widget.event.id,
       activityId: _activityId,
       methodIds: _methodIds,
-      onGrowerChanged: (value) => setState(() => _grower = value),
+      onGrowerChanged: (value) => setState(() {
+        _grower = value;
+        _geoLocation = value?.geoLocation;
+      }),
       onActivityChanged: (value) => setState(() {
         _activityId = value;
         _methodIds.clear();
@@ -109,6 +122,10 @@ class _StockAddEventPageState extends ConsumerState<StockAddEventPage> {
             ? _methodIds.remove(id)
             : _methodIds.add(id),
       ),
+      latitude: _latitude,
+      longitude: _longitude,
+      isCapturingLocation: _capturingLocation,
+      locationError: _locationError,
       isSaving: _saving,
       onSaveDraft: () => _save(forms, isDraft: true),
       onSave: () => _save(forms, isDraft: false),
@@ -153,7 +170,11 @@ class _StockAddEventPageState extends ConsumerState<StockAddEventPage> {
               cropId: draft.cropId!,
               traceCode: draft.traceCode,
               traceabilityMasterId: draft.traceabilityMasterId,
+              geoLocation: draft.geoLocation,
             );
+      _latitude = draft.latitude;
+      _longitude = draft.longitude;
+      _geoLocation = draft.geoLocation;
       _activityId = activity?.activityIds.isEmpty == false
           ? activity!.activityIds.first
           : null;
@@ -169,6 +190,9 @@ class _StockAddEventPageState extends ConsumerState<StockAddEventPage> {
       }
       _restoring = false;
     });
+    if (_latitude == null || _longitude == null) {
+      await _captureLocation();
+    }
   }
 
   Future<void> _save(
@@ -176,8 +200,22 @@ class _StockAddEventPageState extends ConsumerState<StockAddEventPage> {
     required bool isDraft,
   }) async {
     if (!isDraft &&
-        (!(_formKey.currentState?.validate() ?? false) || _grower == null))
+        (!(_formKey.currentState?.validate() ?? false) || _grower == null)) {
       return;
+    }
+    if (!isDraft && (_latitude == null || _longitude == null)) {
+      await _captureLocation();
+      if (_latitude == null || _longitude == null) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Location is required before saving this event.'),
+            ),
+          );
+        }
+        return;
+      }
+    }
     setState(() => _saving = true);
     try {
       final selected = _grower;
@@ -189,13 +227,16 @@ class _StockAddEventPageState extends ConsumerState<StockAddEventPage> {
             draft: StockSubmissionDraft(
               eventTypeId: widget.event.id,
               eventCode: widget.event.eventCode,
-              eventDate: _date.toIso8601String(),
+              eventDate: _eventDatePayload,
               growerId: selected?.growerId,
               farmId: selected?.farmId,
               cropId: selected?.cropId,
               traceCode: selected?.traceCode,
               traceabilityMasterId: selected?.traceabilityMasterId,
               notes: _notes.text.trim(),
+              latitude: _latitude,
+              longitude: _longitude,
+              geoLocation: _geoLocation ?? selected?.geoLocation,
               activities: _activityId == null
                   ? const []
                   : [
@@ -220,10 +261,11 @@ class _StockAddEventPageState extends ConsumerState<StockAddEventPage> {
         ),
       );
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Could not save this stock event.')),
         );
+      }
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -236,6 +278,29 @@ class _StockAddEventPageState extends ConsumerState<StockAddEventPage> {
           : _controllers[_key(form, field)]?.text.trim(),
   };
 
+  Future<void> _captureLocation() async {
+    if (_capturingLocation) return;
+    if (mounted) {
+      setState(() {
+        _capturingLocation = true;
+        _locationError = null;
+      });
+    }
+
+    final result = await LocationService.getCurrentLocation();
+    if (!mounted) return;
+    setState(() {
+      _capturingLocation = false;
+      if (result.isSuccess) {
+        _latitude = result.latitude;
+        _longitude = result.longitude;
+        _locationError = null;
+      } else {
+        _locationError = result.error ?? 'Could not capture location';
+      }
+    });
+  }
+
   Future<void> _leave() async {
     switch (await showStockLeaveDialog(context)) {
       case StockLeaveChoice.discard:
@@ -247,16 +312,38 @@ class _StockAddEventPageState extends ConsumerState<StockAddEventPage> {
     }
   }
 
-  String get _dateLabel => MaterialLocalizations.of(context).formatMediumDate(_date);
-  String _key(StockFormConfig form, StockFormField field) => '${form.formNo}:${field.name}';
-  void _retry() { ref.invalidate(stockFormsProvider(widget.event.id)); ref.invalidate(stockBbtGrowersProvider); }
-  Future<void> _pickDate() async {
-    final value = await showDatePicker(context: context, initialDate: _date, firstDate: DateTime(2020), lastDate: DateTime.now());
-    if (value != null) setState(() => _date = value);
+  String get _dateLabel =>
+      MaterialLocalizations.of(context).formatMediumDate(_date);
+
+  String get _eventDatePayload {
+    final month = _date.month.toString().padLeft(2, '0');
+    final day = _date.day.toString().padLeft(2, '0');
+    return '${_date.year}-$month-$day';
   }
-  void _refresh() { ref.invalidate(stockSubmissionsForEventProvider(widget.event.id)); ref.invalidate(stockRecentSubmissionsProvider); ref.invalidate(stockCountsProvider); ref.invalidate(stockEventsByCategoryProvider(widget.event.category)); }
+
+  String _key(StockFormConfig form, StockFormField field) =>
+      '${form.formNo}:${field.name}';
+  void _retry() {
+    ref.invalidate(stockFormsProvider(widget.event.id));
+    ref.invalidate(stockBbtGrowersProvider);
+  }
+
+  Future<void> _pickDate() async {
+    final value = await showDatePicker(
+      context: context,
+      initialDate: _date,
+      firstDate: DateTime(2020),
+      lastDate: DateTime.now(),
+    );
+    if (value != null) {
+      setState(() => _date = value);
+    }
+  }
+
+  void _refresh() {
+    ref.invalidate(stockSubmissionsForEventProvider(widget.event.id));
+    ref.invalidate(stockRecentSubmissionsProvider);
+    ref.invalidate(stockCountsProvider);
+    ref.invalidate(stockEventsByCategoryProvider(widget.event.category));
+  }
 }
-
-
-
-

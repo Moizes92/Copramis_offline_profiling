@@ -25,8 +25,9 @@ Future<void> showWorkspaceSwitchSheet(
 
 class WorkspaceSwitchSheet extends ConsumerWidget {
   const WorkspaceSwitchSheet({super.key, required this.currentMode});
-
+    // parameter to receive the current app mode
   final AppMode currentMode;
+  static const String switchName = 'Switch Workspace';
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -37,7 +38,7 @@ class WorkspaceSwitchSheet extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text(
-            'Switch Workspace',
+            switchName,
             style: TextStyle(
               fontSize: 20,
               fontWeight: FontWeight.w800,

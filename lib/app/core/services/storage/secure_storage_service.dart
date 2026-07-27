@@ -18,6 +18,7 @@ class _StorageKeys {
   static const idToken = 'id_token';
   static const tokenExpiry = 'token_expiry';
   static const activeAuthRealm = 'active_auth_realm';
+  static const deviceLoggedIn = 'device_logged_in';
   static const lastActiveTime = 'last_active_time';
   static const username = 'saved_username';
   static const password = 'saved_password';
@@ -109,6 +110,29 @@ class SecureStorageService {
       aOptions: _androidOptions,
       iOptions: _iosOptions,
     );
+  }
+
+  /// Marks this installed app as having completed its first online login.
+  ///
+  /// This is intentionally separate from token presence so the app can still
+  /// open offline after the API session expires. Online API actions will
+  /// re-authenticate lazily when the stored tokens can no longer be refreshed.
+  Future<void> markDeviceLoggedIn() async {
+    await _storage.write(
+      key: _StorageKeys.deviceLoggedIn,
+      value: 'true',
+      aOptions: _androidOptions,
+      iOptions: _iosOptions,
+    );
+  }
+
+  Future<bool> isDeviceLoggedIn() async {
+    final value = await _storage.read(
+      key: _StorageKeys.deviceLoggedIn,
+      aOptions: _androidOptions,
+      iOptions: _iosOptions,
+    );
+    return value == 'true';
   }
 
   /// Save token expiry time
@@ -220,9 +244,37 @@ class SecureStorageService {
     );
   }
 
-  /// Clear all stored tokens (logout)
-  Future<void> clearAll() async {
+  /// Clears only API session credentials while preserving offline app access.
+  ///
+  /// Used when an API action discovers that the access/refresh token can no
+  /// longer be used. The device remains recognized as previously logged in, so
+  /// offline work and the saved workspace choice remain available after the
+  /// user re-authenticates.
+  Future<void> clearApiSession() async {
+    for (final key in const [
+      _StorageKeys.accessToken,
+      _StorageKeys.refreshToken,
+      _StorageKeys.idToken,
+      _StorageKeys.tokenExpiry,
+      _StorageKeys.lastActiveTime,
+    ]) {
+      await _storage.delete(
+        key: key,
+        aOptions: _androidOptions,
+        iOptions: _iosOptions,
+      );
+    }
+    await clearSavedCredentials();
+  }
+
+  /// Clear all secure app access data (manual logout / first-install reset).
+  Future<void> clearDeviceAccess() async {
     await _storage.deleteAll(aOptions: _androidOptions, iOptions: _iosOptions);
+  }
+
+  /// Clear all stored secure data.
+  Future<void> clearAll() async {
+    await clearDeviceAccess();
   }
 
   /// Clears the unusable session and tells the router to return to login.
@@ -230,7 +282,7 @@ class SecureStorageService {
     debugPrint(
       '[SecureStorage] Session expired; clearing tokens and redirecting to login',
     );
-    await clearAll();
+    await clearApiSession();
     SessionExpirationService.instance.expire();
   }
 

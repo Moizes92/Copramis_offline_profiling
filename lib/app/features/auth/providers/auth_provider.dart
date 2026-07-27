@@ -5,6 +5,7 @@ import 'package:copramis_tool/app/core/config/environment_config.dart';
 import 'package:copramis_tool/app/core/repositories/sync_repository.dart';
 import 'package:copramis_tool/app/core/services/storage/secure_storage_service.dart';
 import 'package:copramis_tool/app/core/services/auth/session_expiration_service.dart';
+import 'package:copramis_tool/app/core/providers/app_mode_provider.dart';
 import 'package:copramis_tool/app/core/providers/data_providers.dart'
     as core_data;
 import 'package:copramis_tool/app/features/grower_registration/providers/registration_data_providers.dart'
@@ -73,7 +74,7 @@ class AuthNotifier extends Notifier<AuthState> {
       final response = result.activeToken;
 
       EnvironmentConfig.setActiveAuthRealm(activeRealm);
-      await _storage.clearAll();
+      await _storage.clearApiSession();
       await _storage.saveActiveAuthRealm(activeRealm);
 
       debugPrint('[Auth] Selected realm: $activeRealm');
@@ -97,20 +98,24 @@ class AuthNotifier extends Notifier<AuthState> {
 
       if (EnvironmentConfig.isPortalRealm) {
         if (userId == null || userId.isEmpty) {
-          await _storage.clearAll();
+          await _storage.clearDeviceAccess();
+          await ref.read(appModeProvider.notifier).clearMode();
           state = AuthNotEligible(message: 'Could not identify portal user');
           return;
         }
 
         final agent = await _syncRepository.getAgentInfo(userId);
         if (!agent.eligibleForSync) {
-          await _storage.clearAll();
+          await _storage.clearDeviceAccess();
+          await ref.read(appModeProvider.notifier).clearMode();
           state = AuthNotEligible(
             message: agent.message ?? 'Agent is not eligible for sync',
           );
           return;
         }
       }
+
+      await _storage.markDeviceLoggedIn();
 
       // Staff/BBT authorization is validated by protected backoffice sync endpoints.
       state = AuthAuthenticated(accessToken: response.accessToken);
@@ -140,7 +145,8 @@ class AuthNotifier extends Notifier<AuthState> {
     } catch (e) {
       debugPrint('[Auth] Logout error: $e');
     } finally {
-      await _storage.clearAll();
+      await _storage.clearDeviceAccess();
+      await ref.read(appModeProvider.notifier).clearMode();
 
       // Invalidate ALL cached reference-data providers so that stale data
       // from the previous session doesn't bleed into the next login.
@@ -164,33 +170,29 @@ class AuthNotifier extends Notifier<AuthState> {
     }
   }
 
-  /// Check if user is authenticated
+  /// Check if user is authenticated for offline app entry.
   ///
-  /// Only checks locally-stored tokens — does NOT make a network call.
-  /// This ensures the app opens immediately when offline.
-  /// Token validity (expiry) is handled lazily by [SecureStorageService.ensureValidToken]
-  /// the first time an online feature (push/pull) is used.
+  /// This does not make a network call. The first successful online login marks
+  /// the installed app as trusted for offline use; token validity is checked
+  /// lazily only when an online API action is triggered.
   Future<bool> checkAuth() async {
     debugPrint('[Auth] ==========================================');
-    debugPrint('[Auth] 🔍 CHECKING AUTH STATUS (offline-safe)');
+    debugPrint('[Auth] CHECKING AUTH STATUS (offline-safe)');
     debugPrint('[Auth] ==========================================');
 
     final activeRealm = await _storage.getActiveAuthRealm();
     EnvironmentConfig.setActiveAuthRealm(activeRealm);
 
-    final hasTokens = await _storage.hasTokens();
-    if (!hasTokens) {
-      debugPrint('[Auth] ❌ No tokens stored — user must log in');
+    final isDeviceLoggedIn = await _storage.isDeviceLoggedIn();
+    if (!isDeviceLoggedIn) {
+      debugPrint('[Auth] Device has not completed first login');
       state = AuthUnauthenticated();
       return false;
     }
 
-    // Tokens are present. Trust them and let the user into the app.
-    // If the token is expired it will be refreshed silently the next time
-    // the user performs an online action (push/pull).
     final token = await _storage.getAccessToken();
-    state = AuthAuthenticated(accessToken: token!);
-    debugPrint('[Auth] ✅ Tokens found — user authenticated (offline-safe)');
+    state = AuthAuthenticated(accessToken: token ?? '');
+    debugPrint('[Auth] Device login found - authenticated for offline entry');
     return true;
   }
 }

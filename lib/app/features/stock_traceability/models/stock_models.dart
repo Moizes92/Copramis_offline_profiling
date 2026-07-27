@@ -314,6 +314,7 @@ class StockSubmissionDraft {
     this.cropId,
     this.latitude,
     this.longitude,
+    this.geoLocation,
     this.photoUrl,
     this.photoPath,
     this.activities = const [],
@@ -331,6 +332,7 @@ class StockSubmissionDraft {
   final String? cropId;
   final double? latitude;
   final double? longitude;
+  final String? geoLocation;
   final String? photoUrl;
   final String? photoPath;
   final List<StockSubmissionActivityDraft> activities;

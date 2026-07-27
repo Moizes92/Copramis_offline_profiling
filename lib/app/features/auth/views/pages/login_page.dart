@@ -74,7 +74,23 @@ class _LoginPageState extends ConsumerState<LoginPage> with KeyboardMixin {
       return;
     }
 
-    context.go(Routes.workspaceSelection);
+    final hasSavedMode = await ref
+        .read(appModeProvider.notifier)
+        .hasSavedMode();
+    if (!mounted) return;
+
+    if (!hasSavedMode) {
+      context.go(Routes.workspaceSelection);
+      return;
+    }
+
+    final mode = await ref.read(appModeProvider.future);
+    if (!mounted) return;
+    context.go(
+      mode == AppMode.stockTraceability
+          ? Routes.stockDashboard
+          : Routes.dashboard,
+    );
   }
 
   @override

@@ -439,6 +439,7 @@ class DatabaseMigrations {
         crop_id TEXT,
         latitude REAL,
         longitude REAL,
+        geo_location TEXT,
         photo_url TEXT,
         photo_path TEXT,
         sync_status TEXT DEFAULT 'PENDING',
@@ -541,6 +542,24 @@ class DatabaseMigrations {
     }
     if (oldVersion < 11) {
       await _migrateV10ToV11(db);
+    }
+    if (oldVersion < 12) {
+      await _migrateV11ToV12(db);
+    }
+  }
+
+  /// Migration from version 11 to version 12
+  /// Adds human-readable geo location to stock event submissions.
+  static Future<void> _migrateV11ToV12(Database db) async {
+    try {
+      await db.execute(
+        'ALTER TABLE ${DbConstants.stockEventSubmissions} ADD COLUMN geo_location TEXT',
+      );
+      debugPrint(
+        '[Migration v11->v12] Added geo_location to stock submissions',
+      );
+    } catch (e) {
+      debugPrint('[Migration v11->v12] geo_location column already exists: $e');
     }
   }
 

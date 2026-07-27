@@ -9,18 +9,27 @@ class StockLocationCapture extends StatelessWidget {
     required this.latitude,
     required this.longitude,
     required this.isCapturing,
-    required this.onCapture,
+    this.error,
   });
 
   final double? latitude;
   final double? longitude;
   final bool isCapturing;
-  final VoidCallback? onCapture;
+  final String? error;
 
   bool get _hasCoordinates => latitude != null && longitude != null;
 
   @override
   Widget build(BuildContext context) {
+    final status = _status;
+    final color = _hasCoordinates
+        ? AppColors.success
+        : isCapturing
+        ? AppColors.primary
+        : error == null
+        ? AppTheme.textSecondary
+        : AppColors.destructive;
+
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -31,55 +40,40 @@ class StockLocationCapture extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Icon(
-            _hasCoordinates
-                ? Icons.location_on_rounded
-                : Icons.location_searching_rounded,
-            color: _hasCoordinates ? AppColors.success : AppTheme.textSecondary,
-            size: 22,
-          ),
+          if (isCapturing)
+            const SizedBox(
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          else
+            Icon(_icon, color: color, size: 22),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              _hasCoordinates
-                  ? '${latitude!.toStringAsFixed(6)}, ${longitude!.toStringAsFixed(6)}'
-                  : 'No coordinates captured',
+              status,
               style: TextStyle(
                 fontSize: 12.5,
-                fontWeight: FontWeight.w600,
-                color: _hasCoordinates
-                    ? AppTheme.textPrimary
-                    : Colors.grey.shade600,
-              ),
-            ),
-          ),
-          TextButton.icon(
-            onPressed: isCapturing ? null : onCapture,
-            icon: isCapturing
-                ? const SizedBox(
-                    width: 14,
-                    height: 14,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : Icon(
-                    _hasCoordinates
-                        ? Icons.refresh_rounded
-                        : Icons.my_location_rounded,
-                    size: 17,
-                  ),
-            label: Text(_hasCoordinates ? 'Refresh' : 'Capture'),
-            style: TextButton.styleFrom(
-              foregroundColor: AppColors.primary,
-              visualDensity: VisualDensity.compact,
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              textStyle: const TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w800,
+                fontWeight: FontWeight.w700,
+                color: color,
               ),
             ),
           ),
         ],
       ),
     );
+  }
+
+  IconData get _icon {
+    if (_hasCoordinates) return Icons.location_on_rounded;
+    if (error != null) return Icons.location_off_rounded;
+    return Icons.location_searching_rounded;
+  }
+
+  String get _status {
+    if (isCapturing) return 'Capturing location...';
+    if (_hasCoordinates) return 'Location captured';
+    if (error != null) return 'Location unavailable';
+    return 'Preparing location capture...';
   }
 }

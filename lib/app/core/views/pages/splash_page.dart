@@ -33,23 +33,39 @@ class _SplashPageState extends ConsumerState<SplashPage>
   Future<void> _navigate() async {
     if (!mounted) return;
     try {
-      final hasTokens = await SecureStorageService().hasTokens().timeout(
+      final storage = SecureStorageService();
+      final isDeviceLoggedIn = await storage.isDeviceLoggedIn().timeout(
         const Duration(seconds: 4),
       );
       if (!mounted) return;
-      if (!hasTokens) {
+      if (!isDeviceLoggedIn) {
         context.go(Routes.login);
         return;
       }
-      final activeRealm = await SecureStorageService().getActiveAuthRealm();
+
+      final activeRealm = await storage.getActiveAuthRealm();
       EnvironmentConfig.setActiveAuthRealm(activeRealm);
-      final mode = await ref.read(appModeProvider.future);
+
       if (EnvironmentConfig.isPortalRealm) {
         await ref.read(appModeProvider.notifier).setMode(AppMode.growerPremise);
+        if (!mounted) return;
+        context.go(Routes.dashboard);
+        return;
       }
+
+      final hasSavedMode = await ref
+          .read(appModeProvider.notifier)
+          .hasSavedMode();
+      if (!mounted) return;
+      if (!hasSavedMode) {
+        context.go(Routes.workspaceSelection);
+        return;
+      }
+
+      final mode = await ref.read(appModeProvider.future);
       if (!mounted) return;
       context.go(
-        !EnvironmentConfig.isPortalRealm && mode == AppMode.stockTraceability
+        mode == AppMode.stockTraceability
             ? Routes.stockDashboard
             : Routes.dashboard,
       );
@@ -90,4 +106,3 @@ class _SplashPageState extends ConsumerState<SplashPage>
     );
   }
 }
-

@@ -32,10 +32,21 @@ class AppModeNotifier extends AsyncNotifier<AppMode> {
     return AppMode.fromStorage(prefs.getString(_key));
   }
 
+  Future<bool> hasSavedMode() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.containsKey(_key);
+  }
+
   Future<void> setMode(AppMode mode) async {
     state = AsyncData(mode);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_key, mode.storageValue);
+  }
+
+  Future<void> clearMode() async {
+    state = const AsyncData(AppMode.growerPremise);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_key);
   }
 }
 

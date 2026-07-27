@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 
 import 'stock_field_decoration.dart';
 
@@ -9,12 +9,14 @@ class StockGrowerSelection {
     required this.cropId,
     this.traceCode,
     this.traceabilityMasterId,
+    this.geoLocation,
   });
   final String growerId;
   final String farmId;
   final String cropId;
   final String? traceCode;
   final String? traceabilityMasterId;
+  final String? geoLocation;
 }
 
 class StockGrowerSelector extends StatefulWidget {
@@ -46,8 +48,9 @@ class _StockGrowerSelectorState extends State<StockGrowerSelector> {
   @override
   void didUpdateWidget(covariant StockGrowerSelector oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.selection != oldWidget.selection)
+    if (widget.selection != oldWidget.selection) {
       _applySelection(widget.selection);
+    }
   }
 
   void _applySelection(StockGrowerSelection? value) {
@@ -155,6 +158,7 @@ class _StockGrowerSelectorState extends State<StockGrowerSelector> {
       cropId: cropId,
       traceCode: crop['traceCode']?.toString(),
       traceabilityMasterId: crop['traceabilityMasterId']?.toString(),
+      geoLocation: _farmPlace(farm),
     );
   }
 
@@ -187,20 +191,27 @@ class _StockGrowerSelectorState extends State<StockGrowerSelector> {
     final certificate = grower['certificateId']?.toString();
     return certificate == null || certificate.isEmpty
         ? name
-        : '$name â€” $certificate';
+        : '$name - $certificate';
   }
 
   String _farmLabel(Map<String, dynamic> farm, int index) {
-    final location = farm['location'] as Map?;
-    final ward = (location?['ward'] as Map?)?['name'];
-    final village = (location?['village'] as Map?)?['name'];
-    final place = [ward, village].whereType<String>().join(', ');
+    final place = _farmPlace(farm);
     final size = farm['totalFarmSize'];
     final unit = farm['sizeUnit'];
     final sizeLabel = size == null
         ? ''
-        : ' â€” $size${unit == null ? '' : ' $unit'}';
-    return 'Farm ${index + 1}${place.isEmpty ? '' : ' â€” $place'}$sizeLabel';
+        : ' - $size${unit == null ? '' : ' $unit'}';
+    return 'Farm ${index + 1}${place == null ? '' : ' - $place'}$sizeLabel';
+  }
+
+  String? _farmPlace(Map<String, dynamic> farm) {
+    final location = farm['location'] as Map?;
+    final village = (location?['village'] as Map?)?['name']?.toString();
+    final ward = (location?['ward'] as Map?)?['name']?.toString();
+    final place = [
+      village,
+      ward,
+    ].whereType<String>().where((value) => value.trim().isNotEmpty).join(', ');
+    return place.isEmpty ? null : place;
   }
 }
-
