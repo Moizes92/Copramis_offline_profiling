@@ -52,50 +52,45 @@ class StockEventEditorBody extends StatelessWidget {
     bottom: false,
     child: Form(
       key: formKey,
-      child: Column(
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
         children: [
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
-              children: [
-                StockFormSection(
-                  title: 'Grower and crop',
-                  icon: Icons.agriculture_outlined,
-                  children: [
-                    StockGrowerSelector(
-                      growers: growers,
-                      selection: grower,
-                      onChanged: onGrowerChanged,
-                    ),
-                  ],
-                ),
-                StockFormSection(
-                  title: 'Event details',
-                  icon: Icons.event_note_outlined,
-                  children: [
-                    StockTraceDetailsSection(
-                      notesController: notes,
-                      eventDateLabel: dateLabel,
-                      onPickDate: onPickDate,
-                    ),
-                  ],
-                ),
-                ...formSections,
-                StockActivitySection(
-                  eventTypeId: eventTypeId,
-                  selectedActivityId: activityId,
-                  selectedMethodIds: methodIds,
-                  onActivityChanged: onActivityChanged,
-                  onMethodChanged: onMethodChanged,
-                ),
-              ],
-            ),
+          StockFormSection(
+            title: 'Grower and crop',
+            icon: Icons.agriculture_outlined,
+            children: [
+              StockGrowerSelector(
+                growers: growers,
+                selection: grower,
+                onChanged: onGrowerChanged,
+              ),
+            ],
+          ),
+          StockFormSection(
+            title: 'Event details',
+            icon: Icons.event_note_outlined,
+            children: [
+              StockTraceDetailsSection(
+                notesController: notes,
+                eventDateLabel: dateLabel,
+                onPickDate: onPickDate,
+              ),
+            ],
+          ),
+          ...formSections,
+          StockActivitySection(
+            eventTypeId: eventTypeId,
+            selectedActivityId: activityId,
+            selectedMethodIds: methodIds,
+            onActivityChanged: onActivityChanged,
+            onMethodChanged: onMethodChanged,
           ),
           StockSubmissionActions(
             isSaving: isSaving,
             onSaveDraft: onSaveDraft,
             onSave: onSave,
           ),
+          const SizedBox(height: 16),
         ],
       ),
     ),
