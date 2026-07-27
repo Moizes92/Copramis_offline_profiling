@@ -1,16 +1,36 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../../core/themes/app_theme.dart';
-import '../../../../core/themes/app_colors.dart';
+
+import '../../../../core/providers/app_mode_provider.dart';
 import '../../../../core/providers/sync_providers.dart';
+import '../../../../core/services/database/database_constants.dart';
 import '../../../../core/services/database/database_service.dart';
+import '../../../../core/themes/app_colors.dart';
+import '../../../../core/themes/app_theme.dart';
+import '../../../stock_traceability/providers/stock_traceability_providers.dart';
+
+final stockDataManagementStatsProvider = FutureProvider<StorageStats>((
+  ref,
+) async {
+  final db = DatabaseService();
+  final size = await db.getDatabaseSize();
+  final counts = await ref.read(localStockTraceabilityRepoProvider).getCounts();
+  return StorageStats(
+    dbSizeBytes: size,
+    recordCounts: {
+      SyncStatus.pending: counts.pending,
+      SyncStatus.synced: counts.synced,
+      SyncStatus.error: counts.failed,
+    },
+  );
+});
 
 class SettingsPage extends ConsumerWidget {
   const SettingsPage({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final stats = ref.watch(storageStatsProvider);
+    final modeAsync = ref.watch(appModeProvider);
 
     return Scaffold(
       backgroundColor: AppTheme.backgroundWhite,
@@ -30,10 +50,19 @@ class SettingsPage extends ConsumerWidget {
           onPressed: () => Navigator.pop(context),
         ),
       ),
-      body: stats.when(
+      body: modeAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text('Error: $e')),
-        data: (data) => _buildContent(context, ref, data),
+        data: (mode) {
+          final statsAsync = mode == AppMode.stockTraceability
+              ? ref.watch(stockDataManagementStatsProvider)
+              : ref.watch(storageStatsProvider);
+          return statsAsync.when(
+            loading: () => const Center(child: CircularProgressIndicator()),
+            error: (e, _) => Center(child: Text('Error: $e')),
+            data: (stats) => _buildContent(context, ref, mode, stats),
+          );
+        },
       ),
     );
   }
@@ -41,24 +70,26 @@ class SettingsPage extends ConsumerWidget {
   Widget _buildContent(
     BuildContext context,
     WidgetRef ref,
+    AppMode mode,
     StorageStats stats,
   ) {
+    final isStock = mode == AppMode.stockTraceability;
     return SingleChildScrollView(
       padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _buildStorageCard(stats),
+          _buildStorageCard(stats, isStock: isStock),
           const SizedBox(height: 20),
           _buildRecordsCard(stats),
           const SizedBox(height: 20),
-          _buildActionsCard(context, ref, stats),
+          _buildActionsCard(context, ref, mode, stats),
         ],
       ),
     );
   }
 
-  Widget _buildStorageCard(StorageStats stats) {
+  Widget _buildStorageCard(StorageStats stats, {required bool isStock}) {
     return _Card(
       title: 'Storage',
       icon: Icons.storage,
@@ -73,7 +104,7 @@ class SettingsPage extends ConsumerWidget {
           ),
           Expanded(
             child: _StatItem(
-              label: 'Total Records',
+              label: isStock ? 'Stock Events' : 'Total Records',
               value: stats.totalCount.toString(),
               icon: Icons.folder,
             ),
@@ -112,8 +143,10 @@ class SettingsPage extends ConsumerWidget {
   Widget _buildActionsCard(
     BuildContext context,
     WidgetRef ref,
+    AppMode mode,
     StorageStats stats,
   ) {
+    final isStock = mode == AppMode.stockTraceability;
     return _Card(
       title: 'Actions',
       icon: Icons.build,
@@ -121,28 +154,45 @@ class SettingsPage extends ConsumerWidget {
         children: [
           _ActionButton(
             label: 'Clear Synced Data',
-            description: 'Remove ${stats.syncedCount} synced records',
+            description: isStock
+                ? 'Remove ${stats.syncedCount} synced stock events'
+                : 'Remove ${stats.syncedCount} synced registrations',
             icon: Icons.delete_sweep,
             enabled: stats.syncedCount > 0,
-            onTap: () => _confirmClearSynced(context, ref),
+            onTap: () => _confirmClearSynced(context, ref, mode),
           ),
         ],
       ),
     );
   }
 
-  void _confirmClearSynced(BuildContext context, WidgetRef ref) {
+  void _confirmClearSynced(BuildContext context, WidgetRef ref, AppMode mode) {
+    final isStock = mode == AppMode.stockTraceability;
     _showConfirmDialog(
       context,
       'Clear Synced Data',
-      'This will remove all synced registrations. Pending data will not be affected.',
+      isStock
+          ? 'This will remove all synced stock events. Pending and error events will not be affected.'
+          : 'This will remove all synced registrations. Pending data will not be affected.',
       () async {
-        await DatabaseService().purgeSyncedRecords();
-        ref.invalidate(storageStatsProvider);
+        if (isStock) {
+          await ref
+              .read(localStockTraceabilityRepoProvider)
+              .purgeSyncedSubmissions();
+          ref.invalidate(stockDataManagementStatsProvider);
+          invalidateStockDashboard(ref);
+        } else {
+          await DatabaseService().purgeSyncedRecords();
+          ref.invalidate(storageStatsProvider);
+        }
         if (context.mounted) {
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(const SnackBar(content: Text('Synced data cleared')));
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                isStock ? 'Synced stock events cleared' : 'Synced data cleared',
+              ),
+            ),
+          );
         }
       },
     );
@@ -152,7 +202,7 @@ class SettingsPage extends ConsumerWidget {
     BuildContext context,
     String title,
     String message,
-    VoidCallback onConfirm,
+    Future<void> Function() onConfirm,
   ) {
     showDialog(
       context: context,
@@ -165,9 +215,9 @@ class SettingsPage extends ConsumerWidget {
             child: const Text('Cancel'),
           ),
           TextButton(
-            onPressed: () {
+            onPressed: () async {
               Navigator.pop(context);
-              onConfirm();
+              await onConfirm();
             },
             child: Text(
               'Confirm',

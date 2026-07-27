@@ -154,16 +154,17 @@ class AppDrawer extends ConsumerWidget {
   }
 
   Future<void> _showLogout(BuildContext context, WidgetRef ref) async {
+    final rootContext = Navigator.of(context, rootNavigator: true).context;
     Navigator.pop(context);
-    await showCustomBottomSheet(
-      context: context,
+    final confirmed = await showCustomBottomSheet<bool>(
+      context: rootContext,
       child: LogoutConfirmationSheet(
-        onConfirm: () async {
-          await ref.read(authProvider.notifier).logout();
-          if (context.mounted) context.go(Routes.login);
-        },
+        onConfirm: () => ref.read(authProvider.notifier).logout(),
       ),
     );
+    if (confirmed == true && rootContext.mounted) {
+      rootContext.go(Routes.login);
+    }
   }
 }
 

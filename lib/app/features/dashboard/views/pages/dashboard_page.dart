@@ -274,17 +274,15 @@ class DashboardPage extends ConsumerWidget {
     );
   }
 
-  void _showLogoutDialog(BuildContext context, WidgetRef ref) {
-    showCustomBottomSheet(
+  Future<void> _showLogoutDialog(BuildContext context, WidgetRef ref) async {
+    final confirmed = await showCustomBottomSheet<bool>(
       context: context,
       child: LogoutConfirmationSheet(
-        onConfirm: () async {
-          await ref.read(authProvider.notifier).logout();
-          if (context.mounted) {
-            context.go(Routes.login);
-          }
-        },
+        onConfirm: () => ref.read(authProvider.notifier).logout(),
       ),
     );
+    if (confirmed == true && context.mounted) {
+      context.go(Routes.login);
+    }
   }
 }

@@ -101,7 +101,7 @@ class _LogoutConfirmationSheetState extends State<LogoutConfirmationSheet> {
                             try {
                               await widget.onConfirm();
                               if (context.mounted) {
-                                Navigator.pop(context);
+                                Navigator.pop(context, true);
                               }
                             } catch (e) {
                               if (context.mounted) {

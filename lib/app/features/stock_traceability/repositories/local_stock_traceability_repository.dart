@@ -416,6 +416,15 @@ class LocalStockTraceabilityRepository {
     );
   }
 
+  Future<int> purgeSyncedSubmissions() async {
+    final db = await _db.database;
+    return db.delete(
+      DbConstants.stockEventSubmissions,
+      where: 'sync_status = ?',
+      whereArgs: [SyncStatus.synced],
+    );
+  }
+
   Future<int> saveSubmission(StockSubmissionDraft draft) async {
     final db = await _db.database;
     final now = DateTime.now().toIso8601String();

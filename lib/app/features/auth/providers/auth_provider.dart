@@ -10,6 +10,8 @@ import 'package:copramis_tool/app/core/providers/data_providers.dart'
     as core_data;
 import 'package:copramis_tool/app/features/grower_registration/providers/registration_data_providers.dart'
     as reg_data;
+import 'package:copramis_tool/app/features/stock_traceability/providers/stock_traceability_providers.dart'
+    as stock_data;
 
 /// Authentication state
 sealed class AuthState {}
@@ -165,6 +167,12 @@ class AuthNotifier extends Notifier<AuthState> {
       ref.invalidate(core_data.allVillagesProvider);
       ref.invalidate(core_data.allRequiredDocumentsProvider);
       ref.invalidate(core_data.cropsProvider);
+      ref.invalidate(stock_data.stockCategoriesProvider);
+      ref.invalidate(stock_data.stockRecentSubmissionsProvider);
+      ref.invalidate(stock_data.stockCountsProvider);
+      ref.invalidate(stock_data.stockHasConfigProvider);
+      ref.invalidate(stock_data.stockBbtGrowersProvider);
+      ref.invalidate(stock_data.stockSyncUiProvider);
 
       state = AuthUnauthenticated();
     }

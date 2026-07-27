@@ -53,7 +53,7 @@ class StockEventEditorBody extends StatelessWidget {
     child: Form(
       key: formKey,
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 2),
         children: [
           StockFormSection(
             title: 'Grower and crop',
