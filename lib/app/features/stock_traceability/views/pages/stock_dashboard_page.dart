@@ -37,7 +37,7 @@ class StockDashboardPage extends ConsumerWidget {
           ),
         ),
         title: const Text(
-          'Stock Traceability',
+          'Crop Traceability',
           style: TextStyle(
             fontSize: 18,
             fontWeight: FontWeight.w800,
@@ -129,7 +129,7 @@ class StockDashboardPage extends ConsumerWidget {
         foregroundColor: Colors.white,
         icon: const Icon(Icons.play_arrow_rounded),
         label: const Text(
-          'Start Stock Tracing',
+          'Start Crop Tracing',
           style: TextStyle(fontWeight: FontWeight.w700),
         ),
         onPressed: () => context.push(Routes.stockTracing),
@@ -260,7 +260,7 @@ class _StockSyncCard extends ConsumerWidget {
                       syncState.isSyncing
                           ? syncState.message ?? 'Syncing...'
                           : hasInternet
-                          ? 'Online - stock sync ready'
+                          ? 'Online - crop sync ready'
                           : 'Offline mode',
                       style: const TextStyle(
                         fontSize: 14,
@@ -389,7 +389,7 @@ class _StockEmptyState extends StatelessWidget {
     return const _MessageState(
       icon: Icons.route_outlined,
       title: 'No stock events yet',
-      message: 'Tap Start Stock Tracing when you are ready to record events.',
+      message: 'Tap Start Crop Tracing when you are ready to record events.',
     );
   }
 }

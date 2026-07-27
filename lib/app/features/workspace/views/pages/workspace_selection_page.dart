@@ -60,7 +60,7 @@ class WorkspaceSelectionPage extends ConsumerWidget {
               if (!EnvironmentConfig.isPortalRealm) ...[
                 const SizedBox(height: 14),
                 _WorkspaceCard(
-                  title: 'Stock Traceability',
+                  title: 'Crop Traceability',
                   subtitle: 'Record crop events and trace stock offline.',
                   icon: Icons.route_outlined,
                   color: AppColors.primary,

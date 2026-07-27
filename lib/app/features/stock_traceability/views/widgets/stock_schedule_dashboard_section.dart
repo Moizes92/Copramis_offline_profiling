@@ -209,7 +209,7 @@ class _EmptySchedulePanel extends StatelessWidget {
                 Text(
                   hasInternet
                       ? 'Create an online schedule before field work.'
-                      : 'Planning requires internet. Stock tracing still works offline.',
+                      : 'Planning requires internet. Crop tracing still works offline.',
                   style: TextStyle(
                     fontSize: 12.5,
                     height: 1.35,

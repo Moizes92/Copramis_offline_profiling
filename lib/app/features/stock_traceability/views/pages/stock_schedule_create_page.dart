@@ -559,7 +559,7 @@ class _OnlineNotice extends StatelessWidget {
             child: Text(
               hasInternet
                   ? 'Schedules are submitted online. Queue one or more entries, then submit.'
-                  : 'Planning requires internet. Stock tracing still works offline.',
+                  : 'Planning requires internet. Crop tracing still works offline.',
               style: TextStyle(
                 fontSize: 12.5,
                 height: 1.35,

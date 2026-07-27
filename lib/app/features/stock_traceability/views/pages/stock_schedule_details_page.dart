@@ -118,7 +118,7 @@ class StockScheduleDetailsPage extends ConsumerWidget {
                   color: Colors.white,
                 ),
                 label: const Text(
-                  'Start Stock Tracing',
+                  'Start Crop Tracing',
                   style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
                 ),
               ),

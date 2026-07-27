@@ -19,7 +19,7 @@ class StockTracingPage extends ConsumerWidget {
       backgroundColor: AppTheme.backgroundWhite,
       appBar: AppBar(
         title: const Text(
-          'Start Stock Tracing',
+          'Start Crop Tracing',
           style: TextStyle(
             fontSize: 18,
             fontWeight: FontWeight.w800,

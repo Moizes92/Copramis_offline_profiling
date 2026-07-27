@@ -61,7 +61,7 @@ class WorkspaceSwitchSheet extends ConsumerWidget {
           if (!EnvironmentConfig.isPortalRealm) ...[
             const SizedBox(height: 10),
             _WorkspaceOption(
-              title: 'Stock Traceability',
+              title: 'Crop Traceability',
               subtitle: 'Record crop events and trace stock activities',
               icon: Icons.route_outlined,
               selected: currentMode == AppMode.stockTraceability,
