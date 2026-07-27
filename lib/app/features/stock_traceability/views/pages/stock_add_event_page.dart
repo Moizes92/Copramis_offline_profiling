@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/services/database/database_constants.dart';
@@ -82,15 +82,16 @@ class _StockAddEventPageState extends ConsumerState<StockAddEventPage> {
             textAlign: TextAlign.center,
           ),
           actions: [
-            Padding(
-              padding: const EdgeInsets.only(right: 12),
-              child: StockLocationCapture(
-                latitude: _latitude,
-                longitude: _longitude,
-                isCapturing: _capturingLocation,
-                error: _locationError,
-                onRetry: _captureLocation,
-              ),
+            SizedBox(
+              width: 124,
+                  child: StockLocationCapture(
+                    latitude: _latitude,
+                    longitude: _longitude,
+                    isCapturing: _capturingLocation,
+                    error: _locationError,
+                    onRetry: _captureLocation,
+                  ),
+               
             ),
           ],
         ),
