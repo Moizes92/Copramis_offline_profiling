@@ -10,9 +10,9 @@ class ExitConfirmationDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     return AlertDialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      title: const Text('Exit Registration?'),
+      title: const Text('Discard registration?'),
       content: const Text(
-        'Your progress will be saved and you can resume later. Are you sure you want to exit?',
+        'Your unsaved changes will be discarded. Are you sure you want to leave?',
       ),
       actions: [
         TextButton(
@@ -25,7 +25,7 @@ class ExitConfirmationDialog extends StatelessWidget {
             onExit();
           },
           style: TextButton.styleFrom(foregroundColor: Colors.red),
-          child: const Text('Exit'),
+          child: const Text('Discard'),
         ),
       ],
     );

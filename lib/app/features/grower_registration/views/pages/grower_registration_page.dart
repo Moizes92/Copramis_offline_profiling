@@ -87,18 +87,20 @@ class _GrowerRegistrationPageState extends ConsumerState<GrowerRegistrationPage>
       setState(() {
         _requiresFarmCapture = activeService?.requiresFarmCapture ?? false;
       });
-      ref.read(stepperProvider.notifier).initializeSteps(
-        _requiresFarmCapture
-            ? [
-                const StepData(label: 'Profile', stepNumber: 1),
-                const StepData(label: 'Farm', stepNumber: 2),
-                const StepData(label: 'Details', stepNumber: 3),
-              ]
-            : [
-                const StepData(label: 'Profile', stepNumber: 1),
-                const StepData(label: 'Details', stepNumber: 2),
-              ],
-      );
+      ref
+          .read(stepperProvider.notifier)
+          .initializeSteps(
+            _requiresFarmCapture
+                ? [
+                    const StepData(label: 'Profile', stepNumber: 1),
+                    const StepData(label: 'Farm', stepNumber: 2),
+                    const StepData(label: 'Details', stepNumber: 3),
+                  ]
+                : [
+                    const StepData(label: 'Profile', stepNumber: 1),
+                    const StepData(label: 'Details', stepNumber: 2),
+                  ],
+          );
     });
   }
 
@@ -120,10 +122,10 @@ class _GrowerRegistrationPageState extends ConsumerState<GrowerRegistrationPage>
       }
       ref.read(stepperProvider.notifier).goToStep(currentStep - 1);
     } else {
+      final pageContext = context;
       showDialog(
-        context: context,
-        builder: (context) =>
-            ExitConfirmationDialog(onExit: () => context.pop()),
+        context: pageContext,
+        builder: (_) => ExitConfirmationDialog(onExit: () => pageContext.pop()),
       );
     }
   }
@@ -309,11 +311,17 @@ class _GrowerRegistrationPageState extends ConsumerState<GrowerRegistrationPage>
               onContinue: _handleNextStep,
               onBack: _handleBackStep,
             ),
-            3: DetailsStepPage(onSubmit: _handleSubmit, onBack: _handleBackStep),
+            3: DetailsStepPage(
+              onSubmit: _handleSubmit,
+              onBack: _handleBackStep,
+            ),
           }
         : {
             1: ProfileStepPage(onContinue: _handleNextStep),
-            2: DetailsStepPage(onSubmit: _handleSubmit, onBack: _handleBackStep),
+            2: DetailsStepPage(
+              onSubmit: _handleSubmit,
+              onBack: _handleBackStep,
+            ),
           };
 
     final Widget pageContent = PopScope(
