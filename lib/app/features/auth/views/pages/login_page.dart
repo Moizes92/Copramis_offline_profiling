@@ -11,6 +11,7 @@ import 'package:copramis_tool/app/shared/widgets/forms/custom_text_field.dart';
 import 'package:copramis_tool/app/core/utils/mixins/keyboard_mixin.dart';
 import 'package:copramis_tool/app/core/services/navigation/app_router.dart';
 import 'package:copramis_tool/app/shared/widgets/modals/modal_sheet.dart';
+import 'package:copramis_tool/app/shared/widgets/modals/access_denied_bottom_sheet.dart';
 import 'package:copramis_tool/app/core/utils/validators/username_validator.dart';
 import 'package:copramis_tool/app/core/utils/validators/password_validator.dart';
 import 'package:flutter/material.dart';
@@ -113,72 +114,10 @@ class _LoginPageState extends ConsumerState<LoginPage> with KeyboardMixin {
           ),
         );
       } else if (next is AuthNotEligible && mounted) {
-        // Show custom bottom sheet for ineligible users
-        showCustomBottomSheet(
-          context: context,
-          isDismissible: false,
-          showDragHandle: false,
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // Error icon
-                Container(
-                  width: 80,
-                  height: 80,
-                  decoration: BoxDecoration(
-                    color: AppTheme.error.withValues(alpha: 0.1),
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(
-                    Icons.block,
-                    size: 40,
-                    color: AppTheme.error,
-                  ),
-                ),
-                const SizedBox(height: 24),
-
-                // Title
-                const Text(
-                  'Access Denied',
-                  style: TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
-                    color: AppTheme.textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 12),
-
-                // Message
-                Text(
-                  next.message,
-                  style: const TextStyle(
-                    fontSize: 15,
-                    color: AppTheme.textSecondary,
-                    height: 1.5,
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 24),
-
-                // OK button
-                SharedButton(
-                  onPressed: () {
-                    Navigator.of(context).pop();
-
-                    // Clear credentials after dismissing
-                    ref.read(authProvider.notifier).logout();
-                  },
-                  color: AppTheme.error,
-                  label: const Text(
-                    'OK',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-                  ),
-                ),
-              ],
-            ),
-          ),
+        showAccessDeniedBottomSheet(
+          context,
+          message: next.message,
+          onAcknowledge: () => ref.read(authProvider.notifier).logout(),
         );
       } else if (next is AuthAuthenticated && mounted) {
         unawaited(_handleAuthenticated());

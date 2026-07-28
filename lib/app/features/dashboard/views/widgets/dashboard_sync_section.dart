@@ -1,4 +1,4 @@
-﻿import 'dart:ui';
+import 'dart:ui';
 import 'package:copramis_tool/app/core/config/environment_config.dart';
 import 'package:copramis_tool/app/core/services/storage/secure_storage_service.dart';
 import 'package:flutter/material.dart';
@@ -17,6 +17,7 @@ import 'package:copramis_tool/app/features/error_resolution/providers/error_reso
 import 'package:copramis_tool/app/shared/widgets/buttons/shared_button.dart';
 import 'package:copramis_tool/app/shared/widgets/modals/failed_sync_bottom_sheet.dart';
 import 'package:copramis_tool/app/shared/widgets/modals/success_sync_bottom_sheet.dart';
+import 'package:copramis_tool/app/shared/widgets/modals/access_denied_bottom_sheet.dart';
 import 'package:copramis_tool/app/core/services/navigation/app_router.dart';
 import 'package:go_router/go_router.dart';
 
@@ -235,6 +236,15 @@ class DashboardSyncSection extends ConsumerWidget {
     ref.invalidate(core_data.cropsProvider); // â† was missing: crops list
 
     if (context.mounted) {
+      if (result.isEligibilityDenied) {
+        await showAccessDeniedBottomSheet(
+          context,
+          message:
+              result.error ??
+              'You are not eligible to sync Grower / Premise data.',
+        );
+        return;
+      }
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -601,6 +611,3 @@ class _PushProgressOverlayState extends ConsumerState<_PushProgressOverlay> {
     );
   }
 }
-
-
-

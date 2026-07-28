@@ -62,7 +62,7 @@ class SyncRepository {
 
   Future<AgentSyncModel> getAgentInfo(String userId) async {
     final json = await _getJson(
-      ApiEndpoints.certification.portalAgentInfo(userId),
+      ApiEndpoints.certification.agentInfo(userId),
       fallbackMessage: 'Failed to get agent information',
     );
     return AgentSyncModel.fromJson(json);

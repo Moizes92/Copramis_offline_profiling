@@ -46,6 +46,8 @@ class BackofficeEndpoints {
   String get certificationOfflineBase =>
       '${EnvironmentConfig.baseUrl}/certification/backoffice/api/v1/offline';
 
+  String get certificationOfflineSyncBase => '$certificationOfflineBase/sync';
+
   String get certificationOfflineUploadBase =>
       '$certificationOfflineBase/upload';
 
@@ -66,8 +68,13 @@ class CertificationEndpoints {
       ? ApiEndpoints.portal.certificationOfflineUploadBase
       : ApiEndpoints.backoffice.certificationOfflineUploadBase;
 
-  String portalAgentInfo(String userId) =>
-      '${ApiEndpoints.portal.certificationOfflineSyncBase}/agent/$userId';
+  /// Eligibility has the same response contract in both realms; only the
+  /// endpoint family differs.
+  String get eligibilityBase => _isPortal
+      ? ApiEndpoints.portal.certificationOfflineSyncBase
+      : ApiEndpoints.backoffice.certificationOfflineSyncBase;
+
+  String agentInfo(String userId) => '$eligibilityBase/agent/$userId';
 
   String portalSyncStatus(String certificateId) =>
       '${ApiEndpoints.portal.certificationOfflineSyncBase}/status/$certificateId';
@@ -133,11 +140,11 @@ class CertificationEndpoints {
 
 class StockTraceabilityEndpoints {
   const StockTraceabilityEndpoints._();
-   /// Returns the base URL for stock traceability endpoints, depending on the environment.
- String get backofficeBase => ApiEndpoints.backoffice.stockTraceabilityBase;
 
- String get eventOfflineConfig => '$backofficeBase/event-types/offline-config';
+  /// Returns the base URL for stock traceability endpoints, depending on the environment.
+  String get backofficeBase => ApiEndpoints.backoffice.stockTraceabilityBase;
 
+  String get eventOfflineConfig => '$backofficeBase/event-types/offline-config';
 
   String get bbtGrowers => '$backofficeBase/growers/bbt-sync';
 

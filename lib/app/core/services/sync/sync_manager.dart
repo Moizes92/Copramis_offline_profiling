@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:copramis_tool/app/core/config/environment_config.dart';
@@ -21,6 +21,7 @@ class SyncResult {
   final int recordsSynced;
   final List<String> syncedTypes;
   final String? error;
+  final bool isEligibilityDenied;
 
   const SyncResult({
     this.success = false,
@@ -28,10 +29,13 @@ class SyncResult {
     this.recordsSynced = 0,
     this.syncedTypes = const [],
     this.error,
+    this.isEligibilityDenied = false,
   });
 
   factory SyncResult.failed(String error) =>
       SyncResult(success: false, error: error);
+  factory SyncResult.eligibilityDenied(String error) =>
+      SyncResult(success: false, error: error, isEligibilityDenied: true);
   factory SyncResult.success({
     String? message,
     int records = 0,
@@ -82,20 +86,25 @@ class SyncManager {
       debugPrint('[SyncManager] Starting reference sync');
       _emitProgress('Preparing sync...', 0);
 
+      final userId = await _storage.getUserId();
+      if (userId == null || userId.isEmpty) {
+        throw const SyncEligibilityException(
+          'Could not identify the logged-in user',
+        );
+      }
+
+      final agent = await _syncRepo.getAgentInfo(userId);
+      if (!agent.eligibleForSync) {
+        throw SyncEligibilityException(
+          agent.message ??
+              'You are not eligible to sync Grower / Premise data.',
+        );
+      }
+
       String? certificateId;
       var syncScopeId = _staffSyncScopeId;
 
       if (EnvironmentConfig.isPortalRealm) {
-        final userId = await _storage.getUserId();
-        if (userId == null || userId.isEmpty) {
-          throw SyncException('Could not identify the logged-in portal user');
-        }
-
-        final agent = await _syncRepo.getAgentInfo(userId);
-        if (!agent.eligibleForSync) {
-          throw SyncException(agent.message ?? 'Agent is not eligible for sync');
-        }
-
         certificateId = agent.certificateId;
         syncScopeId = certificateId;
         final status = await _syncRepo.getSyncStatus(certificateId);
@@ -111,7 +120,9 @@ class SyncManager {
       ];
 
       if (localEmpty) {
-        debugPrint('[SyncManager] Local reference data is incomplete; full sync required');
+        debugPrint(
+          '[SyncManager] Local reference data is incomplete; full sync required',
+        );
       }
 
       var totalRecords = 0;
@@ -133,6 +144,10 @@ class SyncManager {
         records: totalRecords,
         types: syncedTypes,
       );
+    } on SyncEligibilityException catch (e) {
+      debugPrint('[SyncManager] Eligibility check failed: $e');
+      _emitProgress('Access denied', 0);
+      return SyncResult.eligibilityDenied(e.message);
     } catch (e, stackTrace) {
       debugPrint('[SyncManager] Sync failed: $e');
       debugPrint('[SyncManager] Stack trace: $stackTrace');
@@ -144,22 +159,30 @@ class SyncManager {
   Future<int> _syncType(String type, {String? certificateId}) async {
     switch (type) {
       case SyncType.locations:
-        final response = await _syncRepo.getLocations(certificateId: certificateId);
+        final response = await _syncRepo.getLocations(
+          certificateId: certificateId,
+        );
         await _localLocation.clearAndSaveLocations(response.allLocations);
         return response.allLocations.length;
 
       case SyncType.services:
-        final response = await _syncRepo.getServiceFields(certificateId: certificateId);
+        final response = await _syncRepo.getServiceFields(
+          certificateId: certificateId,
+        );
         await _localService.saveServiceWithFields(response);
         return response.requiredFields.length + 1;
 
       case SyncType.documents:
-        final response = await _syncRepo.getRequiredDocuments(certificateId: certificateId);
+        final response = await _syncRepo.getRequiredDocuments(
+          certificateId: certificateId,
+        );
         await _localDocument.clearAndSaveDocuments(response.documents);
         return response.documents.length;
 
       case SyncType.crops:
-        final cropResponse = await _syncRepo.getCrops(certificateId: certificateId);
+        final cropResponse = await _syncRepo.getCrops(
+          certificateId: certificateId,
+        );
         await _localCrop.clearAndSaveCrops(cropResponse.crops);
         return cropResponse.crops.length;
 
@@ -217,5 +240,11 @@ class SyncProgress {
   const SyncProgress({required this.message, required this.percent});
 }
 
+class SyncEligibilityException implements Exception {
+  const SyncEligibilityException(this.message);
 
+  final String message;
 
+  @override
+  String toString() => message;
+}
