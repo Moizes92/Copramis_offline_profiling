@@ -2,6 +2,29 @@ import 'package:geolocator/geolocator.dart';
 
 /// Service for handling location permissions and GPS capture
 class LocationService {
+  /// Verifies that device location and app permission are ready for a form.
+  /// When [requestPermission] is true, Android's permission prompt is shown
+  /// for a normal denied permission.
+  static Future<LocationReadiness> checkReadiness({
+    bool requestPermission = true,
+  }) async {
+    if (!await Geolocator.isLocationServiceEnabled()) {
+      return LocationReadiness.serviceDisabled;
+    }
+
+    var permission = await Geolocator.checkPermission();
+    if (permission == LocationPermission.denied && requestPermission) {
+      permission = await Geolocator.requestPermission();
+    }
+
+    return switch (permission) {
+      LocationPermission.denied => LocationReadiness.permissionDenied,
+      LocationPermission.deniedForever =>
+        LocationReadiness.permissionDeniedForever,
+      _ => LocationReadiness.ready,
+    };
+  }
+
   /// Check if location services are enabled and request permissions if needed
   static Future<LocationResult> getCurrentLocation() async {
     // Check if location services are enabled
@@ -44,6 +67,13 @@ class LocationService {
       return LocationResult.error('Failed to capture location: $e');
     }
   }
+}
+
+enum LocationReadiness {
+  ready,
+  serviceDisabled,
+  permissionDenied,
+  permissionDeniedForever,
 }
 
 /// Result class for location operations

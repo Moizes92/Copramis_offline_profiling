@@ -1,8 +1,9 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/services/database/database_constants.dart';
 import '../../../../shared/services/location_service.dart';
+import '../../../../shared/services/location_readiness_prompt.dart';
 import '../../../../core/themes/app_theme.dart';
 import '../../models/stock_models.dart';
 import '../../providers/stock_traceability_providers.dart';
@@ -24,7 +25,8 @@ class StockAddEventPage extends ConsumerStatefulWidget {
   ConsumerState<StockAddEventPage> createState() => _StockAddEventPageState();
 }
 
-class _StockAddEventPageState extends ConsumerState<StockAddEventPage> {
+class _StockAddEventPageState extends ConsumerState<StockAddEventPage>
+    with WidgetsBindingObserver {
   final _formKey = GlobalKey<FormState>();
   final _notes = TextEditingController();
   final _controllers = <String, TextEditingController>{};
@@ -42,25 +44,51 @@ class _StockAddEventPageState extends ConsumerState<StockAddEventPage> {
   bool _saving = false;
   bool _restoring = false;
   bool _capturingLocation = false;
+  bool _recheckLocationOnResume = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _localId = widget.editId;
-    if (_localId != null) {
-      Future.microtask(_restore);
-    } else {
-      Future.microtask(_captureLocation);
-    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _initializeForm();
+    });
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _notes.dispose();
     for (final controller in _controllers.values) {
       controller.dispose();
     }
     super.dispose();
+  }
+
+  Future<void> _initializeForm() async {
+    _recheckLocationOnResume = await promptForLocationReadiness(context);
+    if (!mounted) return;
+    if (_localId != null) {
+      await _restore();
+    } else {
+      await _captureLocation();
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed || !_recheckLocationOnResume) return;
+    _recheckLocationOnResume = false;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      _recheckLocationOnResume = await promptForLocationReadiness(context);
+      if (!_recheckLocationOnResume &&
+          mounted &&
+          (_latitude == null || _longitude == null)) {
+        await _captureLocation();
+      }
+    });
   }
 
   @override
@@ -84,14 +112,13 @@ class _StockAddEventPageState extends ConsumerState<StockAddEventPage> {
           actions: [
             SizedBox(
               width: 124,
-                  child: StockLocationCapture(
-                    latitude: _latitude,
-                    longitude: _longitude,
-                    isCapturing: _capturingLocation,
-                    error: _locationError,
-                    onRetry: _captureLocation,
-                  ),
-               
+              child: StockLocationCapture(
+                latitude: _latitude,
+                longitude: _longitude,
+                isCapturing: _capturingLocation,
+                error: _locationError,
+                onRetry: _captureLocation,
+              ),
             ),
           ],
         ),

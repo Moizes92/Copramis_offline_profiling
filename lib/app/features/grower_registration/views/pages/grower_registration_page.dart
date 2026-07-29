@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:copramis_tool/app/shared/state/stepper_state.dart';
+import 'package:copramis_tool/app/shared/services/location_readiness_prompt.dart';
 import 'package:copramis_tool/app/core/themes/app_theme.dart';
 import 'package:copramis_tool/app/core/themes/app_colors.dart';
 import 'package:copramis_tool/app/core/services/navigation/app_router.dart';
@@ -33,20 +34,23 @@ class GrowerRegistrationPage extends ConsumerStatefulWidget {
 }
 
 class _GrowerRegistrationPageState extends ConsumerState<GrowerRegistrationPage>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   // Incremented each time the user lands on the Farm step so the form resets
   int _farmFormKey = 0;
   late final AnimationController _shimmerController;
   bool _requiresFarmCapture = false;
+  bool _recheckLocationOnResume = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _shimmerController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1200),
     )..repeat();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
+      _recheckLocationOnResume = await promptForLocationReadiness(context);
       // Force data providers to re-read from SQLite so that any changes
       // pulled via sync are picked up immediately.
       ref.invalidate(wardsProvider);
@@ -106,8 +110,19 @@ class _GrowerRegistrationPageState extends ConsumerState<GrowerRegistrationPage>
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _shimmerController.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed || !_recheckLocationOnResume) return;
+    _recheckLocationOnResume = false;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      _recheckLocationOnResume = await promptForLocationReadiness(context);
+    });
   }
 
   void _handleNextStep() =>
