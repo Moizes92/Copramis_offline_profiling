@@ -81,7 +81,7 @@ class StockDashboardPage extends ConsumerWidget {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   const Text(
-                    'Recent Stock Events',
+                    'Recent Crop Events',
                     style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.w800,

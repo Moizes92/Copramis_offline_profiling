@@ -7,6 +7,7 @@ import '../../../../core/services/database/database_constants.dart';
 import '../../../../core/services/database/database_service.dart';
 import '../../../../core/themes/app_colors.dart';
 import '../../../../core/themes/app_theme.dart';
+import '../../../../shared/widgets/modals/confirmation_dialog.dart';
 import '../../../stock_traceability/providers/stock_traceability_providers.dart';
 
 final stockDataManagementStatsProvider = FutureProvider<StorageStats>((
@@ -198,35 +199,22 @@ class SettingsPage extends ConsumerWidget {
     );
   }
 
-  void _showConfirmDialog(
+  Future<void> _showConfirmDialog(
     BuildContext context,
     String title,
     String message,
     Future<void> Function() onConfirm,
-  ) {
-    showDialog(
+  ) async {
+    final confirmed = await showConfirmationDialog(
       context: context,
-      builder: (_) => AlertDialog(
-        title: Text(title),
-        content: Text(message),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () async {
-              Navigator.pop(context);
-              await onConfirm();
-            },
-            child: Text(
-              'Confirm',
-              style: TextStyle(color: AppColors.destructive),
-            ),
-          ),
-        ],
-      ),
+      title: title,
+      message: message,
+      confirmLabel: 'Clear data',
+      icon: Icons.delete_sweep_outlined,
+      destructive: true,
     );
+    if (!confirmed) return;
+    await onConfirm();
   }
 }
 

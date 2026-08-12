@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/services/database/database_constants.dart';
+import '../../../../shared/widgets/modals/confirmation_dialog.dart';
 import '../../../../shared/widgets/modals/modal_sheet.dart';
 import '../../models/stock_models.dart';
 import '../../providers/stock_traceability_providers.dart';
@@ -46,26 +47,15 @@ class StockSubmissionCardHost extends ConsumerWidget {
   }
 
   Future<void> _discard(BuildContext context, WidgetRef ref) async {
-    final approved = await showDialog<bool>(
+    final approved = await showConfirmationDialog(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Discard draft?'),
-        content: const Text(
-          'This saved draft will be removed from this device.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Discard'),
-          ),
-        ],
-      ),
+      title: 'Discard draft?',
+      message: 'This saved draft will be permanently removed from this device.',
+      confirmLabel: 'Discard',
+      icon: Icons.delete_outline_rounded,
+      destructive: true,
     );
-    if (approved != true) return;
+    if (!approved) return;
     await ref.read(stockSubmissionEditorRepoProvider).discardDraft(item.id);
     _refresh(ref);
   }

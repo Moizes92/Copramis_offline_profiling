@@ -4,6 +4,7 @@ library;
 
 import 'package:flutter/material.dart';
 import '../../../../core/themes/app_theme.dart';
+import '../../../../shared/widgets/modals/confirmation_dialog.dart';
 import 'saved_farm_model.dart';
 
 /// Modern chip-based saved farms widget
@@ -204,27 +205,16 @@ class _SavedFarmsListState extends State<SavedFarmsList> {
     );
   }
 
-  void _confirmDelete(int index) {
-    showDialog(
+  Future<void> _confirmDelete(int index) async {
+    final confirmed = await showConfirmationDialog(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Delete Farm?'),
-        content: Text('Are you sure you want to delete Farm ${index + 1}?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () {
-              Navigator.pop(context);
-              widget.onDelete?.call(index);
-            },
-            style: TextButton.styleFrom(foregroundColor: Colors.red),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
+      title: 'Delete farm?',
+      message: 'Farm ${index + 1} and its captured details will be removed.',
+      confirmLabel: 'Delete',
+      icon: Icons.delete_outline_rounded,
+      destructive: true,
     );
+    if (!confirmed || !mounted) return;
+    widget.onDelete?.call(index);
   }
 }

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:copramis_tool/app/shared/state/stepper_state.dart';
 import 'package:copramis_tool/app/shared/services/location_readiness_prompt.dart';
+import 'package:copramis_tool/app/shared/widgets/modals/confirmation_dialog.dart';
 import 'package:copramis_tool/app/core/themes/app_theme.dart';
 import 'package:copramis_tool/app/core/themes/app_colors.dart';
 import 'package:copramis_tool/app/core/services/navigation/app_router.dart';
@@ -13,7 +14,6 @@ import 'package:copramis_tool/app/core/providers/data_providers.dart'
 import 'package:copramis_tool/app/features/grower_registration/providers/grower_registration_provider.dart';
 import 'package:copramis_tool/app/features/grower_registration/providers/registration_data_providers.dart';
 import '../widgets/registration_success_dialog.dart';
-import '../widgets/exit_confirmation_dialog.dart';
 import '../widgets/registration_app_bar.dart';
 import 'steps/profile_step_page.dart';
 import 'steps/farm_step_page.dart';
@@ -128,7 +128,7 @@ class _GrowerRegistrationPageState extends ConsumerState<GrowerRegistrationPage>
   void _handleNextStep() =>
       ref.read(stepperProvider.notifier).completeCurrentStep();
 
-  void _handleBackStep() {
+  Future<void> _handleBackStep() async {
     final currentStep = ref.read(stepperProvider).currentStep;
     if (currentStep > 1) {
       // When going back from Details → Farm, reset the farm form
@@ -137,11 +137,17 @@ class _GrowerRegistrationPageState extends ConsumerState<GrowerRegistrationPage>
       }
       ref.read(stepperProvider.notifier).goToStep(currentStep - 1);
     } else {
-      final pageContext = context;
-      showDialog(
-        context: pageContext,
-        builder: (_) => ExitConfirmationDialog(onExit: () => pageContext.pop()),
+      final shouldDiscard = await showConfirmationDialog(
+        context: context,
+        title: 'Discard registration?',
+        message:
+            'Your unsaved changes will be discarded. Are you sure you want to leave?',
+        confirmLabel: 'Discard',
+        icon: Icons.delete_outline_rounded,
+        destructive: true,
       );
+      if (!shouldDiscard || !mounted) return;
+      context.pop();
     }
   }
 

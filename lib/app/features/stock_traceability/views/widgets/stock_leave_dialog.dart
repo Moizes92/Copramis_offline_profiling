@@ -1,32 +1,31 @@
 import 'package:flutter/material.dart';
 
+import '../../../../shared/widgets/modals/confirmation_choice_dialog.dart';
+
 enum StockLeaveChoice { keepEditing, discard, saveDraft }
 
 Future<StockLeaveChoice> showStockLeaveDialog(BuildContext context) async {
-  return await showDialog<StockLeaveChoice>(
+  return await showConfirmationChoiceDialog<StockLeaveChoice>(
         context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Leave this event?'),
-          content: const Text(
-            'Save your progress as a draft, or discard these changes.',
+        title: 'Leave this event?',
+        message: 'Save your progress as a draft, or discard these changes.',
+        icon: Icons.edit_note_rounded,
+        choices: const [
+          ConfirmationChoice(
+            label: 'Save draft',
+            value: StockLeaveChoice.saveDraft,
+            style: ConfirmationChoiceStyle.primary,
           ),
-          actions: [
-            TextButton(
-              onPressed: () =>
-                  Navigator.pop(context, StockLeaveChoice.keepEditing),
-              child: const Text('Keep editing'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(context, StockLeaveChoice.discard),
-              child: const Text('Discard'),
-            ),
-            FilledButton(
-              onPressed: () =>
-                  Navigator.pop(context, StockLeaveChoice.saveDraft),
-              child: const Text('Save draft'),
-            ),
-          ],
-        ),
+          ConfirmationChoice(
+            label: 'Keep editing',
+            value: StockLeaveChoice.keepEditing,
+          ),
+          ConfirmationChoice(
+            label: 'Discard changes',
+            value: StockLeaveChoice.discard,
+            style: ConfirmationChoiceStyle.destructive,
+          ),
+        ],
       ) ??
       StockLeaveChoice.keepEditing;
 }

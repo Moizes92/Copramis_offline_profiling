@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 
+import '../widgets/modals/confirmation_dialog.dart';
 import 'location_service.dart';
 
 /// Checks location readiness for a form and explains the next action when the
@@ -49,27 +50,15 @@ Future<bool> _showSettingsPrompt(
   required String actionLabel,
   required Future<bool> Function() openSettings,
 }) async {
-  final openedSettings = await showDialog<bool>(
+  final shouldOpen = await showConfirmationDialog(
     context: context,
-    builder: (dialogContext) => AlertDialog(
-      title: Text(title),
-      content: Text(message),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(dialogContext).pop(false),
-          child: const Text('Not now'),
-        ),
-        FilledButton(
-          onPressed: () async {
-            await openSettings();
-            if (dialogContext.mounted) {
-              Navigator.of(dialogContext).pop(true);
-            }
-          },
-          child: Text(actionLabel),
-        ),
-      ],
-    ),
+    title: title,
+    message: message,
+    confirmLabel: actionLabel,
+    cancelLabel: 'Not now',
+    icon: Icons.location_on_outlined,
   );
-  return openedSettings ?? false;
+  if (!shouldOpen) return false;
+  await openSettings();
+  return true;
 }
