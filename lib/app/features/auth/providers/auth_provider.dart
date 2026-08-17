@@ -6,12 +6,8 @@ import 'package:copramis_tool/app/core/repositories/sync_repository.dart';
 import 'package:copramis_tool/app/core/services/storage/secure_storage_service.dart';
 import 'package:copramis_tool/app/core/services/auth/session_expiration_service.dart';
 import 'package:copramis_tool/app/core/providers/app_mode_provider.dart';
-import 'package:copramis_tool/app/core/providers/data_providers.dart'
-    as core_data;
-import 'package:copramis_tool/app/features/grower_registration/providers/registration_data_providers.dart'
-    as reg_data;
-import 'package:copramis_tool/app/features/stock_traceability/providers/stock_traceability_providers.dart'
-    as stock_data;
+import 'package:copramis_tool/app/core/providers/account_cache_invalidator.dart';
+import 'package:copramis_tool/app/core/services/database/local_account_workspace_service.dart';
 
 /// Authentication state
 sealed class AuthState {}
@@ -42,12 +38,14 @@ class AuthNotifier extends Notifier<AuthState> {
   late final KeycloakRepository _repository;
   late final SecureStorageService _storage;
   late final SyncRepository _syncRepository;
+  late final LocalAccountWorkspaceService _workspace;
 
   @override
   AuthState build() {
     _repository = KeycloakRepository();
     _storage = SecureStorageService();
     _syncRepository = SyncRepository();
+    _workspace = LocalAccountWorkspaceService();
     return AuthInitial();
   }
 
@@ -98,14 +96,12 @@ class AuthNotifier extends Notifier<AuthState> {
       debugPrint('[Auth] User Name: $agentName');
       debugPrint('[Auth] Token expiry saved: $expiry');
 
+      if (userId == null || userId.isEmpty) {
+        await _storage.clearApiSession();
+        state = AuthError(message: 'Could not identify the authenticated user');
+        return;
+      }
       if (EnvironmentConfig.isPortalRealm) {
-        if (userId == null || userId.isEmpty) {
-          await _storage.clearDeviceAccess();
-          await ref.read(appModeProvider.notifier).clearMode();
-          state = AuthNotEligible(message: 'Could not identify portal user');
-          return;
-        }
-
         final agent = await _syncRepository.getAgentInfo(userId);
         if (!agent.eligibleForSync) {
           await _storage.clearDeviceAccess();
@@ -117,6 +113,14 @@ class AuthNotifier extends Notifier<AuthState> {
         }
       }
 
+      final workspaceChanged = await _workspace.activateForAuthenticatedUser(
+        userId: userId,
+        realm: activeRealm,
+      );
+      if (workspaceChanged) {
+        await ref.read(appModeProvider.notifier).clearMode();
+      }
+      invalidateAccountScopedProviders(ref);
       await _storage.markDeviceLoggedIn();
 
       // Staff/BBT authorization is validated by protected backoffice sync endpoints.
@@ -147,32 +151,11 @@ class AuthNotifier extends Notifier<AuthState> {
     } catch (e) {
       debugPrint('[Auth] Logout error: $e');
     } finally {
+      await _workspace.deactivate();
       await _storage.clearDeviceAccess();
       await ref.read(appModeProvider.notifier).clearMode();
 
-      // Invalidate ALL cached reference-data providers so that stale data
-      // from the previous session doesn't bleed into the next login.
-      // Without this, the keepAlive FutureProviders survive across
-      // logout/login because the ProviderScope is never recreated.
-      ref.invalidate(reg_data.wardsProvider);
-      ref.invalidate(reg_data.villagesByWardProvider);
-      ref.invalidate(reg_data.locationByIdProvider);
-      ref.invalidate(reg_data.serviceFieldsProvider);
-      ref.invalidate(reg_data.requiredDocumentsProvider);
-      ref.invalidate(core_data.wardsProvider);
-      ref.invalidate(core_data.villagesByWardProvider);
-      ref.invalidate(core_data.serviceFieldsProvider);
-      ref.invalidate(core_data.activeServiceProvider);
-      ref.invalidate(core_data.requiredDocumentsProvider);
-      ref.invalidate(core_data.allVillagesProvider);
-      ref.invalidate(core_data.allRequiredDocumentsProvider);
-      ref.invalidate(core_data.cropsProvider);
-      ref.invalidate(stock_data.stockCategoriesProvider);
-      ref.invalidate(stock_data.stockRecentSubmissionsProvider);
-      ref.invalidate(stock_data.stockCountsProvider);
-      ref.invalidate(stock_data.stockHasConfigProvider);
-      ref.invalidate(stock_data.stockBbtGrowersProvider);
-      ref.invalidate(stock_data.stockSyncUiProvider);
+      invalidateAccountScopedProviders(ref);
 
       state = AuthUnauthenticated();
     }
@@ -198,6 +181,13 @@ class AuthNotifier extends Notifier<AuthState> {
       return false;
     }
 
+    final workspaceRestored = await _workspace.restoreSavedWorkspace();
+    if (!workspaceRestored) {
+      debugPrint('[Auth] No verified local account workspace was found');
+      state = AuthUnauthenticated();
+      return false;
+    }
+    invalidateAccountScopedProviders(ref);
     final token = await _storage.getAccessToken();
     state = AuthAuthenticated(accessToken: token ?? '');
     debugPrint('[Auth] Device login found - authenticated for offline entry');

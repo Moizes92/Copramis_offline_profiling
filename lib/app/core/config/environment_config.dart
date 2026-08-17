@@ -35,6 +35,16 @@ class EnvironmentConfig {
     );
   }
 
+  /// Human-readable server tier shown in the application UI.
+  ///
+  /// The existing ENVIRONMENT setting is the single source of truth so the
+  /// label cannot drift away from the endpoints selected below.
+  static String get serverLabel =>
+      current == Environment.production ? 'LIVE' : 'DEMO';
+
+  /// Whether this build is configured to use the live server tier.
+  static bool get isLive => current == Environment.production;
+
   /// Get environment-specific value with prefix (DEV_ or PROD_)
   static String _getEnvValue(String key) {
     final prefix = current == Environment.development ? 'DEV' : 'PROD';
@@ -90,7 +100,8 @@ class EnvironmentConfig {
       isPortalRealm ? portalClientId : backofficeClientId;
 
   /// Portal Keycloak client secret from .env.
-  static String get portalClientSecret => _getEnvValue('KEYCLOAK_CLIENT_SECRET');
+  static String get portalClientSecret =>
+      _getEnvValue('KEYCLOAK_CLIENT_SECRET');
 
   /// Backoffice Keycloak client secret from .env.
   static String get backofficeClientSecret =>
@@ -140,4 +151,3 @@ class EnvironmentConfig {
   /// Delay between retry attempts
   static const Duration retryDelay = Duration(seconds: 2);
 }
-

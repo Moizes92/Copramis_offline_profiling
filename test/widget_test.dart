@@ -18,7 +18,9 @@ void main() {
     // Verify app loads without errors
     expect(find.byType(CopramIsProfilingApp), findsOneWidget);
 
-    // Pump past the 5-second splash screen timer to avoid pending timer error
+    // Pump past the splash delay, then past the secure-storage timeout that
+    // begins when splash navigation starts.
     await tester.pump(const Duration(seconds: 6));
+    await tester.pump(const Duration(seconds: 5));
   });
 }

@@ -1,6 +1,8 @@
 /// Database constants for SQLite offline storage
 abstract class DbConstants {
+  /// Legacy device-wide database name used before account isolation.
   static const String dbName = 'copramis_offline.db';
+  static const String scopedDbPrefix = 'copramis_offline_';
   static const int dbVersion = 12;
 
   // Table names

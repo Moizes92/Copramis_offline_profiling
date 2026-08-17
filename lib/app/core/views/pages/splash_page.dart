@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:copramis_tool/app/core/config/environment_config.dart';
 import 'package:copramis_tool/app/core/services/navigation/app_router.dart';
 import 'package:copramis_tool/app/core/services/storage/secure_storage_service.dart';
+import 'package:copramis_tool/app/core/services/database/local_account_workspace_service.dart';
 import 'package:copramis_tool/app/core/providers/app_mode_provider.dart';
 
 class SplashPage extends ConsumerStatefulWidget {
@@ -46,6 +47,13 @@ class _SplashPageState extends ConsumerState<SplashPage>
       final activeRealm = await storage.getActiveAuthRealm();
       EnvironmentConfig.setActiveAuthRealm(activeRealm);
 
+      final workspaceRestored = await LocalAccountWorkspaceService()
+          .restoreSavedWorkspace();
+      if (!mounted) return;
+      if (!workspaceRestored) {
+        context.go(Routes.login);
+        return;
+      }
       if (EnvironmentConfig.isPortalRealm) {
         await ref.read(appModeProvider.notifier).setMode(AppMode.growerPremise);
         if (!mounted) return;

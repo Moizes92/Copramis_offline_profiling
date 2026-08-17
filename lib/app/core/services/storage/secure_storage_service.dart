@@ -18,6 +18,8 @@ class _StorageKeys {
   static const idToken = 'id_token';
   static const tokenExpiry = 'token_expiry';
   static const activeAuthRealm = 'active_auth_realm';
+  static const activeLocalUserId = 'active_local_user_id';
+  static const activeLocalWorkspace = 'active_local_workspace';
   static const deviceLoggedIn = 'device_logged_in';
   static const lastActiveTime = 'last_active_time';
   static const username = 'saved_username';
@@ -112,6 +114,55 @@ class SecureStorageService {
     );
   }
 
+  /// Persists the account identity needed to reopen its private database even
+  /// when expired API tokens have been cleared.
+  Future<void> saveActiveLocalAccount({
+    required String userId,
+    required String workspaceId,
+  }) async {
+    await _storage.write(
+      key: _StorageKeys.activeLocalUserId,
+      value: userId,
+      aOptions: _androidOptions,
+      iOptions: _iosOptions,
+    );
+    await _storage.write(
+      key: _StorageKeys.activeLocalWorkspace,
+      value: workspaceId,
+      aOptions: _androidOptions,
+      iOptions: _iosOptions,
+    );
+  }
+
+  Future<String?> getActiveLocalUserId() async {
+    return _storage.read(
+      key: _StorageKeys.activeLocalUserId,
+      aOptions: _androidOptions,
+      iOptions: _iosOptions,
+    );
+  }
+
+  Future<String?> getActiveLocalWorkspace() async {
+    return _storage.read(
+      key: _StorageKeys.activeLocalWorkspace,
+      aOptions: _androidOptions,
+      iOptions: _iosOptions,
+    );
+  }
+
+  Future<void> clearActiveLocalAccount() async {
+    for (final key in const [
+      _StorageKeys.activeLocalUserId,
+      _StorageKeys.activeLocalWorkspace,
+    ]) {
+      await _storage.delete(
+        key: key,
+        aOptions: _androidOptions,
+        iOptions: _iosOptions,
+      );
+    }
+  }
+
   /// Marks this installed app as having completed its first online login.
   ///
   /// This is intentionally separate from token presence so the app can still
@@ -187,10 +238,16 @@ class SecureStorageService {
     return token != null && token.isNotEmpty;
   }
 
-  /// Get user ID (sub claim) from ID token
+  Future<String?> _getIdentityToken() async {
+    final idToken = await getIdToken();
+    if (idToken != null && idToken.isNotEmpty) return idToken;
+    return getAccessToken();
+  }
+
+  /// Get user ID (sub claim) from ID token, falling back to access token
   Future<String?> getUserId() async {
     debugPrint('[SecureStorage] Getting user ID from ID token...');
-    final idToken = await getIdToken();
+    final idToken = await _getIdentityToken();
     if (idToken == null || idToken.isEmpty) {
       debugPrint('[SecureStorage] ❌ No ID token found');
       return null;
@@ -211,7 +268,7 @@ class SecureStorageService {
   /// Get user name from ID token (preferred_username or name claim)
   Future<String?> getAgentName() async {
     debugPrint('[SecureStorage] Getting agent name from ID token...');
-    final idToken = await getIdToken();
+    final idToken = await _getIdentityToken();
     if (idToken == null || idToken.isEmpty) {
       debugPrint('[SecureStorage] ❌ No ID token for agent name');
       return null;
