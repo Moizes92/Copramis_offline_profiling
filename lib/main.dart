@@ -1,5 +1,6 @@
 import 'package:copramis_tool/app/core/config/environment_config.dart';
 import 'package:copramis_tool/app/core/services/navigation/app_router.dart';
+import 'package:copramis_tool/app/core/views/widgets/device_security_gate.dart';
 import 'package:copramis_tool/app/core/themes/app_theme.dart';
 import 'package:copramis_tool/app/core/views/widgets/app_lifecycle_observer.dart';
 import 'package:copramis_tool/app/shared/services/map_tile_cache_service.dart';
@@ -58,6 +59,8 @@ class _CopramIsProfilingAppState extends ConsumerState<CopramIsProfilingApp> {
         debugShowCheckedModeBanner: false,
         theme: AppTheme.lightTheme,
         routerConfig: _router,
+        builder: (context, child) =>
+            DeviceSecurityGate(child: child ?? const SizedBox.shrink()),
       ),
     );
   }

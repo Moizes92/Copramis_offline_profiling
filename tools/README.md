@@ -1,9 +1,17 @@
 # Release tools
 
-Use this wrapper for Play Store releases:
+Use the appropriate wrapper for Play Store releases.
+
+On Windows:
 
 ```bat
 tools\build_release.bat aab
+```
+
+On macOS:
+
+```bash
+./tools/build_release.sh aab
 ```
 
 The script first overwrites `.env` to `ENVIRONMENT=production`, increments
@@ -13,10 +21,16 @@ The script first overwrites `.env` to `ENVIRONMENT=production`, increments
 build\app\outputs\bundle\release\app-release.aab
 ```
 
-For local APK testing, run:
+For local APK testing on Windows, run:
 
 ```bat
 tools\build_release.bat apk
+```
+
+On macOS, run:
+
+```bash
+./tools/build_release.sh apk
 ```
 
 APK builds do not change `.env`; only Google Play AAB builds force production.
