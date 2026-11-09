@@ -9,8 +9,8 @@ import 'package:flutter/material.dart';
 /// Notifies dashboard surfaces after an operation is successfully synced.
 final certificationOperationChanged = ValueNotifier<int>(0);
 
-Future<void> showCertificationOperationSyncSheet(BuildContext context) {
-  return showCustomBottomSheet<void>(
+Future<String?> showCertificationOperationSyncSheet(BuildContext context) {
+  return showCustomBottomSheet<String>(
     context: context,
     child: const _CertificationOperationSyncSheet(),
   );
@@ -83,7 +83,9 @@ class _CertificationOperationSyncSheetState
       await _repository.syncOperation(operation);
       await _storage.saveSelectedCertificationOperationId(operation.id);
       certificationOperationChanged.value++;
-      if (mounted) Navigator.pop(context);
+      if (mounted) {
+        Navigator.pop(context, operation.name);
+      }
     } on CertificationV2SyncException catch (error) {
       if (mounted) setState(() => _error = _messageFor(error));
     } catch (_) {
@@ -131,7 +133,7 @@ class _CertificationOperationSyncSheetState
             textAlign: TextAlign.center,
             style: TextStyle(color: AppTheme.textSecondary, height: 1.35),
           ),
-          const SizedBox(height: 22),
+          const SizedBox(height: 18),
           if (_loading)
             const Center(
               child: Padding(
@@ -144,71 +146,115 @@ class _CertificationOperationSyncSheetState
           else if (_operations.isEmpty)
             const _Empty()
           else ...[
+            const SizedBox(height: 10),
             Flexible(
               child: ListView.separated(
                 shrinkWrap: true,
                 itemCount: _operations.length,
-                separatorBuilder: (_, index) => const SizedBox(height: 8),
+                separatorBuilder: (_, index) => const SizedBox(height: 12),
                 itemBuilder: (_, index) {
                   final operation = _operations[index];
                   final selected = operation.id == _selectedId;
-                  return AnimatedContainer(
-                    duration: const Duration(milliseconds: 160),
-                    decoration: BoxDecoration(
-                      color: selected ? AppColors.accent : AppColors.background,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                        color: selected
-                            ? AppColors.secondary
-                            : AppColors.border,
-                        width: selected ? 1.5 : 1,
-                      ),
+                  return Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 0,
+                      vertical: 15,
                     ),
-                    child: ListTile(
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 7,
-                      ),
-                      enabled: !_syncing,
-                      onTap: () => _selectAndSync(operation),
-                      leading: Container(
-                        width: 42,
-                        height: 42,
-                        decoration: BoxDecoration(
-                          color: selected
-                              ? AppColors.secondary.withValues(alpha: .14)
-                              : AppColors.primary.withValues(alpha: .10),
-                          shape: BoxShape.circle,
+                    decoration: BoxDecoration(
+                      color: AppColors.background,
+                      borderRadius: BorderRadius.circular(18),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: .05),
+                          blurRadius: 14,
+                          offset: const Offset(0, 5),
                         ),
-                        child: Icon(
-                          operation.registrationType ==
-                                  OfflineRegistrationType.producer
-                              ? Icons.agriculture_outlined
-                              : Icons.warehouse_outlined,
-                          color: selected
-                              ? AppColors.secondaryDark
-                              : AppColors.primaryDark,
-                        ),
-                      ),
-                      title: Text(
-                        operation.name,
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                      subtitle: Text(
-                        '${_typeLabel(operation)} • ${operation.wardIds.length} permitted wards',
-                      ),
-                      trailing: _syncing && selected
-                          ? const SizedBox(
-                              width: 22,
-                              height: 22,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : Icon(
-                              Icons.download_for_offline_outlined,
-                              color: selected
-                                  ? AppColors.secondaryDark
-                                  : AppTheme.textSecondary,
+                      ],
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Container(
+                              width: 25,
+                              height: 25,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: AppColors.primary.withValues(alpha: .12),
+                                shape: BoxShape.circle,
+                              ),
+                              child: Text(
+                                '${index + 1}',
+                                style: const TextStyle(
+                                  color: AppColors.primaryDark,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
                             ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    operation.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppTheme.textPrimary,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    '${operation.code} • ${_typeLabel(operation)} • ${operation.wardIds.length} wards',
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      color: AppTheme.textSecondary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            FilledButton(
+                              onPressed: _syncing
+                                  ? null
+                                  : () => _selectAndSync(operation),
+                              style: FilledButton.styleFrom(
+                                backgroundColor: AppColors.primary,
+                                foregroundColor: AppColors.primaryForeground,
+                                minimumSize: const Size(0, 36),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                              ),
+                              child: _syncing && selected
+                                  ? const SizedBox(
+                                      width: 16,
+                                      height: 16,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: Colors.white,
+                                      ),
+                                    )
+                                  : const Text(
+                                      'Pull data',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
                   );
                 },

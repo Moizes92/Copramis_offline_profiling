@@ -54,7 +54,43 @@ class AppDrawer extends ConsumerWidget {
                           rootNavigator: true,
                         ).context;
                         Navigator.pop(context);
-                        await showCertificationOperationSyncSheet(rootContext);
+                        final operationName =
+                            await showCertificationOperationSyncSheet(
+                              rootContext,
+                            );
+                        if (operationName != null && rootContext.mounted) {
+                          ScaffoldMessenger.of(rootContext)
+                            ..hideCurrentSnackBar()
+                            ..showSnackBar(
+                              SnackBar(
+                                content: Row(
+                                  children: [
+                                    const Icon(
+                                      Icons.check_circle_rounded,
+                                      color: Colors.white,
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Text(
+                                        '$operationName is ready for offline work.',
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                backgroundColor: AppColors.secondary,
+                                behavior: SnackBarBehavior.floating,
+                                margin: const EdgeInsets.fromLTRB(
+                                  16,
+                                  0,
+                                  16,
+                                  16,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                              ),
+                            );
+                        }
                       },
                     ),
                   _DrawerItem(

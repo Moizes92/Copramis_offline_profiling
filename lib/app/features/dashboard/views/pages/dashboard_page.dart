@@ -40,6 +40,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
   final _localOperations = CertificationV2LocalRepository();
   final _syncRepository = CertificationV2SyncRepository();
   OfflineOperation? _certificationOperation;
+  bool _certificationReady = false;
   bool _initialOperationSheetShown = false;
 
   @override
@@ -63,13 +64,25 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
 
   Future<void> _restoreCertificationOperation() async {
     final selectedId = await _storage.getSelectedCertificationOperationId();
-    if (selectedId == null) return;
+    if (selectedId == null) {
+      if (mounted) {
+        setState(() {
+          _certificationOperation = null;
+          _certificationReady = false;
+        });
+      }
+      return;
+    }
     final operations = await _localOperations.loadOperations();
     final selected = operations.where((item) => item.id == selectedId).toList();
+    final isReady =
+        selected.isNotEmpty &&
+        await _syncRepository.isOperationReady(selectedId);
     if (!mounted) return;
-    setState(
-      () => _certificationOperation = selected.isEmpty ? null : selected.first,
-    );
+    setState(() {
+      _certificationOperation = selected.isEmpty ? null : selected.first;
+      _certificationReady = isReady;
+    });
   }
 
   Future<void> _openInitialOperationSheet() async {
@@ -80,18 +93,48 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
         await _syncRepository.isOperationReady(selectedId);
     if (!mounted || isReady || _initialOperationSheetShown) return;
     _initialOperationSheetShown = true;
-    await showCertificationOperationSyncSheet(context);
-    await _restoreCertificationOperation();
+    await _showOperationSync();
   }
 
   Future<void> _showOperationSync() async {
-    await showCertificationOperationSyncSheet(context);
+    final operationName = await showCertificationOperationSyncSheet(context);
     await _restoreCertificationOperation();
+    if (operationName != null && mounted) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Row(
+              children: [
+                const Icon(Icons.check_circle_rounded, color: Colors.white),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text('$operationName is ready for offline work.'),
+                ),
+              ],
+            ),
+            backgroundColor: Colors.green,
+            behavior: SnackBarBehavior.floating,
+            margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+          ),
+        );
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final hasInternet = ref.watch(hasInternetConnectionProvider);
+    final certificationOperation = _certificationOperation;
+    final certificationReady =
+        certificationOperation != null && _certificationReady;
+    final certificationRegistrationLabel =
+        certificationOperation?.registrationType ==
+            OfflineRegistrationType.warehouseOwner
+        ? 'Register Warehouse Owner'
+        : 'Register Producer';
     final growersAsync = ref.watch(registeredGrowersProvider);
     final activeServiceAsync = ref.watch(activeServiceProvider);
     final activeService = activeServiceAsync.value;
@@ -222,7 +265,12 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: EnvironmentConfig.isPortalRealm
-            ? () => context.push(Routes.certificationWorkspace)
+            ? certificationReady
+                  ? () => context.push(
+                      Routes.certificationRegistrationSetup,
+                      extra: certificationOperation,
+                    )
+                  : _showOperationSync
             : isLocked
             ? () {
                 showFailedSyncBottomSheetFromMessages(
@@ -242,7 +290,9 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
             : AppTheme.primary,
         icon: Icon(
           EnvironmentConfig.isPortalRealm
-              ? Icons.assignment_outlined
+              ? certificationReady
+                    ? Icons.person_add_alt_1_outlined
+                    : Icons.sync_rounded
               : isLocked
               ? Icons.lock_outline_rounded
               : hasRegistrationService
@@ -252,7 +302,9 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
         ),
         label: Text(
           EnvironmentConfig.isPortalRealm
-              ? 'Offline registration'
+              ? certificationReady
+                    ? certificationRegistrationLabel
+                    : 'Sync operation'
               : isLocked
               ? 'Registration Locked'
               : registrationLabel,
