@@ -1,0 +1,181 @@
+import 'dart:async';
+
+import 'package:copramis_tool/app/features/certification_offline_v2/repositories/certification_v2_local_repository.dart';
+import 'package:copramis_tool/app/features/certification_offline_v2/repositories/certification_v2_upload_repository.dart';
+import 'package:uuid/uuid.dart';
+
+class CertificationV2UploadQueue {
+  CertificationV2UploadQueue({
+    CertificationV2LocalRepository? local,
+    CertificationV2UploadRepository? upload,
+  }) : _local = local ?? CertificationV2LocalRepository(),
+       _upload = upload ?? CertificationV2UploadRepository();
+
+  final CertificationV2LocalRepository _local;
+  final CertificationV2UploadRepository _upload;
+
+  Future<CertificationV2QueueResult> pushReadyDrafts() async {
+    await _pollExistingBatches();
+    final drafts = await _local.readyDrafts();
+    if (drafts.isEmpty) return const CertificationV2QueueResult();
+    final groups = <String, List<Map<String, dynamic>>>{};
+    for (final draft in drafts) {
+      final key = '${draft['operation_id']}|${draft['registration_type']}';
+      groups.putIfAbsent(key, () => []).add(draft);
+    }
+    var submitted = 0;
+    var failed = 0;
+    for (final entries in groups.values) {
+      try {
+        final response = await _submitGroup(entries);
+        submitted += await _applyResponse(entries, response);
+      } catch (error) {
+        failed += entries.length;
+        for (final draft in entries) {
+          await _local.updateDraftStatus(
+            draft['client_item_id'] as String,
+            'RETRY',
+            errorDetail: error.toString(),
+          );
+        }
+      }
+    }
+    return CertificationV2QueueResult(submitted: submitted, failed: failed);
+  }
+
+  Future<void> _pollExistingBatches() async {
+    for (final upload in await _local.pendingUploads()) {
+      final batchId = upload['batch_id']?.toString();
+      if (batchId == null || batchId.isEmpty) continue;
+      try {
+        final response = await _poll(batchId, const {});
+        await _local.saveUpload(
+          clientBatchId: upload['client_batch_id'] as String,
+          operationId: upload['operation_id'] as String,
+          batchId: batchId,
+          status: '${response['status'] ?? 'PROCESSING'}',
+          response: response,
+        );
+        await _applyStandaloneResponse(response);
+      } catch (_) {
+        // Keep the stored server batch for a later poll; do not replay it.
+      }
+    }
+  }
+
+  Future<Map<String, dynamic>> _submitGroup(
+    List<Map<String, dynamic>> drafts,
+  ) async {
+    final first = drafts.first;
+    final clientBatchId = const Uuid().v4();
+    final body = {
+      'clientBatchId': clientBatchId,
+      'operationId': first['operation_id'],
+      'items': [
+        for (var index = 0; index < drafts.length; index++)
+          {
+            ...(drafts[index]['payload'] as Map<String, dynamic>),
+            'clientItemId': drafts[index]['client_item_id'],
+            'sequenceNo': index + 1,
+          },
+      ],
+    };
+    for (final draft in drafts) {
+      await _local.updateDraftStatus(
+        draft['client_item_id'] as String,
+        'PENDING',
+      );
+    }
+    final isProducer = first['registration_type'] == 'PRODUCER';
+    var response = isProducer
+        ? await _upload.submitProducer(body)
+        : await _upload.submitWarehouse(body);
+    final batchId = response['id']?.toString();
+    await _local.saveUpload(
+      clientBatchId: clientBatchId,
+      operationId: first['operation_id'] as String,
+      batchId: batchId,
+      status: '${response['status'] ?? 'RECEIVED'}',
+      response: response,
+    );
+    if (batchId != null) response = await _poll(batchId, response);
+    await _local.saveUpload(
+      clientBatchId: clientBatchId,
+      operationId: first['operation_id'] as String,
+      batchId: batchId,
+      status: '${response['status'] ?? 'PROCESSING'}',
+      response: response,
+    );
+    return response;
+  }
+
+  Future<Map<String, dynamic>> _poll(
+    String batchId,
+    Map<String, dynamic> response,
+  ) async {
+    for (var attempt = 0; attempt < 4; attempt++) {
+      final status = '${response['status'] ?? ''}';
+      if (status == 'PROCESSED' || status == 'PARTIAL' || status == 'FAILED') {
+        return response;
+      }
+      await Future<void>.delayed(const Duration(seconds: 2));
+      response = await _upload.status(batchId);
+    }
+    return response;
+  }
+
+  Future<int> _applyResponse(
+    List<Map<String, dynamic>> drafts,
+    Map<String, dynamic> response,
+  ) async {
+    final items = (response['items'] as List? ?? const []).whereType<Map>();
+    final byClientId = {
+      for (final item in items)
+        '${item['clientItemId']}': Map<String, dynamic>.from(item),
+    };
+    for (final draft in drafts) {
+      final item = byClientId[draft['client_item_id']];
+      final remoteStatus = '${item?['status'] ?? 'PENDING'}';
+      final localStatus = switch (remoteStatus) {
+        'APPLIED' => 'APPLIED',
+        'REJECTED' => 'REJECTED',
+        'NEEDS_REVIEW' => 'NEEDS_REVIEW',
+        'FAILED' => 'RETRY',
+        _ => 'PENDING',
+      };
+      await _local.updateDraftStatus(
+        draft['client_item_id'] as String,
+        localStatus,
+        errorDetail: item?['errorDetail']?.toString(),
+      );
+    }
+    return drafts.length;
+  }
+
+  Future<void> _applyStandaloneResponse(Map<String, dynamic> response) async {
+    final items = (response['items'] as List? ?? const []).whereType<Map>();
+    for (final rawItem in items) {
+      final item = Map<String, dynamic>.from(rawItem);
+      final clientItemId = item['clientItemId']?.toString();
+      if (clientItemId == null || clientItemId.isEmpty) continue;
+      final status = switch ('${item['status'] ?? 'PENDING'}') {
+        'APPLIED' => 'APPLIED',
+        'REJECTED' => 'REJECTED',
+        'NEEDS_REVIEW' => 'NEEDS_REVIEW',
+        'FAILED' => 'RETRY',
+        _ => 'PENDING',
+      };
+      await _local.updateDraftStatus(
+        clientItemId,
+        status,
+        errorDetail: item['errorDetail']?.toString(),
+      );
+    }
+  }
+}
+
+class CertificationV2QueueResult {
+  const CertificationV2QueueResult({this.submitted = 0, this.failed = 0});
+  final int submitted;
+  final int failed;
+}

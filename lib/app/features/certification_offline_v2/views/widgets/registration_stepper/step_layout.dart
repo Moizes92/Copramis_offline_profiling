@@ -37,7 +37,7 @@ class RegistrationStepBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListView(
-    padding: const EdgeInsets.all(20),
+    padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
     children: [
       Text(
         title,
@@ -78,7 +78,7 @@ class RegistrationNavigationBar extends StatelessWidget {
               onPressed: saving ? null : onSaveDraft,
               label: const Text('Save as draft'),
               type: ButtonType.outlined,
-              borderColor: AppColors.primary,
+              borderColor: Colors.grey,
               height: 52,
             ),
           ),
@@ -87,7 +87,7 @@ class RegistrationNavigationBar extends StatelessWidget {
             child: SharedButton(
               onPressed: onContinue,
               isLoading: saving,
-              label: Text(step == 3 ? 'Save for sync' : 'Continue'),
+              label: Text(step == 3 ? 'Submit for sync' : 'Continue'),
               height: 52,
             ),
           ),

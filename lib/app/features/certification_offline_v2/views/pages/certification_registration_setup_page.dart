@@ -188,7 +188,7 @@ class _CertificationRegistrationSetupPageState
   void _next() {
     if (!_isCurrentStepValid()) return;
     if (_step == 3) {
-      _saveDraft(closeAfterSave: true);
+      _saveDraft(status: 'READY_TO_SYNC', closeAfterSave: true);
       return;
     }
     _moveTo(_step + 1);
@@ -260,13 +260,17 @@ class _CertificationRegistrationSetupPageState
         documentsMissing;
   }
 
-  Future<void> _saveDraft({bool closeAfterSave = false}) async {
+  Future<void> _saveDraft({
+    String status = 'DRAFT',
+    bool closeAfterSave = false,
+  }) async {
     setState(() => _saving = true);
     _draftId = await _repository.saveDraft(
       operationId: widget.operation.id,
       registrationType: _isProducer ? 'PRODUCER' : 'WAREHOUSE_OWNER',
       payload: _payload(),
       clientItemId: _draftId,
+      status: status,
     );
     if (!mounted) return;
     setState(() => _saving = false);
@@ -274,7 +278,7 @@ class _CertificationRegistrationSetupPageState
       SnackBar(
         content: Text(
           closeAfterSave
-              ? 'Registration saved for sync.'
+              ? 'Registration is ready to sync.'
               : 'Draft saved on this device.',
         ),
       ),

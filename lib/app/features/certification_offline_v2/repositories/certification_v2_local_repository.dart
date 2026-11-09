@@ -99,6 +99,7 @@ class CertificationV2LocalRepository {
     required String registrationType,
     required Map<String, dynamic> payload,
     String? clientItemId,
+    String status = 'DRAFT',
   }) async {
     final database = await _database.database;
     final draftId = clientItemId ?? const Uuid().v4();
@@ -107,9 +108,74 @@ class CertificationV2LocalRepository {
       'operation_id': operationId,
       'registration_type': registrationType,
       'payload_json': jsonEncode(payload),
-      'status': 'DRAFT',
+      'status': status,
     }, conflictAlgorithm: ConflictAlgorithm.replace);
     return draftId;
+  }
+
+  Future<List<Map<String, dynamic>>> readyDrafts() async {
+    final database = await _database.database;
+    final rows = await database.query(
+      DbConstants.certificationV2Drafts,
+      where: 'status IN (?, ?)',
+      whereArgs: const ['READY_TO_SYNC', 'RETRY'],
+      orderBy: 'created_at ASC',
+    );
+    return rows
+        .map(
+          (row) => {
+            ...row,
+            'payload': jsonDecode(row['payload_json'] as String),
+          },
+        )
+        .toList();
+  }
+
+  Future<int> readyDraftCount() async => (await readyDrafts()).length;
+
+  Future<void> updateDraftStatus(
+    String clientItemId,
+    String status, {
+    String? errorDetail,
+  }) async {
+    final database = await _database.database;
+    await database.update(
+      DbConstants.certificationV2Drafts,
+      {
+        'status': status,
+        'error_detail': errorDetail,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      },
+      where: 'client_item_id = ?',
+      whereArgs: [clientItemId],
+    );
+  }
+
+  Future<void> saveUpload({
+    required String clientBatchId,
+    required String operationId,
+    required String status,
+    String? batchId,
+    Map<String, dynamic>? response,
+  }) async {
+    final database = await _database.database;
+    await database.insert(DbConstants.certificationV2Uploads, {
+      'client_batch_id': clientBatchId,
+      'operation_id': operationId,
+      'batch_id': batchId,
+      'status': status,
+      if (response != null) 'response_json': jsonEncode(response),
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  Future<List<Map<String, dynamic>>> pendingUploads() async {
+    final database = await _database.database;
+    return database.query(
+      DbConstants.certificationV2Uploads,
+      where: 'batch_id IS NOT NULL AND status IN (?, ?)',
+      whereArgs: const ['RECEIVED', 'PROCESSING'],
+    );
   }
 
   Future<void> markDraftRejected({

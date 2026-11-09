@@ -11,6 +11,8 @@ import 'package:copramis_tool/app/core/providers/sync_providers.dart';
 import 'package:copramis_tool/app/core/providers/data_providers.dart'
     as core_data;
 import 'package:copramis_tool/app/features/dashboard/providers/dashboard_providers.dart';
+import 'package:copramis_tool/app/features/certification_offline_v2/providers/certification_v2_upload_providers.dart';
+import 'package:copramis_tool/app/features/certification_offline_v2/repositories/certification_v2_upload_queue.dart';
 import 'package:copramis_tool/app/features/grower_registration/providers/registration_data_providers.dart';
 import 'package:copramis_tool/app/core/services/navigation/error_lock_guard.dart';
 import 'package:copramis_tool/app/features/error_resolution/providers/error_resolution_providers.dart';
@@ -31,7 +33,8 @@ class DashboardSyncSection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final syncState = ref.watch(syncStateProvider);
     final pendingAsync = ref.watch(pendingCountProvider);
-    final pendingCount = pendingAsync.value ?? 0;
+    final v2ReadyAsync = ref.watch(certificationV2ReadyDraftCountProvider);
+    final pendingCount = (pendingAsync.value ?? 0) + (v2ReadyAsync.value ?? 0);
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -288,6 +291,26 @@ class DashboardSyncSection extends ConsumerWidget {
 
     try {
       String? agentId;
+      final readyV2 = await ref.read(
+        certificationV2ReadyDraftCountProvider.future,
+      );
+      CertificationV2QueueResult? v2Result;
+      if (readyV2 > 0) {
+        notifier.updateProgress('Uploading ready offline registrations...', 20);
+        v2Result = await CertificationV2UploadQueue().pushReadyDrafts();
+        ref.invalidate(certificationV2ReadyDraftCountProvider);
+      }
+      final legacyReady = await ref.read(pendingCountProvider.future);
+      if (legacyReady == 0) {
+        final message = v2Result == null
+            ? 'Nothing to sync.'
+            : v2Result.failed == 0
+            ? '${v2Result.submitted} registration(s) submitted for processing.'
+            : '${v2Result.submitted} submitted; ${v2Result.failed} kept for retry.';
+        notifier.endSync(message: message);
+        pushNotifier.endSync(message: message);
+        return;
+      }
       if (EnvironmentConfig.isPortalRealm) {
         final userId = await SecureStorageService().getUserId();
         if (userId == null || userId.isEmpty) {

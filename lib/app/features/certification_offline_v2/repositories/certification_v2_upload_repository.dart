@@ -7,7 +7,7 @@ import 'package:copramis_tool/app/core/services/storage/secure_storage_service.d
 
 class CertificationV2UploadRepository {
   CertificationV2UploadRepository({http.Client? client})
-      : _client = client ?? http.Client();
+    : _client = client ?? http.Client();
 
   final http.Client _client;
   final _storage = SecureStorageService();
@@ -24,9 +24,13 @@ class CertificationV2UploadRepository {
 
   Future<Map<String, dynamic>> status(String batchId) async {
     final token = await _storage.ensureValidToken();
+    final userId = await _storage.getUserId();
     final response = await _client.get(
       Uri.parse('$_base/uploads/$batchId'),
-      headers: {'Authorization': 'Bearer $token'},
+      headers: {
+        'Authorization': 'Bearer $token',
+        if (userId != null && userId.isNotEmpty) 'X-User-Id': userId,
+      },
     );
     return _decode(response, const [200]);
   }
@@ -36,9 +40,14 @@ class CertificationV2UploadRepository {
     Map<String, dynamic> body,
   ) async {
     final token = await _storage.ensureValidToken();
+    final userId = await _storage.getUserId();
     final response = await _client.post(
       Uri.parse(url),
-      headers: {'Authorization': 'Bearer $token', 'Content-Type': 'application/json'},
+      headers: {
+        'Authorization': 'Bearer $token',
+        'Content-Type': 'application/json',
+        if (userId != null && userId.isNotEmpty) 'X-User-Id': userId,
+      },
       body: jsonEncode(body),
     );
     return _decode(response, const [200, 202]);
