@@ -30,26 +30,44 @@ class RegistrationStepBody extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.child,
+    this.titleAlignment = TextAlign.start,
+    this.titleFontSize = 24,
   });
   final String title;
   final String subtitle;
   final Widget child;
+  final TextAlign titleAlignment;
+  final double titleFontSize;
 
   @override
-  Widget build(BuildContext context) => ListView(
-    padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
-    children: [
-      Text(
-        title,
-        style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
+  Widget build(BuildContext context) => CustomScrollView(
+    slivers: [
+      SliverPadding(
+        padding: const EdgeInsets.fromLTRB(28, 20, 28, 28),
+        sliver: SliverList(
+          delegate: SliverChildListDelegate.fixed([
+            Text(
+              title,
+              textAlign: titleAlignment,
+              style: TextStyle(
+                fontSize: titleFontSize,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              subtitle,
+              textAlign: titleAlignment,
+              style: const TextStyle(
+                color: AppTheme.textSecondary,
+                height: 1.35,
+              ),
+            ),
+            const SizedBox(height: 24),
+            child,
+          ]),
+        ),
       ),
-      const SizedBox(height: 8),
-      Text(
-        subtitle,
-        style: const TextStyle(color: AppTheme.textSecondary, height: 1.35),
-      ),
-      const SizedBox(height: 24),
-      child,
     ],
   );
 }

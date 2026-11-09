@@ -34,8 +34,10 @@ class RegistrationAccountStep extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => RegistrationStepBody(
-    title: 'Account',
+    title: 'Account details',
     subtitle: 'Does this $subject already have a COPRA Portal account?',
+    titleAlignment: TextAlign.center,
+    titleFontSize: 20,
     child: Column(
       children: [
         BinaryRegistrationChoice(
@@ -46,11 +48,55 @@ class RegistrationAccountStep extends StatelessWidget {
         ),
         const SizedBox(height: 20),
         if (hasAccount) ...[
-          CustomTextField(controller: username, labelText: 'Username'),
+          CustomTextField(
+            controller: username,
+            labelText: 'Username',
+            prefixIcon: const Icon(Icons.person_outline),
+          ),
           const RegistrationHelperText(
             'The username will be verified when this registration syncs.',
           ),
         ] else ...[
+          CustomTextField(
+            controller: phone,
+            keyboardType: TextInputType.phone,
+            labelText: 'Phone number',
+            hintText: 'Enter phone number',
+            prefixIcon: const Icon(Icons.phone_outlined),
+          ),
+          const SizedBox(height: 14),
+          CustomTextField(
+            controller: firstName,
+            labelText: 'First name',
+            hintText: 'Enter first name',
+            prefixIcon: const Icon(Icons.person_outline),
+            keyboardType: TextInputType.name,
+          ),
+          const SizedBox(height: 14),
+          CustomTextField(
+            controller: middleName,
+            labelText: 'Middle name (optional)',
+            hintText: 'Enter middle name',
+            prefixIcon: const Icon(Icons.person_outline),
+            keyboardType: TextInputType.name,
+          ),
+          const SizedBox(height: 14),
+          CustomTextField(
+            controller: lastName,
+            labelText: 'Last name',
+            hintText: 'Enter last name',
+            prefixIcon: const Icon(Icons.person_outline),
+            keyboardType: TextInputType.name,
+          ),
+          const SizedBox(height: 14),
+          CustomTextField(
+            controller: email,
+            keyboardType: TextInputType.emailAddress,
+            labelText: 'Email address',
+            hintText: 'Enter email address',
+            prefixIcon: const Icon(Icons.email_outlined),
+          ),
+          const SizedBox(height: 14),
           StandardDropdownMenu(
             label: 'Identity type',
             hintText: 'Select identity type',
@@ -65,27 +111,8 @@ class RegistrationAccountStep extends StatelessWidget {
           CustomTextField(
             controller: identityValue,
             labelText: '$identityType number',
-          ),
-          const SizedBox(height: 14),
-          CustomTextField(controller: firstName, labelText: 'First name'),
-          const SizedBox(height: 14),
-          CustomTextField(
-            controller: middleName,
-            labelText: 'Middle name (optional)',
-          ),
-          const SizedBox(height: 14),
-          CustomTextField(controller: lastName, labelText: 'Last name'),
-          const SizedBox(height: 14),
-          CustomTextField(
-            controller: email,
-            keyboardType: TextInputType.emailAddress,
-            labelText: 'Email address',
-          ),
-          const SizedBox(height: 14),
-          CustomTextField(
-            controller: phone,
-            keyboardType: TextInputType.phone,
-            labelText: 'Phone number',
+            hintText: 'Enter $identityType number',
+            prefixIcon: const Icon(Icons.badge_outlined),
           ),
           const RegistrationHelperText(
             'The account is provisioned securely when this registration syncs.',
