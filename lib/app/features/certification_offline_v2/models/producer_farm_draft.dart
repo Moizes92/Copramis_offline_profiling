@@ -1,0 +1,61 @@
+/// A locally captured v2 farm. The map matches `ProducerPatch.farms` on sync.
+class ProducerFarmDraft {
+  const ProducerFarmDraft({
+    required this.name,
+    required this.wardId,
+    required this.areaValue,
+    required this.areaUnit,
+    required this.landTenureCode,
+    required this.cropIds,
+    this.villageId,
+    this.cultivatedAreaValue,
+    this.landTenureOther,
+    this.boundaryPoints = const [],
+  });
+
+  final String name;
+  final String wardId;
+  final String? villageId;
+  final double areaValue;
+  final String areaUnit;
+  final double? cultivatedAreaValue;
+  final String landTenureCode;
+  final String? landTenureOther;
+  final List<String> cropIds;
+  final List<Map<String, double>> boundaryPoints;
+
+  Map<String, dynamic> toPayload() => {
+    'changeAction': 'ADD',
+    'includeInRegistration': true,
+    'farmName': name,
+    'location': {
+      'wardId': wardId,
+      if (villageId != null) 'villageId': villageId,
+      if (boundaryPoints.isNotEmpty)
+        'boundaryGeoJson': {
+          'type': 'Polygon',
+          'coordinates': [
+            [
+              ...boundaryPoints.map(
+                (point) => [point['longitude'], point['latitude']],
+              ),
+              [
+                boundaryPoints.first['longitude'],
+                boundaryPoints.first['latitude'],
+              ],
+            ],
+          ],
+        },
+    },
+    if (boundaryPoints.isNotEmpty) 'boundaryCaptureMethod': 'GPS_TRACE',
+    'landTenureCode': landTenureCode,
+    if (landTenureCode == 'OTHER' && landTenureOther != null)
+      'landTenureOther': landTenureOther,
+    'areaValue': areaValue,
+    'areaUnit': areaUnit,
+    if (cultivatedAreaValue != null) 'cultivatedAreaValue': cultivatedAreaValue,
+    'crops': [
+      for (final cropId in cropIds) {'cropId': cropId, 'changeAction': 'ADD'},
+    ],
+  };
+}

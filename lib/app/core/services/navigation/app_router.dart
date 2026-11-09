@@ -4,9 +4,7 @@ import 'package:copramis_tool/app/core/views/pages/splash_page.dart';
 import 'package:copramis_tool/app/features/auth/views/pages/login_page.dart';
 import 'package:copramis_tool/app/features/dashboard/views/pages/dashboard_page.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/views/pages/certification_registration_setup_page.dart';
-import 'package:copramis_tool/app/features/certification_offline_v2/views/pages/certification_registration_form_page.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/models/offline_operation.dart';
-import 'package:copramis_tool/app/features/certification_offline_v2/models/certification_registration_setup.dart';
 import 'package:copramis_tool/app/features/grower_registration/views/pages/grower_registration_page.dart';
 import 'package:copramis_tool/app/features/stock_traceability/models/stock_models.dart';
 import 'package:copramis_tool/app/features/stock_traceability/views/pages/stock_add_event_page.dart';
@@ -33,8 +31,6 @@ abstract class Routes {
   static const String dashboard = '/dashboard';
   static const String certificationRegistrationSetup =
       '/certification-registration-setup';
-  static const String certificationRegistrationForm =
-      '/certification-registration-form';
   static const String stockDashboard = '/stock-dashboard';
   static const String stockTracing = '/stock-tracing';
   static const String stockEventRecords = '/stock-event-records';
@@ -101,13 +97,6 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         name: 'certification-registration-setup',
         builder: (context, state) => CertificationRegistrationSetupPage(
           operation: state.extra as OfflineOperation,
-        ),
-      ),
-      GoRoute(
-        path: Routes.certificationRegistrationForm,
-        name: 'certification-registration-form',
-        builder: (context, state) => CertificationRegistrationFormPage(
-          setup: state.extra as CertificationRegistrationSetup,
         ),
       ),
       GoRoute(

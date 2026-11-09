@@ -10,7 +10,7 @@ import 'package:uuid/uuid.dart';
 /// It never reads or writes traceability tables.
 class CertificationV2LocalRepository {
   CertificationV2LocalRepository({DatabaseService? database})
-      : _database = database ?? DatabaseService();
+    : _database = database ?? DatabaseService();
 
   final DatabaseService _database;
 
@@ -39,9 +39,11 @@ class CertificationV2LocalRepository {
       orderBy: 'name COLLATE NOCASE',
     );
     return rows
-        .map((row) => OfflineOperation.fromJson(
-              jsonDecode(row['raw_json'] as String) as Map<String, dynamic>,
-            ))
+        .map(
+          (row) => OfflineOperation.fromJson(
+            jsonDecode(row['raw_json'] as String) as Map<String, dynamic>,
+          ),
+        )
         .toList();
   }
 
@@ -51,15 +53,11 @@ class CertificationV2LocalRepository {
     required dynamic payload,
   }) async {
     final database = await _database.database;
-    await database.insert(
-      DbConstants.certificationV2ReferenceData,
-      {
-        'operation_id': operationId,
-        'kind': kind,
-        'payload_json': jsonEncode(payload),
-      },
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+    await database.insert(DbConstants.certificationV2ReferenceData, {
+      'operation_id': operationId,
+      'kind': kind,
+      'payload_json': jsonEncode(payload),
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   Future<bool> isOperationReady(String operationId) async {
@@ -71,8 +69,29 @@ class CertificationV2LocalRepository {
       whereArgs: [operationId],
     );
     final kinds = rows.map((row) => row['kind']).toSet();
-    return const {'field-specs', 'crops', 'locations', 'amcos', 'documents'}
-        .every(kinds.contains);
+    return const {
+      'field-specs',
+      'crops',
+      'locations',
+      'amcos',
+      'documents',
+    }.every(kinds.contains);
+  }
+
+  Future<dynamic> loadReferenceData({
+    required String operationId,
+    required String kind,
+  }) async {
+    final database = await _database.database;
+    final rows = await database.query(
+      DbConstants.certificationV2ReferenceData,
+      columns: ['payload_json'],
+      where: 'operation_id = ? AND kind = ?',
+      whereArgs: [operationId, kind],
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    return jsonDecode(rows.single['payload_json'] as String);
   }
 
   Future<void> saveDraft({
@@ -112,10 +131,12 @@ class CertificationV2LocalRepository {
       orderBy: 'updated_at DESC',
     );
     return rows
-        .map((row) => {
-              ...row,
-              'payload': jsonDecode(row['payload_json'] as String),
-            })
+        .map(
+          (row) => {
+            ...row,
+            'payload': jsonDecode(row['payload_json'] as String),
+          },
+        )
         .toList();
   }
 }
