@@ -59,12 +59,12 @@ class RegistrationNavigationBar extends StatelessWidget {
     super.key,
     required this.step,
     required this.saving,
-    required this.onBack,
+    required this.onSaveDraft,
     required this.onContinue,
   });
   final int step;
   final bool saving;
-  final VoidCallback? onBack;
+  final VoidCallback onSaveDraft;
   final VoidCallback onContinue;
 
   @override
@@ -73,16 +73,16 @@ class RegistrationNavigationBar extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
       child: Row(
         children: [
-          if (onBack != null)
-            SharedButton(
-              onPressed: onBack,
-              label: const Text('Back'),
+          Expanded(
+            child: SharedButton(
+              onPressed: saving ? null : onSaveDraft,
+              label: const Text('Save as draft'),
               type: ButtonType.outlined,
-              width: 96,
+              borderColor: AppColors.primary,
               height: 52,
-              borderColor: AppColors.border,
             ),
-          if (onBack != null) const SizedBox(width: 12),
+          ),
+          const SizedBox(width: 12),
           Expanded(
             child: SharedButton(
               onPressed: onContinue,

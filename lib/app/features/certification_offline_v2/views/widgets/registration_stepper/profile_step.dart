@@ -23,6 +23,7 @@ class RegistrationProfileStep extends StatelessWidget {
     required this.businessName,
     required this.tradingName,
     required this.tinNumber,
+    required this.ninNumber,
     required this.brelaNumber,
     required this.email,
     required this.phone,
@@ -54,6 +55,7 @@ class RegistrationProfileStep extends StatelessWidget {
   final TextEditingController businessName;
   final TextEditingController tradingName;
   final TextEditingController tinNumber;
+  final TextEditingController ninNumber;
   final TextEditingController brelaNumber;
   final TextEditingController email;
   final TextEditingController phone;
@@ -155,10 +157,7 @@ class RegistrationProfileStep extends StatelessWidget {
           const SizedBox(height: 14),
           CustomTextField(controller: tinNumber, labelText: 'TIN number'),
           const SizedBox(height: 14),
-          CustomTextField(
-            controller: brelaNumber,
-            labelText: 'BRELA number (optional)',
-          ),
+          CustomTextField(controller: brelaNumber, labelText: 'BRELA number'),
         ] else ...[
           CustomTextField(controller: firstName, labelText: 'First name'),
           const SizedBox(height: 14),
@@ -166,6 +165,9 @@ class RegistrationProfileStep extends StatelessWidget {
           if (hasTin) ...[
             const SizedBox(height: 14),
             CustomTextField(controller: tinNumber, labelText: 'TIN number'),
+          ] else ...[
+            const SizedBox(height: 14),
+            CustomTextField(controller: ninNumber, labelText: 'NIDA number'),
           ],
         ],
         const SizedBox(height: 14),

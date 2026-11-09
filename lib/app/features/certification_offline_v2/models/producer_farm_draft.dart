@@ -7,6 +7,7 @@ class ProducerFarmDraft {
     required this.areaUnit,
     required this.landTenureCode,
     required this.cropIds,
+    this.locationIds = const {},
     this.villageId,
     this.cultivatedAreaValue,
     this.landTenureOther,
@@ -22,6 +23,7 @@ class ProducerFarmDraft {
   final String landTenureCode;
   final String? landTenureOther;
   final List<String> cropIds;
+  final Map<String, dynamic> locationIds;
   final List<Map<String, double>> boundaryPoints;
 
   Map<String, dynamic> toPayload() => {
@@ -29,6 +31,7 @@ class ProducerFarmDraft {
     'includeInRegistration': true,
     'farmName': name,
     'location': {
+      ...locationIds,
       'wardId': wardId,
       if (villageId != null) 'villageId': villageId,
       if (boundaryPoints.isNotEmpty)

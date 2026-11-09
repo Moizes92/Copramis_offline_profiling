@@ -88,6 +88,7 @@ class _ProducerFarmStepState extends State<ProducerFarmStep> {
           ? _landTenureOther.text.trim()
           : null,
       cropIds: _cropIds,
+      locationIds: _locationIds,
       boundaryPoints: [
         for (final point in _boundary)
           {'latitude': point.latitude, 'longitude': point.longitude},
@@ -95,6 +96,17 @@ class _ProducerFarmStepState extends State<ProducerFarmStep> {
     );
     widget.onChanged([...widget.farms, farm]);
     _reset();
+  }
+
+  Map<String, dynamic> get _locationIds {
+    final village = _villagesForWard.where((item) => item.id == _villageId);
+    if (village.isEmpty) return const {};
+    final data = village.first.data;
+    return {
+      'regionId': data['regionId'],
+      'districtId': data['districtId'],
+      'councilId': data['councilId'],
+    };
   }
 
   void _reset() => setState(() {

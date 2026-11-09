@@ -34,6 +34,10 @@ class _CertificationRegistrationSetupPageState
   final _username = TextEditingController();
   final _accountEmail = TextEditingController();
   final _accountPhone = TextEditingController();
+  final _accountIdentityValue = TextEditingController();
+  final _accountFirstName = TextEditingController();
+  final _accountMiddleName = TextEditingController();
+  final _accountLastName = TextEditingController();
   final _identityNumber = TextEditingController();
   final _fullName = TextEditingController();
   final _profilePhone = TextEditingController();
@@ -41,6 +45,7 @@ class _CertificationRegistrationSetupPageState
   final _businessName = TextEditingController();
   final _tradingName = TextEditingController();
   final _tinNumber = TextEditingController();
+  final _ninNumber = TextEditingController();
   final _brelaNumber = TextEditingController();
   final _profileEmail = TextEditingController();
   final _alternatePhone = TextEditingController();
@@ -55,12 +60,14 @@ class _CertificationRegistrationSetupPageState
   bool _hasProfile = false;
   bool _saving = false;
   String _identityType = 'NIDA';
+  String _accountIdentityType = 'NIN';
   String _partyType = 'INDIVIDUAL';
   bool _hasTin = false;
   String? _wardId;
   String? _profileWardId;
   String? _profileVillageId;
   String? _amcosId;
+  bool _belongsToAmcos = false;
   List<RegistrationReferenceOption> _amcos = const [];
   List<RegistrationReferenceOption> _dynamicFields = const [];
   List<RegistrationReferenceOption> _crops = const [];
@@ -68,6 +75,7 @@ class _CertificationRegistrationSetupPageState
   List<ProducerFarmDraft> _farms = const [];
   List<PartyDocumentRequirement> _documents = const [];
   Map<String, FileUploadResult?> _documentFiles = const {};
+  String? _draftId;
 
   bool get _isProducer =>
       widget.operation.registrationType == OfflineRegistrationType.producer;
@@ -180,13 +188,11 @@ class _CertificationRegistrationSetupPageState
   void _next() {
     if (!_isCurrentStepValid()) return;
     if (_step == 3) {
-      _saveDraft();
+      _saveDraft(closeAfterSave: true);
       return;
     }
     _moveTo(_step + 1);
   }
-
-  void _back() => _moveTo(_step - 1);
 
   void _moveTo(int target) {
     setState(() => _step = target);
@@ -203,15 +209,18 @@ class _CertificationRegistrationSetupPageState
       0 =>
         _hasAccount
             ? _username.text.trim().isEmpty
-            : _username.text.trim().isEmpty ||
-                  _accountEmail.text.trim().isEmpty ||
-                  _accountPhone.text.trim().isEmpty,
+            : _accountIdentityValue.text.trim().isEmpty ||
+                  _accountFirstName.text.trim().isEmpty ||
+                  _accountLastName.text.trim().isEmpty ||
+                  (_accountEmail.text.trim().isEmpty &&
+                      _accountPhone.text.trim().isEmpty),
       1 =>
         _hasProfile ? _identityNumber.text.trim().isEmpty : _newProfileMissing,
       2 =>
         _isProducer
             ? _farms.isEmpty
             : _wardId == null || _siteName.text.trim().isEmpty,
+      3 => _isProducer && _belongsToAmcos && _amcosId == null,
       _ => false,
     };
     if (!missing) return true;
@@ -239,38 +248,55 @@ class _CertificationRegistrationSetupPageState
           _businessName.text.trim().isEmpty ||
           _tradingName.text.trim().isEmpty ||
           _tinNumber.text.trim().isEmpty ||
+          _brelaNumber.text.trim().isEmpty ||
           documentsMissing;
     }
     return commonMissing ||
         _fullName.text.trim().isEmpty ||
         _lastName.text.trim().isEmpty ||
-        (_hasTin && _tinNumber.text.trim().isEmpty) ||
+        (_hasTin
+            ? _tinNumber.text.trim().isEmpty
+            : _ninNumber.text.trim().isEmpty) ||
         documentsMissing;
   }
 
-  Future<void> _saveDraft() async {
+  Future<void> _saveDraft({bool closeAfterSave = false}) async {
     setState(() => _saving = true);
-    await _repository.saveDraft(
+    _draftId = await _repository.saveDraft(
       operationId: widget.operation.id,
       registrationType: _isProducer ? 'PRODUCER' : 'WAREHOUSE_OWNER',
       payload: _payload(),
+      clientItemId: _draftId,
     );
     if (!mounted) return;
     setState(() => _saving = false);
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Registration saved for sync.')),
+      SnackBar(
+        content: Text(
+          closeAfterSave
+              ? 'Registration saved for sync.'
+              : 'Draft saved on this device.',
+        ),
+      ),
     );
-    Navigator.pop(context);
+    if (closeAfterSave) Navigator.pop(context);
   }
 
   Map<String, dynamic> _payload() => {
     'operationId': widget.operation.id,
+    'accountStatus': _hasAccount ? 'EXISTS' : 'NEW',
     'account': {
-      'existing': _hasAccount,
-      'username': _username.text.trim(),
-      if (!_hasAccount) 'email': _accountEmail.text.trim(),
-      if (!_hasAccount) 'phone': _accountPhone.text.trim(),
-      if (!_hasAccount) 'provisioning': 'INVITE_ON_SYNC',
+      if (_hasAccount) 'username': _username.text.trim(),
+      if (!_hasAccount) 'identityType': _accountIdentityType,
+      if (!_hasAccount) 'identityValue': _accountIdentityValue.text.trim(),
+      if (!_hasAccount) 'firstName': _accountFirstName.text.trim(),
+      if (!_hasAccount && _accountMiddleName.text.trim().isNotEmpty)
+        'middleName': _accountMiddleName.text.trim(),
+      if (!_hasAccount) 'lastName': _accountLastName.text.trim(),
+      if (!_hasAccount && _accountPhone.text.trim().isNotEmpty)
+        'phone': _accountPhone.text.trim(),
+      if (!_hasAccount && _accountEmail.text.trim().isNotEmpty)
+        'email': _accountEmail.text.trim(),
     },
     if (_hasProfile) 'partyIdentifiers': _partyIdentifiers,
     if (!_hasProfile) 'party': _newPartyPayload,
@@ -279,17 +305,19 @@ class _CertificationRegistrationSetupPageState
       'producer': {
         'totalAreaAcres': _totalAreaAcres,
         'farms': _farms.map((farm) => farm.toPayload()).toList(),
+        'belongsToAmcos': _belongsToAmcos,
+        if (_belongsToAmcos) 'primaryAmcosId': _amcosId,
       }
     else
       'warehouse': {
         'name': _siteName.text.trim(),
         'activities': _cropsOrActivities.text.trim(),
       },
-    if (_amcosId != null) 'amcosId': _amcosId,
-    'dynamicFields': {
+    'attributes': [
       for (final entry in _dynamicControllers.entries)
-        entry.key: entry.value.text.trim(),
-    },
+        if (entry.value.text.trim().isNotEmpty)
+          {'fieldCode': entry.key, 'valueText': entry.value.text.trim()},
+    ],
     'operationDetails': _operationNotes.text.trim(),
     'validationState': 'PENDING_SYNC_VALIDATION',
   };
@@ -297,7 +325,8 @@ class _CertificationRegistrationSetupPageState
   Map<String, dynamic> get _partyIdentifiers => {
     if (_identityType == 'NIDA') 'nin': _identityNumber.text.trim(),
     if (_identityType == 'TIN') 'tinNumber': _identityNumber.text.trim(),
-    if (_identityType == 'BRELA') 'brelaNumber': _identityNumber.text.trim(),
+    if (_identityType == 'BRELA')
+      'businessRegistrationNumber': _identityNumber.text.trim(),
   };
 
   Map<String, dynamic> get _newPartyPayload => {
@@ -318,6 +347,7 @@ class _CertificationRegistrationSetupPageState
     'physicalAddress': _profileAddress.text.trim(),
     ..._profileLocation,
     if (_hasTin) 'tinNumber': _tinNumber.text.trim(),
+    if (!_hasTin) 'nin': _ninNumber.text.trim(),
     'documents': _partyDocuments,
   };
 
@@ -365,6 +395,10 @@ class _CertificationRegistrationSetupPageState
       _username,
       _accountEmail,
       _accountPhone,
+      _accountIdentityValue,
+      _accountFirstName,
+      _accountMiddleName,
+      _accountLastName,
       _identityNumber,
       _fullName,
       _profilePhone,
@@ -372,6 +406,7 @@ class _CertificationRegistrationSetupPageState
       _businessName,
       _tradingName,
       _tinNumber,
+      _ninNumber,
       _brelaNumber,
       _profileEmail,
       _alternatePhone,
@@ -408,7 +443,7 @@ class _CertificationRegistrationSetupPageState
           RegistrationNavigationBar(
             step: _step,
             saving: _saving,
-            onBack: _step == 0 ? null : _back,
+            onSaveDraft: _saveDraft,
             onContinue: _next,
           ),
         ],
@@ -422,7 +457,14 @@ class _CertificationRegistrationSetupPageState
     username: _username,
     email: _accountEmail,
     phone: _accountPhone,
+    identityType: _accountIdentityType,
+    identityValue: _accountIdentityValue,
+    firstName: _accountFirstName,
+    middleName: _accountMiddleName,
+    lastName: _accountLastName,
     onChoiceChanged: (value) => setState(() => _hasAccount = value),
+    onIdentityTypeChanged: (value) =>
+        setState(() => _accountIdentityType = value),
   );
   Widget _profileStep() => RegistrationProfileStep(
     subject: _subject,
@@ -437,6 +479,7 @@ class _CertificationRegistrationSetupPageState
     businessName: _businessName,
     tradingName: _tradingName,
     tinNumber: _tinNumber,
+    ninNumber: _ninNumber,
     brelaNumber: _brelaNumber,
     email: _profileEmail,
     phone: _profilePhone,
@@ -483,6 +526,11 @@ class _CertificationRegistrationSetupPageState
     dynamicFields: _dynamicFields,
     dynamicControllers: _dynamicControllers,
     notes: _operationNotes,
+    belongsToAmcos: _belongsToAmcos,
     onAmcosChanged: (value) => setState(() => _amcosId = value),
+    onBelongsToAmcosChanged: (value) => setState(() {
+      _belongsToAmcos = value;
+      if (!value) _amcosId = null;
+    }),
   );
 }

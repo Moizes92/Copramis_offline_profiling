@@ -94,19 +94,22 @@ class CertificationV2LocalRepository {
     return jsonDecode(rows.single['payload_json'] as String);
   }
 
-  Future<void> saveDraft({
+  Future<String> saveDraft({
     required String operationId,
     required String registrationType,
     required Map<String, dynamic> payload,
+    String? clientItemId,
   }) async {
     final database = await _database.database;
+    final draftId = clientItemId ?? const Uuid().v4();
     await database.insert(DbConstants.certificationV2Drafts, {
-      'client_item_id': const Uuid().v4(),
+      'client_item_id': draftId,
       'operation_id': operationId,
       'registration_type': registrationType,
       'payload_json': jsonEncode(payload),
       'status': 'DRAFT',
-    });
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+    return draftId;
   }
 
   Future<void> markDraftRejected({

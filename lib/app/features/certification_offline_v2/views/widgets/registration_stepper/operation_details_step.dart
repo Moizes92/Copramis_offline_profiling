@@ -1,5 +1,7 @@
 import 'package:copramis_tool/app/features/certification_offline_v2/views/widgets/registration_stepper/reference_option.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/views/widgets/registration_stepper/step_layout.dart';
+import 'package:copramis_tool/app/shared/widgets/forms/custom_text_field.dart';
+import 'package:copramis_tool/app/shared/widgets/forms/standard_dropdown_menu.dart';
 import 'package:flutter/material.dart';
 
 class RegistrationOperationDetailsStep extends StatelessWidget {
@@ -11,7 +13,9 @@ class RegistrationOperationDetailsStep extends StatelessWidget {
     required this.dynamicFields,
     required this.dynamicControllers,
     required this.notes,
+    required this.belongsToAmcos,
     required this.onAmcosChanged,
+    required this.onBelongsToAmcosChanged,
   });
   final String operationName;
   final List<RegistrationReferenceOption> amcos;
@@ -19,7 +23,9 @@ class RegistrationOperationDetailsStep extends StatelessWidget {
   final List<RegistrationReferenceOption> dynamicFields;
   final Map<String, TextEditingController> dynamicControllers;
   final TextEditingController notes;
+  final bool belongsToAmcos;
   final ValueChanged<String?> onAmcosChanged;
+  final ValueChanged<bool> onBelongsToAmcosChanged;
 
   @override
   Widget build(BuildContext context) => RegistrationStepBody(
@@ -28,34 +34,41 @@ class RegistrationOperationDetailsStep extends StatelessWidget {
     child: Column(
       children: [
         if (amcos.isNotEmpty) ...[
-          DropdownButtonFormField<String>(
-            initialValue: amcosId,
-            decoration: const InputDecoration(labelText: 'AMCOS'),
-            items: amcos
-                .map(
-                  (item) =>
-                      DropdownMenuItem(value: item.id, child: Text(item.label)),
-                )
-                .toList(),
-            onChanged: onAmcosChanged,
+          BinaryRegistrationChoice(
+            value: belongsToAmcos,
+            yes: 'This producer belongs to an AMCOS',
+            no: 'Leave unchecked when the producer is not an AMCOS member.',
+            onChanged: onBelongsToAmcosChanged,
           ),
           const SizedBox(height: 14),
+          if (belongsToAmcos) ...[
+            StandardDropdownMenu(
+              label: 'Primary AMCOS',
+              hintText: 'Select AMCOS',
+              initialSelection: amcosId,
+              options: amcos
+                  .map(
+                    (item) => DropdownOption(value: item.id, label: item.label),
+                  )
+                  .toList(),
+              onSelected: onAmcosChanged,
+            ),
+            const SizedBox(height: 14),
+          ],
         ],
         ...dynamicFields.expand(
           (field) => [
-            TextField(
+            CustomTextField(
               controller: dynamicControllers[field.id],
-              decoration: InputDecoration(labelText: field.label),
+              labelText: field.label,
             ),
             const SizedBox(height: 14),
           ],
         ),
-        TextField(
+        CustomTextField(
           controller: notes,
           maxLines: 4,
-          decoration: const InputDecoration(
-            labelText: 'Additional operation details (optional)',
-          ),
+          labelText: 'Additional operation details (optional)',
         ),
         const SizedBox(height: 20),
         const RegistrationHelperText(
