@@ -18,16 +18,79 @@ import 'package:copramis_tool/app/shared/widgets/modals/modal_sheet.dart';
 import 'package:copramis_tool/app/shared/widgets/modals/failed_sync_bottom_sheet.dart';
 import 'package:copramis_tool/app/shared/widgets/app_drawer.dart';
 import 'package:copramis_tool/app/shared/widgets/workspace_switch_sheet.dart';
+import 'package:copramis_tool/app/core/services/storage/secure_storage_service.dart';
+import 'package:copramis_tool/app/features/certification_offline_v2/models/offline_operation.dart';
+import 'package:copramis_tool/app/features/certification_offline_v2/repositories/certification_v2_local_repository.dart';
+import 'package:copramis_tool/app/features/certification_offline_v2/repositories/certification_v2_sync_repository.dart';
+import 'package:copramis_tool/app/features/certification_offline_v2/views/widgets/certification_operation_sync_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 /// Main Dashboard Page for Grower Profiling
-class DashboardPage extends ConsumerWidget {
+class DashboardPage extends ConsumerStatefulWidget {
   const DashboardPage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<DashboardPage> createState() => _DashboardPageState();
+}
+
+class _DashboardPageState extends ConsumerState<DashboardPage> {
+  final _storage = SecureStorageService();
+  final _localOperations = CertificationV2LocalRepository();
+  final _syncRepository = CertificationV2SyncRepository();
+  OfflineOperation? _certificationOperation;
+  bool _initialOperationSheetShown = false;
+
+  @override
+  void initState() {
+    super.initState();
+    certificationOperationChanged.addListener(_restoreCertificationOperation);
+    if (EnvironmentConfig.isPortalRealm) {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _openInitialOperationSheet(),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    certificationOperationChanged.removeListener(
+      _restoreCertificationOperation,
+    );
+    super.dispose();
+  }
+
+  Future<void> _restoreCertificationOperation() async {
+    final selectedId = await _storage.getSelectedCertificationOperationId();
+    if (selectedId == null) return;
+    final operations = await _localOperations.loadOperations();
+    final selected = operations.where((item) => item.id == selectedId).toList();
+    if (!mounted) return;
+    setState(
+      () => _certificationOperation = selected.isEmpty ? null : selected.first,
+    );
+  }
+
+  Future<void> _openInitialOperationSheet() async {
+    await _restoreCertificationOperation();
+    final selectedId = await _storage.getSelectedCertificationOperationId();
+    final isReady =
+        selectedId != null &&
+        await _syncRepository.isOperationReady(selectedId);
+    if (!mounted || isReady || _initialOperationSheetShown) return;
+    _initialOperationSheetShown = true;
+    await showCertificationOperationSyncSheet(context);
+    await _restoreCertificationOperation();
+  }
+
+  Future<void> _showOperationSync() async {
+    await showCertificationOperationSyncSheet(context);
+    await _restoreCertificationOperation();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final hasInternet = ref.watch(hasInternetConnectionProvider);
     final growersAsync = ref.watch(registeredGrowersProvider);
     final activeServiceAsync = ref.watch(activeServiceProvider);
@@ -57,14 +120,19 @@ class DashboardPage extends ConsumerWidget {
             onPressed: () => Scaffold.of(context).openDrawer(),
           ),
         ),
-        title: const Text(
-          'COPRA MIS Profiling',
-          style: TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.w700,
-            color: AppTheme.textPrimary,
-          ),
-        ),
+        title: EnvironmentConfig.isPortalRealm
+            ? _OperationSelector(
+                operation: _certificationOperation,
+                onTap: _showOperationSync,
+              )
+            : const Text(
+                'COPRA MIS Profiling',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  color: AppTheme.textPrimary,
+                ),
+              ),
         actions: [
           // Connection status indicator
           Padding(
@@ -143,7 +211,6 @@ class DashboardPage extends ConsumerWidget {
               Expanded(
                 child: _buildRegistrationList(
                   context,
-                  ref,
                   growersAsync,
                   subjectPlural: registrationTargetPlural,
                   canRegister: hasRegistrationService,
@@ -154,7 +221,9 @@ class DashboardPage extends ConsumerWidget {
         ),
       ),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: isLocked
+        onPressed: EnvironmentConfig.isPortalRealm
+            ? () => context.push(Routes.certificationWorkspace)
+            : isLocked
             ? () {
                 showFailedSyncBottomSheetFromMessages(
                   context,
@@ -166,11 +235,15 @@ class DashboardPage extends ConsumerWidget {
             : hasRegistrationService
             ? () => context.push(Routes.growerRegistration)
             : null,
-        backgroundColor: isLocked || !hasRegistrationService
+        backgroundColor: EnvironmentConfig.isPortalRealm
+            ? AppTheme.primary
+            : isLocked || !hasRegistrationService
             ? Colors.grey.shade400
             : AppTheme.primary,
         icon: Icon(
-          isLocked
+          EnvironmentConfig.isPortalRealm
+              ? Icons.assignment_outlined
+              : isLocked
               ? Icons.lock_outline_rounded
               : hasRegistrationService
               ? Icons.person_add
@@ -178,7 +251,11 @@ class DashboardPage extends ConsumerWidget {
           color: Colors.white,
         ),
         label: Text(
-          isLocked ? 'Registration Locked' : registrationLabel,
+          EnvironmentConfig.isPortalRealm
+              ? 'Offline registration'
+              : isLocked
+              ? 'Registration Locked'
+              : registrationLabel,
           style: const TextStyle(
             color: Colors.white,
             fontWeight: FontWeight.w600,
@@ -228,7 +305,6 @@ class DashboardPage extends ConsumerWidget {
 
   Widget _buildRegistrationList(
     BuildContext context,
-    WidgetRef ref,
     AsyncValue<List<GrowerSummary>> growersAsync, {
     required String? subjectPlural,
     required bool canRegister,
@@ -296,4 +372,54 @@ class DashboardPage extends ConsumerWidget {
       context.go(Routes.login);
     }
   }
+}
+
+class _OperationSelector extends StatelessWidget {
+  const _OperationSelector({required this.operation, required this.onTap});
+  final OfflineOperation? operation;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+    borderRadius: BorderRadius.circular(20),
+    onTap: onTap,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 9,
+            height: 9,
+            decoration: const BoxDecoration(
+              color: AppColors.success,
+              shape: BoxShape.circle,
+            ),
+          ),
+          const SizedBox(width: 7),
+          const Icon(
+            Icons.assignment_outlined,
+            size: 18,
+            color: AppTheme.textPrimary,
+          ),
+          const SizedBox(width: 5),
+          Flexible(
+            child: Text(
+              operation?.name ?? 'Sync operation',
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: AppTheme.textPrimary,
+              ),
+            ),
+          ),
+          const Icon(
+            Icons.keyboard_arrow_down_rounded,
+            color: AppTheme.textSecondary,
+          ),
+        ],
+      ),
+    ),
+  );
 }

@@ -19,6 +19,7 @@ class DatabaseMigrations {
     _createIdMappingsTable(batch);
     _createRegistrationSessionsTable(batch);
     _createCropsTable(batch);
+    _createCertificationV2Tables(batch);
     _createStockTraceabilityTables(batch);
     await batch.commit(noResult: true);
   }
@@ -546,6 +547,48 @@ class DatabaseMigrations {
     if (oldVersion < 12) {
       await _migrateV11ToV12(db);
     }
+    if (oldVersion < 13) {
+      await _migrateV12ToV13(db);
+    }
+    if (oldVersion == 13) {
+      await _migrateV13ToV14(db);
+    }
+  }
+
+  /// Creates a separate certification-v2 store. It intentionally leaves all
+  /// legacy and traceability tables intact until a data-ownership audit
+  /// authorizes their removal.
+  static Future<void> _migrateV12ToV13(Database db) async {
+    final batch = db.batch();
+    _createCertificationV2Tables(batch);
+    await batch.commit(noResult: true);
+  }
+
+  /// v2 operations are scoped by wards, never districts.
+  static Future<void> _migrateV13ToV14(Database db) async {
+    await db.execute('''ALTER TABLE ${DbConstants.certificationV2Operations}
+      RENAME COLUMN district_ids_json TO ward_ids_json''');
+  }
+
+  static void _createCertificationV2Tables(Batch batch) {
+    batch.execute('''CREATE TABLE IF NOT EXISTS ${DbConstants.certificationV2Operations} (
+      id TEXT PRIMARY KEY, code TEXT NOT NULL, name TEXT NOT NULL,
+      registration_type TEXT NOT NULL, operation_type TEXT NOT NULL,
+      ward_ids_json TEXT NOT NULL, raw_json TEXT NOT NULL,
+      updated_at TEXT DEFAULT CURRENT_TIMESTAMP)''');
+    batch.execute('''CREATE TABLE IF NOT EXISTS ${DbConstants.certificationV2ReferenceData} (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, operation_id TEXT NOT NULL,
+      kind TEXT NOT NULL, payload_json TEXT NOT NULL, UNIQUE(operation_id, kind))''');
+    batch.execute('''CREATE TABLE IF NOT EXISTS ${DbConstants.certificationV2Drafts} (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, client_item_id TEXT NOT NULL UNIQUE,
+      operation_id TEXT NOT NULL, registration_type TEXT NOT NULL,
+      payload_json TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'DRAFT',
+      error_detail TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT DEFAULT CURRENT_TIMESTAMP)''');
+    batch.execute('''CREATE TABLE IF NOT EXISTS ${DbConstants.certificationV2Uploads} (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, client_batch_id TEXT NOT NULL UNIQUE,
+      operation_id TEXT NOT NULL, batch_id TEXT, status TEXT NOT NULL,
+      response_json TEXT, updated_at TEXT DEFAULT CURRENT_TIMESTAMP)''');
   }
 
   /// Migration from version 11 to version 12

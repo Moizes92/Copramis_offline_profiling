@@ -38,6 +38,9 @@ class PortalEndpoints {
 
   String get certificationOfflineUploadBase =>
       '${EnvironmentConfig.baseUrl}/certification/portal/api/v1/offline/upload';
+
+  String get certificationOfflineV2Base =>
+      '${EnvironmentConfig.certificationBaseUrl}/certification/portal/api/v2/offline';
 }
 
 class BackofficeEndpoints {
@@ -50,6 +53,9 @@ class BackofficeEndpoints {
 
   String get certificationOfflineUploadBase =>
       '$certificationOfflineBase/upload';
+
+  String get certificationOfflineV2Base =>
+      '${EnvironmentConfig.certificationBaseUrl}/certification/backoffice/api/v2/offline';
 
   String get stockTraceabilityBase =>
       '${EnvironmentConfig.baseUrl}/traceability/backoffice/api/v1';

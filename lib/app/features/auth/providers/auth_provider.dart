@@ -2,7 +2,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:copramis_tool/app/features/auth/data/repositories/keycloak_repository.dart';
 import 'package:copramis_tool/app/core/config/environment_config.dart';
-import 'package:copramis_tool/app/core/repositories/sync_repository.dart';
 import 'package:copramis_tool/app/core/services/storage/secure_storage_service.dart';
 import 'package:copramis_tool/app/core/services/auth/session_expiration_service.dart';
 import 'package:copramis_tool/app/core/providers/app_mode_provider.dart';
@@ -37,14 +36,12 @@ class AuthUnauthenticated extends AuthState {}
 class AuthNotifier extends Notifier<AuthState> {
   late final KeycloakRepository _repository;
   late final SecureStorageService _storage;
-  late final SyncRepository _syncRepository;
   late final LocalAccountWorkspaceService _workspace;
 
   @override
   AuthState build() {
     _repository = KeycloakRepository();
     _storage = SecureStorageService();
-    _syncRepository = SyncRepository();
     _workspace = LocalAccountWorkspaceService();
     return AuthInitial();
   }
@@ -53,8 +50,8 @@ class AuthNotifier extends Notifier<AuthState> {
   ///
   /// Credentials are checked against portal and backoffice Keycloak realms in
   /// parallel. If both accept the credentials, backoffice is selected so staff
-  /// users get the BBT/backoffice sync flow. Portal users keep the legacy
-  /// eligibility check and certification-only flow.
+  /// users get the BBT/backoffice sync flow. A valid Portal account may enter
+  /// the app; its assigned v2 operations decide available registration work.
   Future<void> login({
     required String username,
     required String password,
@@ -101,18 +98,6 @@ class AuthNotifier extends Notifier<AuthState> {
         state = AuthError(message: 'Could not identify the authenticated user');
         return;
       }
-      if (EnvironmentConfig.isPortalRealm) {
-        final agent = await _syncRepository.getAgentInfo(userId);
-        if (!agent.eligibleForSync) {
-          await _storage.clearDeviceAccess();
-          await ref.read(appModeProvider.notifier).clearMode();
-          state = AuthNotEligible(
-            message: agent.message ?? 'Agent is not eligible for sync',
-          );
-          return;
-        }
-      }
-
       final workspaceChanged = await _workspace.activateForAuthenticatedUser(
         userId: userId,
         realm: activeRealm,
@@ -131,9 +116,6 @@ class AuthNotifier extends Notifier<AuthState> {
     } on AuthenticationException catch (e) {
       state = AuthError(message: e.message);
       debugPrint('[Auth] Login failed: ${e.message}');
-    } on SyncException catch (e) {
-      state = AuthNotEligible(message: e.message);
-      debugPrint('[Auth] Portal eligibility failed: ${e.message}');
     } catch (e, stackTrace) {
       state = AuthError(message: 'An unexpected error occurred');
       debugPrint('[Auth] Unexpected error: $e');

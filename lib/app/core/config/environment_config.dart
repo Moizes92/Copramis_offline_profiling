@@ -74,6 +74,15 @@ class EnvironmentConfig {
   /// Backend API Base URL from .env
   static String get baseUrl => _getEnvValue('BASE_URL');
 
+  /// Optional direct Certification Service URL for development only. This
+  /// leaves the gateway base URL available to legacy and Traceability flows.
+  static String get certificationBaseUrl {
+    final localUrl = _getEnvValue('CERTIFICATION_LOCAL_URL');
+    return current == Environment.development && localUrl.isNotEmpty
+        ? localUrl
+        : baseUrl;
+  }
+
   /// Portal Keycloak realm from .env.
   static String get portalRealm => _getEnvValue('KEYCLOAK_REALM');
 

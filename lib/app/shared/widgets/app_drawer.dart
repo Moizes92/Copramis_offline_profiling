@@ -12,6 +12,7 @@ import '../../features/auth/providers/auth_provider.dart';
 import 'modals/confirmation_dialog.dart';
 import 'modals/modal_sheet.dart';
 import '../../features/dashboard/views/widgets/logout_confirmation_sheet.dart';
+import '../../features/certification_offline_v2/views/widgets/certification_operation_sync_sheet.dart';
 
 class AppDrawer extends ConsumerWidget {
   const AppDrawer({super.key});
@@ -43,6 +44,19 @@ class AppDrawer extends ConsumerWidget {
                     title: 'Dashboard',
                     onTap: () => Navigator.pop(context),
                   ),
+                  if (EnvironmentConfig.isPortalRealm)
+                    _DrawerItem(
+                      icon: Icons.sync_rounded,
+                      title: 'Sync operations',
+                      onTap: () async {
+                        final rootContext = Navigator.of(
+                          context,
+                          rootNavigator: true,
+                        ).context;
+                        Navigator.pop(context);
+                        await showCertificationOperationSyncSheet(rootContext);
+                      },
+                    ),
                   _DrawerItem(
                     icon: Icons.storage_outlined,
                     title: 'Data Management',

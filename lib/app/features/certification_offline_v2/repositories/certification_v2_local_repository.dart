@@ -1,0 +1,121 @@
+import 'dart:convert';
+
+import 'package:copramis_tool/app/core/services/database/database_constants.dart';
+import 'package:copramis_tool/app/core/services/database/database_service.dart';
+import 'package:copramis_tool/app/features/certification_offline_v2/models/offline_operation.dart';
+import 'package:sqflite/sqflite.dart';
+import 'package:uuid/uuid.dart';
+
+/// Stores only certification-v2 data in the authenticated account workspace.
+/// It never reads or writes traceability tables.
+class CertificationV2LocalRepository {
+  CertificationV2LocalRepository({DatabaseService? database})
+      : _database = database ?? DatabaseService();
+
+  final DatabaseService _database;
+
+  Future<void> saveOperations(List<OfflineOperation> operations) async {
+    final database = await _database.database;
+    final batch = database.batch();
+    batch.delete(DbConstants.certificationV2Operations);
+    for (final operation in operations) {
+      batch.insert(DbConstants.certificationV2Operations, {
+        'id': operation.id,
+        'code': operation.code,
+        'name': operation.name,
+        'registration_type': operation.registrationType.name,
+        'operation_type': operation.operationType.name,
+        'ward_ids_json': jsonEncode(operation.wardIds),
+        'raw_json': jsonEncode(operation.toJson()),
+      });
+    }
+    await batch.commit(noResult: true);
+  }
+
+  Future<List<OfflineOperation>> loadOperations() async {
+    final database = await _database.database;
+    final rows = await database.query(
+      DbConstants.certificationV2Operations,
+      orderBy: 'name COLLATE NOCASE',
+    );
+    return rows
+        .map((row) => OfflineOperation.fromJson(
+              jsonDecode(row['raw_json'] as String) as Map<String, dynamic>,
+            ))
+        .toList();
+  }
+
+  Future<void> saveReferenceData({
+    required String operationId,
+    required String kind,
+    required dynamic payload,
+  }) async {
+    final database = await _database.database;
+    await database.insert(
+      DbConstants.certificationV2ReferenceData,
+      {
+        'operation_id': operationId,
+        'kind': kind,
+        'payload_json': jsonEncode(payload),
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<bool> isOperationReady(String operationId) async {
+    final database = await _database.database;
+    final rows = await database.query(
+      DbConstants.certificationV2ReferenceData,
+      columns: ['kind'],
+      where: 'operation_id = ?',
+      whereArgs: [operationId],
+    );
+    final kinds = rows.map((row) => row['kind']).toSet();
+    return const {'field-specs', 'crops', 'locations', 'amcos', 'documents'}
+        .every(kinds.contains);
+  }
+
+  Future<void> saveDraft({
+    required String operationId,
+    required String registrationType,
+    required Map<String, dynamic> payload,
+  }) async {
+    final database = await _database.database;
+    await database.insert(DbConstants.certificationV2Drafts, {
+      'client_item_id': const Uuid().v4(),
+      'operation_id': operationId,
+      'registration_type': registrationType,
+      'payload_json': jsonEncode(payload),
+      'status': 'DRAFT',
+    });
+  }
+
+  Future<void> markDraftRejected({
+    required String clientItemId,
+    required String errorDetail,
+  }) async {
+    final database = await _database.database;
+    await database.update(
+      DbConstants.certificationV2Drafts,
+      {'status': 'REJECTED', 'error_detail': errorDetail},
+      where: 'client_item_id = ?',
+      whereArgs: [clientItemId],
+    );
+  }
+
+  Future<List<Map<String, dynamic>>> rejectedDrafts(String operationId) async {
+    final database = await _database.database;
+    final rows = await database.query(
+      DbConstants.certificationV2Drafts,
+      where: 'operation_id = ? AND status = ?',
+      whereArgs: [operationId, 'REJECTED'],
+      orderBy: 'updated_at DESC',
+    );
+    return rows
+        .map((row) => {
+              ...row,
+              'payload': jsonDecode(row['payload_json'] as String),
+            })
+        .toList();
+  }
+}

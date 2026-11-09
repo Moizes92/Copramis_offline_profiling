@@ -1,0 +1,136 @@
+import 'dart:async';
+import 'dart:convert';
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+import 'package:copramis_tool/app/core/config/environment_config.dart';
+import 'package:copramis_tool/app/core/services/endpoints/api_endpoints.dart';
+import 'package:copramis_tool/app/core/services/storage/secure_storage_service.dart';
+import '../models/offline_operation.dart';
+import 'certification_v2_local_repository.dart';
+
+class CertificationV2SyncRepository {
+  CertificationV2SyncRepository({
+    http.Client? client,
+    CertificationV2LocalRepository? localRepository,
+  }) : _client = client ?? http.Client(),
+       _localRepository = localRepository ?? CertificationV2LocalRepository();
+  final http.Client _client;
+  final _storage = SecureStorageService();
+  final CertificationV2LocalRepository _localRepository;
+  String get _base => EnvironmentConfig.isPortalRealm
+      ? ApiEndpoints.portal.certificationOfflineV2Base
+      : ApiEndpoints.backoffice.certificationOfflineV2Base;
+  Future<List<OfflineOperation>> loadOperations() async {
+    final decoded = await _getJson('$_base/sync/operations');
+    final rows = decoded is List
+        ? decoded
+        : ((decoded as Map<String, dynamic>)['operations'] ??
+              decoded['content'] ??
+              decoded['data'] ??
+              const []);
+    final operations = (rows as List)
+        .cast<Map<String, dynamic>>()
+        .map(OfflineOperation.fromJson)
+        .toList();
+    await _localRepository.saveOperations(operations);
+    return operations;
+  }
+
+  Future<dynamic> loadFieldSpecs(String operationId) =>
+      _getJson('$_base/sync/field-specs?operationId=$operationId');
+  Future<dynamic> loadCrops(String operationId) =>
+      _getJson('$_base/sync/crops?operationId=$operationId');
+  Future<dynamic> loadLocations(String operationId) =>
+      _getJson('$_base/sync/locations?operationId=$operationId');
+  Future<dynamic> loadWarehouseActivities() =>
+      _getJson('$_base/sync/warehouse/activities');
+  Future<dynamic> loadAmcos(String operationId) =>
+      _getJson('$_base/sync/amcos?operationId=$operationId');
+  Future<dynamic> loadDocuments() => _getJson('$_base/sync/documents');
+  Future<void> syncOperation(OfflineOperation operation) async {
+    final fieldSpecs = await loadFieldSpecs(operation.id);
+    final crops = await loadCrops(operation.id);
+    final locations = await loadLocations(operation.id);
+    final amcos = await loadAmcos(operation.id);
+    final documents = await loadDocuments();
+    await Future.wait([
+      _localRepository.saveReferenceData(
+        operationId: operation.id,
+        kind: 'field-specs',
+        payload: fieldSpecs,
+      ),
+      _localRepository.saveReferenceData(
+        operationId: operation.id,
+        kind: 'crops',
+        payload: crops,
+      ),
+      _localRepository.saveReferenceData(
+        operationId: operation.id,
+        kind: 'locations',
+        payload: locations,
+      ),
+      _localRepository.saveReferenceData(
+        operationId: operation.id,
+        kind: 'amcos',
+        payload: amcos,
+      ),
+      _localRepository.saveReferenceData(
+        operationId: operation.id,
+        kind: 'documents',
+        payload: documents,
+      ),
+      if (operation.registrationType == OfflineRegistrationType.warehouseOwner)
+        loadWarehouseActivities().then(
+          (payload) => _localRepository.saveReferenceData(
+            operationId: operation.id,
+            kind: 'warehouse-activities',
+            payload: payload,
+          ),
+        ),
+    ]);
+  }
+
+  Future<bool> isOperationReady(String operationId) =>
+      _localRepository.isOperationReady(operationId);
+
+  Future<dynamic> _getJson(String url) async {
+    final token = await _storage.ensureValidToken();
+    final userId = await _storage.getUserId();
+    debugPrint('[CertificationV2] GET $url');
+    debugPrint('[CertificationV2] Caller: ${userId ?? 'unavailable'}');
+    try {
+      final response = await _client
+          .get(
+            Uri.parse(url),
+            headers: {
+              'Authorization': 'Bearer $token',
+              if (userId != null && userId.isNotEmpty) 'X-User-Id': userId,
+            },
+          )
+          .timeout(const Duration(seconds: 20));
+      debugPrint(
+        '[CertificationV2] ${response.statusCode} ${response.reasonPhrase ?? ''}',
+      );
+      if (response.statusCode != 200) {
+        debugPrint('[CertificationV2] Response: ${response.body}');
+        throw CertificationV2SyncException(response.statusCode, response.body);
+      }
+      return jsonDecode(response.body);
+    } on TimeoutException {
+      debugPrint('[CertificationV2] Request timed out after 20 seconds: $url');
+      throw const CertificationV2SyncException(
+        408,
+        'The local certification service did not respond in time.',
+      );
+    } catch (error) {
+      debugPrint('[CertificationV2] Request failed: $error');
+      rethrow;
+    }
+  }
+}
+
+class CertificationV2SyncException implements Exception {
+  const CertificationV2SyncException(this.statusCode, this.body);
+  final int statusCode;
+  final String body;
+}

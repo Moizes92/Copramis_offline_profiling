@@ -20,6 +20,8 @@ class _StorageKeys {
   static const activeAuthRealm = 'active_auth_realm';
   static const activeLocalUserId = 'active_local_user_id';
   static const activeLocalWorkspace = 'active_local_workspace';
+  static const selectedCertificationOperationId =
+      'selected_certification_operation_id';
   static const deviceLoggedIn = 'device_logged_in';
   static const lastActiveTime = 'last_active_time';
   static const username = 'saved_username';
@@ -37,8 +39,26 @@ class SecureStorageService {
   );
 
   static const _iosOptions = IOSOptions(
+    accessibility: KeychainAccessibility.first_unlock_this_device,
+  );
+
+  static const _legacyIosOptions = IOSOptions(
     accessibility: KeychainAccessibility.first_unlock,
   );
+
+  /// Rewrites credentials created by older releases as device-only items.
+  Future<void> migrateIosKeychainItemsToDeviceOnly() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) return;
+
+    final legacyItems = await _storage.readAll(iOptions: _legacyIosOptions);
+    for (final entry in legacyItems.entries) {
+      await _storage.write(
+        key: entry.key,
+        value: entry.value,
+        iOptions: _iosOptions,
+      );
+    }
+  }
 
   /// Save access token
   Future<void> saveAccessToken(String token) async {
@@ -161,6 +181,44 @@ class SecureStorageService {
         iOptions: _iosOptions,
       );
     }
+  }
+
+  /// Keeps the active certification operation separate from the app session.
+  /// The operation is revalidated against the server whenever the user syncs.
+  Future<void> saveSelectedCertificationOperationId(String operationId) async {
+    await _storage.write(
+      key: await _selectedCertificationOperationKey(),
+      value: operationId,
+      aOptions: _androidOptions,
+      iOptions: _iosOptions,
+    );
+  }
+
+  Future<String?> getSelectedCertificationOperationId() {
+    return _readSelectedCertificationOperationId();
+  }
+
+  Future<String?> _readSelectedCertificationOperationId() async {
+    return _storage.read(
+      key: await _selectedCertificationOperationKey(),
+      aOptions: _androidOptions,
+      iOptions: _iosOptions,
+    );
+  }
+
+  Future<void> clearSelectedCertificationOperationId() async {
+    await _storage.delete(
+      key: await _selectedCertificationOperationKey(),
+      aOptions: _androidOptions,
+      iOptions: _iosOptions,
+    );
+  }
+
+  Future<String> _selectedCertificationOperationKey() async {
+    final userId = await getUserId();
+    return userId == null || userId.isEmpty
+        ? _StorageKeys.selectedCertificationOperationId
+        : '${_StorageKeys.selectedCertificationOperationId}_$userId';
   }
 
   /// Marks this installed app as having completed its first online login.

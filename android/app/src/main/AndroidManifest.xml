@@ -11,7 +11,10 @@
     <application
         android:label="COPRA MIS Offline"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:allowBackup="false"
+        android:fullBackupContent="false"
+        android:dataExtractionRules="@xml/data_extraction_rules">
         <activity
             android:name="com.copramis.copramis_profiling_tool.MainActivity"
             android:exported="true"

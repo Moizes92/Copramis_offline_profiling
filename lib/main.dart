@@ -1,5 +1,6 @@
 import 'package:copramis_tool/app/core/config/environment_config.dart';
 import 'package:copramis_tool/app/core/services/navigation/app_router.dart';
+import 'package:copramis_tool/app/core/services/storage/secure_storage_service.dart';
 import 'package:copramis_tool/app/core/views/widgets/device_security_gate.dart';
 import 'package:copramis_tool/app/core/themes/app_theme.dart';
 import 'package:copramis_tool/app/core/views/widgets/app_lifecycle_observer.dart';
@@ -11,9 +12,13 @@ import 'package:go_router/go_router.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await SecureStorageService().migrateIosKeychainItemsToDeviceOnly();
 
   // Load environment configuration
   await EnvironmentConfig.load();
+  debugPrint(
+    '[Config] Certification v2 base: ${EnvironmentConfig.certificationBaseUrl}',
+  );
 
   // Initialize map tile cache for offline maps
   await MapTileCacheService.instance.initialize();
