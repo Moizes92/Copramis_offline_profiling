@@ -1,4 +1,6 @@
+import 'package:copramis_tool/app/core/services/file/file_upload_service.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/models/offline_operation.dart';
+import 'package:copramis_tool/app/features/certification_offline_v2/models/party_document_requirement.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/models/producer_farm_draft.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/repositories/certification_v2_local_repository.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/views/widgets/registration_stepper/account_step.dart';
@@ -35,6 +37,14 @@ class _CertificationRegistrationSetupPageState
   final _identityNumber = TextEditingController();
   final _fullName = TextEditingController();
   final _profilePhone = TextEditingController();
+  final _lastName = TextEditingController();
+  final _businessName = TextEditingController();
+  final _tradingName = TextEditingController();
+  final _tinNumber = TextEditingController();
+  final _brelaNumber = TextEditingController();
+  final _profileEmail = TextEditingController();
+  final _alternatePhone = TextEditingController();
+  final _profileAddress = TextEditingController();
   final _siteName = TextEditingController();
   final _cropsOrActivities = TextEditingController();
   final _operationNotes = TextEditingController();
@@ -45,13 +55,19 @@ class _CertificationRegistrationSetupPageState
   bool _hasProfile = false;
   bool _saving = false;
   String _identityType = 'NIDA';
+  String _partyType = 'INDIVIDUAL';
+  bool _hasTin = false;
   String? _wardId;
+  String? _profileWardId;
+  String? _profileVillageId;
   String? _amcosId;
   List<RegistrationReferenceOption> _amcos = const [];
   List<RegistrationReferenceOption> _dynamicFields = const [];
   List<RegistrationReferenceOption> _crops = const [];
   List<RegistrationReferenceOption> _villages = const [];
   List<ProducerFarmDraft> _farms = const [];
+  List<PartyDocumentRequirement> _documents = const [];
+  Map<String, FileUploadResult?> _documentFiles = const {};
 
   bool get _isProducer =>
       widget.operation.registrationType == OfflineRegistrationType.producer;
@@ -90,17 +106,23 @@ class _CertificationRegistrationSetupPageState
         operationId: widget.operation.id,
         kind: 'locations',
       ),
+      _repository.loadReferenceData(
+        operationId: widget.operation.id,
+        kind: 'documents',
+      ),
     ]);
     final amcos = _toOptions(payloads[0], const ['amcos']);
     final fields = _toOptions(payloads[1], const ['fieldSpecs', 'fields']);
     final crops = _toOptions(payloads[2], const ['crops']);
     final villages = _toOptions(payloads[3], const ['villages']);
+    final documents = _toDocuments(payloads[4]);
     if (!mounted) return;
     setState(() {
       _amcos = amcos;
       _dynamicFields = fields;
       _crops = crops;
       _villages = villages;
+      _documents = documents;
       for (final field in fields) {
         _dynamicControllers.putIfAbsent(field.id, TextEditingController.new);
       }
@@ -127,6 +149,7 @@ class _CertificationRegistrationSetupPageState
         label:
             '${value['label'] ?? value['name'] ?? value['displayName'] ?? value['code']}',
         wardId: value['wardId']?.toString(),
+        data: value,
       );
     }).toList();
   }
@@ -136,6 +159,22 @@ class _CertificationRegistrationSetupPageState
       if (payload[key] is List) return payload[key] as List;
     }
     return null;
+  }
+
+  List<PartyDocumentRequirement> _toDocuments(dynamic payload) {
+    final rows = payload is List
+        ? payload
+        : payload is Map<String, dynamic>
+        ? payload['content'] ?? payload['data'] ?? const []
+        : const [];
+    if (rows is! List) return const [];
+    return rows
+        .whereType<Map>()
+        .map(
+          (row) =>
+              PartyDocumentRequirement.fromJson(Map<String, dynamic>.from(row)),
+        )
+        .toList();
   }
 
   void _next() {
@@ -168,10 +207,7 @@ class _CertificationRegistrationSetupPageState
                   _accountEmail.text.trim().isEmpty ||
                   _accountPhone.text.trim().isEmpty,
       1 =>
-        _hasProfile
-            ? _identityNumber.text.trim().isEmpty
-            : _fullName.text.trim().isEmpty ||
-                  _profilePhone.text.trim().isEmpty,
+        _hasProfile ? _identityNumber.text.trim().isEmpty : _newProfileMissing,
       2 =>
         _isProducer
             ? _farms.isEmpty
@@ -185,6 +221,31 @@ class _CertificationRegistrationSetupPageState
       ),
     );
     return false;
+  }
+
+  bool get _newProfileMissing {
+    final requiredDocuments = _documents.where(
+      (document) => document.partyType == _partyType && document.required,
+    );
+    final documentsMissing = requiredDocuments.any(
+      (document) => _documentFiles[document.code] == null,
+    );
+    final commonMissing =
+        _profilePhone.text.trim().isEmpty ||
+        _profileWardId == null ||
+        _profileVillageId == null;
+    if (_partyType == 'COMPANY') {
+      return commonMissing ||
+          _businessName.text.trim().isEmpty ||
+          _tradingName.text.trim().isEmpty ||
+          _tinNumber.text.trim().isEmpty ||
+          documentsMissing;
+    }
+    return commonMissing ||
+        _fullName.text.trim().isEmpty ||
+        _lastName.text.trim().isEmpty ||
+        (_hasTin && _tinNumber.text.trim().isEmpty) ||
+        documentsMissing;
   }
 
   Future<void> _saveDraft() async {
@@ -211,13 +272,8 @@ class _CertificationRegistrationSetupPageState
       if (!_hasAccount) 'phone': _accountPhone.text.trim(),
       if (!_hasAccount) 'provisioning': 'INVITE_ON_SYNC',
     },
-    'profile': {
-      'existing': _hasProfile,
-      if (_hasProfile) 'identityType': _identityType,
-      if (_hasProfile) 'identityNumber': _identityNumber.text.trim(),
-      if (!_hasProfile) 'fullName': _fullName.text.trim(),
-      if (!_hasProfile) 'phone': _profilePhone.text.trim(),
-    },
+    if (_hasProfile) 'partyIdentifiers': _partyIdentifiers,
+    if (!_hasProfile) 'party': _newPartyPayload,
     'wardId': _wardId,
     if (_isProducer)
       'producer': {
@@ -238,6 +294,61 @@ class _CertificationRegistrationSetupPageState
     'validationState': 'PENDING_SYNC_VALIDATION',
   };
 
+  Map<String, dynamic> get _partyIdentifiers => {
+    if (_identityType == 'NIDA') 'nin': _identityNumber.text.trim(),
+    if (_identityType == 'TIN') 'tinNumber': _identityNumber.text.trim(),
+    if (_identityType == 'BRELA') 'brelaNumber': _identityNumber.text.trim(),
+  };
+
+  Map<String, dynamic> get _newPartyPayload => {
+    'partyType': _partyType,
+    'legalName': _partyType == 'COMPANY'
+        ? _businessName.text.trim()
+        : '${_fullName.text.trim()} ${_lastName.text.trim()}'.trim(),
+    'tradingName': _partyType == 'COMPANY'
+        ? _tradingName.text.trim()
+        : '${_fullName.text.trim()} ${_lastName.text.trim()}'.trim(),
+    if (_partyType == 'COMPANY')
+      'businessRegistrationNumber': _brelaNumber.text.trim(),
+    if (_profileEmail.text.trim().isNotEmpty)
+      'email': _profileEmail.text.trim(),
+    'phoneNumber': _profilePhone.text.trim(),
+    if (_alternatePhone.text.trim().isNotEmpty)
+      'alternatePhoneNumber': _alternatePhone.text.trim(),
+    'physicalAddress': _profileAddress.text.trim(),
+    ..._profileLocation,
+    if (_hasTin) 'tinNumber': _tinNumber.text.trim(),
+    'documents': _partyDocuments,
+  };
+
+  Map<String, dynamic> get _profileLocation {
+    final village = _villages.where((item) => item.id == _profileVillageId);
+    if (village.isEmpty) {
+      return {'wardId': _profileWardId, 'villageId': _profileVillageId};
+    }
+    final location = village.first.data;
+    return {
+      'regionId': location['regionId'],
+      'districtId': location['districtId'],
+      'councilId': location['councilId'],
+      'wardId': _profileWardId,
+      'villageId': _profileVillageId,
+    };
+  }
+
+  List<Map<String, dynamic>> get _partyDocuments =>
+      _documentFiles.entries.where((entry) => entry.value != null).map((entry) {
+        final file = entry.value!;
+        return {
+          'documentCode': entry.key,
+          'documentName': file.fileName,
+          'requiredDocumentCode': entry.key,
+          'fileName': file.fileName,
+          'contentType': file.mimeType,
+          'fileContentBase64': file.base64String,
+        };
+      }).toList();
+
   double get _totalAreaAcres => _farms.fold(
     0,
     (total, farm) =>
@@ -257,6 +368,14 @@ class _CertificationRegistrationSetupPageState
       _identityNumber,
       _fullName,
       _profilePhone,
+      _lastName,
+      _businessName,
+      _tradingName,
+      _tinNumber,
+      _brelaNumber,
+      _profileEmail,
+      _alternatePhone,
+      _profileAddress,
       _siteName,
       _cropsOrActivities,
       _operationNotes,
@@ -307,13 +426,43 @@ class _CertificationRegistrationSetupPageState
   );
   Widget _profileStep() => RegistrationProfileStep(
     subject: _subject,
+    operation: widget.operation,
     hasProfile: _hasProfile,
     identityType: _identityType,
     identityNumber: _identityNumber,
-    fullName: _fullName,
+    partyType: _partyType,
+    hasTin: _hasTin,
+    firstName: _fullName,
+    lastName: _lastName,
+    businessName: _businessName,
+    tradingName: _tradingName,
+    tinNumber: _tinNumber,
+    brelaNumber: _brelaNumber,
+    email: _profileEmail,
     phone: _profilePhone,
+    alternatePhone: _alternatePhone,
+    address: _profileAddress,
+    wardId: _profileWardId,
+    villageId: _profileVillageId,
+    villages: _villages,
+    documents: _documents,
+    documentFiles: _documentFiles,
     onChoiceChanged: (value) => setState(() => _hasProfile = value),
     onIdentityTypeChanged: (value) => setState(() => _identityType = value),
+    onPartyTypeChanged: (value) => setState(() => _partyType = value),
+    onHasTinChanged: (value) => setState(() {
+      _hasTin = value;
+      if (!value) {
+        _partyType = 'INDIVIDUAL';
+        _tinNumber.clear();
+      }
+    }),
+    onWardChanged: (value) => setState(() {
+      _profileWardId = value;
+      _profileVillageId = null;
+    }),
+    onVillageChanged: (value) => setState(() => _profileVillageId = value),
+    onDocumentsChanged: (files) => setState(() => _documentFiles = files),
   );
   Widget _siteStep() => RegistrationSiteStep(
     operation: widget.operation,

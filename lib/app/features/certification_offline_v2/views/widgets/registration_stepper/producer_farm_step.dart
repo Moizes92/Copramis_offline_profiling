@@ -4,6 +4,7 @@ import 'package:copramis_tool/app/features/certification_offline_v2/views/widget
 import 'package:copramis_tool/app/features/certification_offline_v2/views/widgets/registration_stepper/step_layout.dart';
 import 'package:copramis_tool/app/features/grower_registration/views/widgets/farm_boundary_card.dart';
 import 'package:copramis_tool/app/shared/widgets/buttons/shared_button.dart';
+import 'package:copramis_tool/app/shared/widgets/forms/custom_text_field.dart';
 import 'package:copramis_tool/app/shared/widgets/forms/multi_select_dropdown_field.dart';
 import 'package:copramis_tool/app/shared/widgets/forms/standard_dropdown_menu.dart';
 import 'package:flutter/material.dart';
@@ -119,61 +120,57 @@ class _ProducerFarmStepState extends State<ProducerFarmStep> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          TextFormField(
+          CustomTextField(
             controller: _name,
-            textCapitalization: TextCapitalization.words,
-            decoration: const InputDecoration(labelText: 'Farm name'),
+            labelText: 'Farm name',
             validator: (value) => value == null || value.trim().isEmpty
                 ? 'Enter the farm name'
                 : null,
           ),
           const SizedBox(height: 14),
-          DropdownButtonFormField<String>(
+          StandardDropdownMenu(
             key: ValueKey(_wardId),
-            initialValue: _wardId,
-            decoration: const InputDecoration(labelText: 'Permitted ward'),
-            items: List.generate(widget.operation.wardIds.length, (index) {
-              return DropdownMenuItem(
+            initialSelection: _wardId,
+            label: 'Permitted ward',
+            hintText: 'Select ward',
+            options: List.generate(widget.operation.wardIds.length, (index) {
+              return DropdownOption(
                 value: widget.operation.wardIds[index],
-                child: Text(
-                  index < widget.operation.wardNames.length
-                      ? widget.operation.wardNames[index]
-                      : 'Ward ${index + 1}',
-                ),
+                label: index < widget.operation.wardNames.length
+                    ? widget.operation.wardNames[index]
+                    : 'Ward ${index + 1}',
               );
             }),
-            onChanged: (value) => setState(() {
+            onSelected: (value) => setState(() {
               _wardId = value;
               _villageId = null;
             }),
           ),
           const SizedBox(height: 14),
-          DropdownButtonFormField<String>(
+          StandardDropdownMenu(
             key: ValueKey('${_wardId}_$_villageId'),
-            initialValue: _villageId,
-            decoration: const InputDecoration(labelText: 'Village'),
-            items: _villagesForWard
+            initialSelection: _villageId,
+            label: 'Village',
+            hintText: 'Select village',
+            options: _villagesForWard
                 .map(
-                  (village) => DropdownMenuItem(
-                    value: village.id,
-                    child: Text(village.label),
-                  ),
+                  (village) =>
+                      DropdownOption(value: village.id, label: village.label),
                 )
                 .toList(),
-            onChanged: _wardId == null
-                ? null
-                : (value) => setState(() => _villageId = value),
+            enabled: _wardId != null,
+            onSelected: (value) => setState(() => _villageId = value),
           ),
           const SizedBox(height: 14),
           Row(
             children: [
               Expanded(
-                child: TextFormField(
+                child: CustomTextField(
                   controller: _area,
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
-                  decoration: const InputDecoration(labelText: 'Farm area'),
+                  labelText: 'Farm area',
                 ),
               ),
               const SizedBox(width: 12),
@@ -193,12 +190,10 @@ class _ProducerFarmStepState extends State<ProducerFarmStep> {
             ],
           ),
           const SizedBox(height: 14),
-          TextFormField(
+          CustomTextField(
             controller: _cultivatedArea,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: const InputDecoration(
-              labelText: 'Cultivated area (optional)',
-            ),
+            labelText: 'Cultivated area (optional)',
           ),
           const SizedBox(height: 14),
           StandardDropdownMenu(
@@ -215,11 +210,9 @@ class _ProducerFarmStepState extends State<ProducerFarmStep> {
           ),
           if (_landTenure == 'OTHER') ...[
             const SizedBox(height: 14),
-            TextFormField(
+            CustomTextField(
               controller: _landTenureOther,
-              decoration: const InputDecoration(
-                labelText: 'Describe land tenure',
-              ),
+              labelText: 'Describe land tenure',
             ),
           ],
           const SizedBox(height: 14),

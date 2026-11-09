@@ -144,7 +144,7 @@ class _MultiSelectDropdownFieldState extends State<MultiSelectDropdownField>
           ),
           focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(16),
-            borderSide: BorderSide(color: Colors.grey.shade300),
+            borderSide: const BorderSide(color: AppTheme.primary, width: 1),
           ),
           prefixIcon: widget.isLoading
               ? Padding(

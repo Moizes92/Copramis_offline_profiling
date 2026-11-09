@@ -1,76 +1,238 @@
+import 'package:copramis_tool/app/core/services/file/file_upload_service.dart';
+import 'package:copramis_tool/app/features/certification_offline_v2/models/offline_operation.dart';
+import 'package:copramis_tool/app/features/certification_offline_v2/models/party_document_requirement.dart';
+import 'package:copramis_tool/app/features/certification_offline_v2/views/widgets/registration_stepper/party_documents_section.dart';
+import 'package:copramis_tool/app/features/certification_offline_v2/views/widgets/registration_stepper/reference_option.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/views/widgets/registration_stepper/step_layout.dart';
+import 'package:copramis_tool/app/shared/widgets/forms/custom_text_field.dart';
+import 'package:copramis_tool/app/shared/widgets/forms/standard_dropdown_menu.dart';
 import 'package:flutter/material.dart';
 
 class RegistrationProfileStep extends StatelessWidget {
   const RegistrationProfileStep({
     super.key,
     required this.subject,
+    required this.operation,
     required this.hasProfile,
     required this.identityType,
     required this.identityNumber,
-    required this.fullName,
+    required this.partyType,
+    required this.hasTin,
+    required this.firstName,
+    required this.lastName,
+    required this.businessName,
+    required this.tradingName,
+    required this.tinNumber,
+    required this.brelaNumber,
+    required this.email,
     required this.phone,
+    required this.alternatePhone,
+    required this.address,
+    required this.wardId,
+    required this.villageId,
+    required this.villages,
+    required this.documents,
+    required this.documentFiles,
     required this.onChoiceChanged,
     required this.onIdentityTypeChanged,
+    required this.onPartyTypeChanged,
+    required this.onHasTinChanged,
+    required this.onWardChanged,
+    required this.onVillageChanged,
+    required this.onDocumentsChanged,
   });
+
   final String subject;
+  final OfflineOperation operation;
   final bool hasProfile;
   final String identityType;
   final TextEditingController identityNumber;
-  final TextEditingController fullName;
+  final String partyType;
+  final bool hasTin;
+  final TextEditingController firstName;
+  final TextEditingController lastName;
+  final TextEditingController businessName;
+  final TextEditingController tradingName;
+  final TextEditingController tinNumber;
+  final TextEditingController brelaNumber;
+  final TextEditingController email;
   final TextEditingController phone;
+  final TextEditingController alternatePhone;
+  final TextEditingController address;
+  final String? wardId;
+  final String? villageId;
+  final List<RegistrationReferenceOption> villages;
+  final List<PartyDocumentRequirement> documents;
+  final Map<String, FileUploadResult?> documentFiles;
   final ValueChanged<bool> onChoiceChanged;
   final ValueChanged<String> onIdentityTypeChanged;
+  final ValueChanged<String> onPartyTypeChanged;
+  final ValueChanged<bool> onHasTinChanged;
+  final ValueChanged<String?> onWardChanged;
+  final ValueChanged<String?> onVillageChanged;
+  final ValueChanged<Map<String, FileUploadResult?>> onDocumentsChanged;
+
+  List<RegistrationReferenceOption> get _villages => villages
+      .where((village) => village.wardId == null || village.wardId == wardId)
+      .toList();
 
   @override
   Widget build(BuildContext context) => RegistrationStepBody(
     title: 'Profile',
     subtitle: 'Does this $subject already have a COPRA profile?',
     child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         BinaryRegistrationChoice(
           value: hasProfile,
           yes: 'Yes, find existing profile',
-          no: 'No, create a profile',
+          no: 'Leave unchecked to capture a new profile for this registration.',
           onChanged: onChoiceChanged,
         ),
         const SizedBox(height: 20),
-        if (hasProfile) ...[
-          Wrap(
-            spacing: 8,
-            children: ['NIDA', 'TIN', 'BRELA']
-                .map(
-                  (type) => ChoiceChip(
-                    label: Text(type),
-                    selected: identityType == type,
-                    onSelected: (_) => onIdentityTypeChanged(type),
-                  ),
-                )
-                .toList(),
-          ),
-          const SizedBox(height: 14),
-          TextField(
-            controller: identityNumber,
-            decoration: InputDecoration(labelText: '$identityType number'),
-          ),
-          const RegistrationHelperText(
-            'The profile is verified and linked when this registration syncs.',
-          ),
-        ] else ...[
-          TextField(
-            controller: fullName,
-            decoration: const InputDecoration(
-              labelText: 'Full name or business name',
-            ),
-          ),
-          const SizedBox(height: 14),
-          TextField(
-            controller: phone,
-            keyboardType: TextInputType.phone,
-            decoration: const InputDecoration(labelText: 'Phone number'),
-          ),
-        ],
+        if (hasProfile) _existingProfile() else _newProfile(),
       ],
     ),
   );
+
+  Widget _existingProfile() => Column(
+    children: [
+      StandardDropdownMenu(
+        label: 'Identity type',
+        hintText: 'Select identity type',
+        initialSelection: identityType,
+        options: const [
+          DropdownOption(value: 'NIDA', label: 'NIDA number'),
+          DropdownOption(value: 'TIN', label: 'TIN number'),
+          DropdownOption(value: 'BRELA', label: 'BRELA number'),
+        ],
+        onSelected: (value) => onIdentityTypeChanged(value ?? 'NIDA'),
+      ),
+      const SizedBox(height: 14),
+      CustomTextField(
+        controller: identityNumber,
+        labelText: '$identityType number',
+      ),
+      const RegistrationHelperText(
+        'The profile is verified and linked when this registration syncs.',
+      ),
+    ],
+  );
+
+  Widget _newProfile() {
+    final isCompany = partyType == 'COMPANY';
+    final requirements = documents
+        .where((document) => document.partyType == partyType)
+        .toList();
+    return Column(
+      children: [
+        BinaryRegistrationChoice(
+          value: hasTin,
+          yes: 'I have a TIN (Tax Identification Number)',
+          no: 'Without a TIN, this profile can only be registered as an Individual.',
+          onChanged: onHasTinChanged,
+        ),
+        const SizedBox(height: 14),
+        StandardDropdownMenu(
+          label: 'Profile type',
+          hintText: 'Select profile type',
+          initialSelection: partyType,
+          options: [
+            DropdownOption(value: 'INDIVIDUAL', label: 'Individual'),
+            if (hasTin)
+              const DropdownOption(value: 'COMPANY', label: 'Company'),
+          ],
+          onSelected: (value) => onPartyTypeChanged(value ?? 'INDIVIDUAL'),
+        ),
+        const SizedBox(height: 14),
+        if (isCompany) ...[
+          CustomTextField(
+            controller: businessName,
+            labelText: 'Legal business name',
+          ),
+          const SizedBox(height: 14),
+          CustomTextField(controller: tradingName, labelText: 'Trading name'),
+          const SizedBox(height: 14),
+          CustomTextField(controller: tinNumber, labelText: 'TIN number'),
+          const SizedBox(height: 14),
+          CustomTextField(
+            controller: brelaNumber,
+            labelText: 'BRELA number (optional)',
+          ),
+        ] else ...[
+          CustomTextField(controller: firstName, labelText: 'First name'),
+          const SizedBox(height: 14),
+          CustomTextField(controller: lastName, labelText: 'Last name'),
+          if (hasTin) ...[
+            const SizedBox(height: 14),
+            CustomTextField(controller: tinNumber, labelText: 'TIN number'),
+          ],
+        ],
+        const SizedBox(height: 14),
+        CustomTextField(
+          controller: phone,
+          labelText: 'Phone number',
+          keyboardType: TextInputType.phone,
+        ),
+        const SizedBox(height: 14),
+        CustomTextField(
+          controller: alternatePhone,
+          labelText: 'Alternate phone (optional)',
+          keyboardType: TextInputType.phone,
+        ),
+        const SizedBox(height: 14),
+        CustomTextField(
+          controller: email,
+          labelText: 'Email (optional)',
+          keyboardType: TextInputType.emailAddress,
+        ),
+        const SizedBox(height: 14),
+        CustomTextField(
+          controller: address,
+          labelText: 'Physical address',
+          maxLines: 2,
+        ),
+        const SizedBox(height: 14),
+        StandardDropdownMenu(
+          key: ValueKey(wardId),
+          label: 'Profile ward',
+          hintText: 'Select ward',
+          initialSelection: wardId,
+          options: List.generate(
+            operation.wardIds.length,
+            (index) => DropdownOption(
+              value: operation.wardIds[index],
+              label: index < operation.wardNames.length
+                  ? operation.wardNames[index]
+                  : 'Ward ${index + 1}',
+            ),
+          ),
+          onSelected: onWardChanged,
+        ),
+        const SizedBox(height: 14),
+        StandardDropdownMenu(
+          key: ValueKey('${wardId}_$villageId'),
+          label: 'Profile village',
+          hintText: 'Select village',
+          initialSelection: villageId,
+          enabled: wardId != null,
+          options: _villages
+              .map(
+                (village) =>
+                    DropdownOption(value: village.id, label: village.label),
+              )
+              .toList(),
+          onSelected: onVillageChanged,
+        ),
+        if (isCompany && requirements.isNotEmpty) ...[
+          const SizedBox(height: 24),
+          PartyDocumentsSection(
+            requirements: requirements,
+            files: documentFiles,
+            onChanged: onDocumentsChanged,
+          ),
+        ],
+      ],
+    );
+  }
 }

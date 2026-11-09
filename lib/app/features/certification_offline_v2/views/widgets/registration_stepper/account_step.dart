@@ -1,4 +1,5 @@
 import 'package:copramis_tool/app/features/certification_offline_v2/views/widgets/registration_stepper/step_layout.dart';
+import 'package:copramis_tool/app/shared/widgets/forms/custom_text_field.dart';
 import 'package:flutter/material.dart';
 
 class RegistrationAccountStep extends StatelessWidget {
@@ -26,31 +27,28 @@ class RegistrationAccountStep extends StatelessWidget {
       children: [
         BinaryRegistrationChoice(
           value: hasAccount,
-          yes: 'Yes, use existing account',
-          no: 'No, create an account',
+          yes: 'I already have a COPRA Portal account',
+          no: 'Leave unchecked to create an account when this registration syncs.',
           onChanged: onChoiceChanged,
         ),
         const SizedBox(height: 20),
-        TextField(
-          controller: username,
-          decoration: const InputDecoration(labelText: 'Username'),
-        ),
+        CustomTextField(controller: username, labelText: 'Username'),
         if (hasAccount)
           const RegistrationHelperText(
             'The username will be verified when this registration syncs.',
           )
         else ...[
           const SizedBox(height: 14),
-          TextField(
+          CustomTextField(
             controller: email,
             keyboardType: TextInputType.emailAddress,
-            decoration: const InputDecoration(labelText: 'Email address'),
+            labelText: 'Email address',
           ),
           const SizedBox(height: 14),
-          TextField(
+          CustomTextField(
             controller: phone,
             keyboardType: TextInputType.phone,
-            decoration: const InputDecoration(labelText: 'Phone number'),
+            labelText: 'Phone number',
           ),
           const RegistrationHelperText(
             'The account is provisioned securely when this registration syncs.',

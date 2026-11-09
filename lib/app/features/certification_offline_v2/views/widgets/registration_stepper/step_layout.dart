@@ -130,18 +130,52 @@ class BinaryRegistrationChoice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Material(
-    color: value
-        ? AppColors.primary.withValues(alpha: .07)
-        : AppColors.surfaceVariant,
+    color: AppColors.primary.withValues(alpha: .05),
     borderRadius: BorderRadius.circular(14),
     clipBehavior: Clip.antiAlias,
-    child: CheckboxListTile(
-      value: value,
-      onChanged: (selected) => onChanged(selected ?? false),
-      activeColor: AppColors.primary,
-      controlAffinity: ListTileControlAffinity.leading,
-      title: Text(yes, style: const TextStyle(fontWeight: FontWeight.w600)),
-      subtitle: Text(value ? 'Use the existing record.' : no),
+    child: Container(
+      decoration: BoxDecoration(
+        border: Border.all(color: AppColors.primary.withValues(alpha: .2)),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: InkWell(
+        onTap: () => onChanged(!value),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Checkbox(
+                value: value,
+                onChanged: (selected) => onChanged(selected ?? false),
+                activeColor: AppColors.primary,
+              ),
+              const SizedBox(width: 4),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const SizedBox(height: 4),
+                    Text(
+                      yes,
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      no,
+                      style: const TextStyle(
+                        color: AppTheme.textSecondary,
+                        fontSize: 12,
+                        height: 1.35,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     ),
   );
 }
