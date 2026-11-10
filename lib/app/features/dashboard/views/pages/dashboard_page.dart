@@ -188,6 +188,22 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
     await _loadCertificationDrafts();
   }
 
+  Future<void> _showCertificationDraftDetails(
+    Map<String, dynamic> draft,
+  ) async {
+    final canEdit = switch ('${draft['status'] ?? ''}') {
+      'DRAFT' || 'READY_TO_SYNC' => true,
+      _ => false,
+    };
+    final editRequested = await showCustomBottomSheet<bool>(
+      context: context,
+      child: _CertificationDraftDetailsSheet(draft: draft, canEdit: canEdit),
+    );
+    if (editRequested == true && mounted) {
+      await _continueCertificationDraft(draft);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final hasInternet = ref.watch(hasInternetConnectionProvider);
@@ -500,71 +516,211 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
             ' ',
           );
           final isDraft = draft['status'] == 'DRAFT';
+          final isReadyToSync = draft['status'] == 'READY_TO_SYNC';
+          final phone =
+              party?['phoneNumber']?.toString() ??
+              account?['phone']?.toString() ??
+              'No phone number';
+          final farmCount =
+              ((payload['producer'] as Map?)?['farms'] as List?)?.length ?? 0;
           return Container(
+            margin: const EdgeInsets.only(bottom: 2),
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
               color: Colors.white,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(
-                color: AppColors.primary.withValues(alpha: .16),
-              ),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: Colors.grey.withValues(alpha: .15)),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: .04),
+                  blurRadius: 8,
+                  offset: const Offset(0, 2),
+                ),
+              ],
             ),
             child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Container(
-                  width: 40,
-                  height: 40,
+                  width: 48,
+                  height: 48,
                   decoration: BoxDecoration(
-                    color: AppColors.primary.withValues(alpha: .1),
-                    borderRadius: BorderRadius.circular(12),
+                    gradient: LinearGradient(
+                      colors: [
+                        AppTheme.primary.withValues(alpha: .8),
+                        AppTheme.primary,
+                      ],
+                    ),
+                    borderRadius: BorderRadius.circular(14),
                   ),
-                  child: const Icon(
-                    Icons.description_outlined,
-                    color: AppColors.primary,
+                  alignment: Alignment.center,
+                  child: Text(
+                    _initials(displayName),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: 14),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
                         displayName,
-                        style: const TextStyle(fontWeight: FontWeight.w700),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          color: AppTheme.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.phone_outlined,
+                            size: 13,
+                            color: Colors.grey.shade500,
+                          ),
+                          const SizedBox(width: 4),
+                          Expanded(
+                            child: Text(
+                              phone,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                color: Colors.grey.shade600,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                       const SizedBox(height: 3),
-                      Text(
-                        '${draft['registration_type'] == 'WAREHOUSE_OWNER' ? 'Warehouse owner' : 'Producer'} • $status',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: AppTheme.textSecondary,
-                        ),
+                      Row(
+                        children: [
+                          Icon(
+                            draft['registration_type'] == 'WAREHOUSE_OWNER'
+                                ? Icons.warehouse_outlined
+                                : Icons.grass_outlined,
+                            size: 13,
+                            color: Colors.grey.shade500,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            draft['registration_type'] == 'WAREHOUSE_OWNER'
+                                ? 'Warehouse owner'
+                                : '$farmCount farm${farmCount == 1 ? '' : 's'}',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: Colors.grey.shade500,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Icon(
+                            Icons.access_time,
+                            size: 13,
+                            color: Colors.grey.shade400,
+                          ),
+                          const SizedBox(width: 3),
+                          Text(
+                            _formatDraftTime(draft['updated_at']?.toString()),
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: Colors.grey.shade400,
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
                 ),
-                StockContextMenu(
-                  actions: [
-                    StockMenuAction(
-                      label: 'View details',
-                      icon: Icons.visibility_outlined,
-                      onTap: () => showCustomBottomSheet<void>(
-                        context: context,
-                        child: _CertificationDraftDetailsSheet(draft: draft),
-                      ),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    _draftStatusBadge(status),
+                    const SizedBox(height: 8),
+                    StockContextMenu(
+                      actions: [
+                        StockMenuAction(
+                          label: 'View details',
+                          icon: Icons.visibility_outlined,
+                          onTap: () => _showCertificationDraftDetails(draft),
+                        ),
+                        if (isDraft || isReadyToSync)
+                          StockMenuAction(
+                            label: isDraft ? 'Continue editing' : 'Edit',
+                            icon: Icons.edit_outlined,
+                            onTap: () => _continueCertificationDraft(draft),
+                          ),
+                      ],
                     ),
-                    if (isDraft)
-                      StockMenuAction(
-                        label: 'Continue editing',
-                        icon: Icons.edit_outlined,
-                        onTap: () => _continueCertificationDraft(draft),
-                      ),
                   ],
                 ),
               ],
             ),
           );
         },
+      ),
+    );
+  }
+
+  String _initials(String value) => value
+      .trim()
+      .split(RegExp(r'\s+'))
+      .where((word) => word.isNotEmpty)
+      .take(2)
+      .map((word) => word[0].toUpperCase())
+      .join()
+      .padRight(1, '?');
+
+  String _formatDraftTime(String? value) {
+    final date = value == null ? null : DateTime.tryParse(value);
+    if (date == null) return 'Just now';
+    final difference = DateTime.now().difference(date.toLocal());
+    if (difference.inMinutes < 1) return 'Just now';
+    if (difference.inMinutes < 60) return '${difference.inMinutes}m ago';
+    if (difference.inHours < 24) return '${difference.inHours}h ago';
+    return '${difference.inDays}d ago';
+  }
+
+  Widget _draftStatusBadge(String status) {
+    final (color, icon, label) = switch (status) {
+      'APPLIED' => (AppColors.success, Icons.check_circle, 'Synced'),
+      'PENDING' => (AppTheme.primary, Icons.sync, 'Syncing'),
+      'REJECTED' ||
+      'FAILED' => (AppColors.destructive, Icons.error_outline, 'Failed'),
+      'READY TO SYNC' => (
+        AppTheme.warning,
+        Icons.cloud_upload_outlined,
+        'Ready',
+      ),
+      _ => (AppTheme.warning, Icons.cloud_upload_outlined, 'Draft'),
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: .1),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: color),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: color,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -691,9 +847,13 @@ class _OperationSelector extends StatelessWidget {
 }
 
 class _CertificationDraftDetailsSheet extends StatelessWidget {
-  const _CertificationDraftDetailsSheet({required this.draft});
+  const _CertificationDraftDetailsSheet({
+    required this.draft,
+    required this.canEdit,
+  });
 
   final Map<String, dynamic> draft;
+  final bool canEdit;
 
   @override
   Widget build(BuildContext context) {
@@ -705,6 +865,14 @@ class _CertificationDraftDetailsSheet extends StatelessWidget {
       '_',
       ' ',
     );
+    final party = payload['party'] as Map<String, dynamic>? ?? const {};
+    final account = payload['account'] as Map<String, dynamic>? ?? const {};
+    final name = party['legalName']?.toString().trim().isNotEmpty == true
+        ? party['legalName'].toString()
+        : [account['firstName'], account['lastName']]
+              .whereType<String>()
+              .where((value) => value.trim().isNotEmpty)
+              .join(' ');
     final sections = <_DraftDetailSection>[
       _DraftDetailSection('Application', [
         MapEntry('Status', status),
@@ -749,14 +917,56 @@ class _CertificationDraftDetailsSheet extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'Saved application',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 6),
-            const Text(
-              'This application is saved on this device and has not been sent yet.',
-              style: TextStyle(color: AppTheme.textSecondary, height: 1.35),
+            Row(
+              children: [
+                Container(
+                  width: 56,
+                  height: 56,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [
+                        AppTheme.primary.withValues(alpha: .8),
+                        AppTheme.primary,
+                      ],
+                    ),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Text(
+                    _initials(name.isEmpty ? 'New application' : name),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 22,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        name.isEmpty ? 'New application' : name,
+                        style: const TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w700,
+                          color: AppTheme.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      _statusBadge(status),
+                    ],
+                  ),
+                ),
+                if (canEdit)
+                  IconButton(
+                    icon: const Icon(Icons.edit_outlined),
+                    color: AppTheme.primary,
+                    tooltip: 'Edit registration',
+                    onPressed: () => Navigator.pop(context, true),
+                  ),
+              ],
             ),
             const SizedBox(height: 20),
             Flexible(
@@ -814,6 +1024,52 @@ class _CertificationDraftDetailsSheet extends StatelessWidget {
       )
       .replaceAll('_', ' ')
       .replaceFirstMapped(RegExp(r'^.'), (match) => match[0]!.toUpperCase());
+
+  static String _initials(String value) => value
+      .trim()
+      .split(RegExp(r'\s+'))
+      .where((word) => word.isNotEmpty)
+      .take(2)
+      .map((word) => word[0].toUpperCase())
+      .join()
+      .padRight(1, '?');
+
+  static Widget _statusBadge(String status) {
+    final (color, icon, label) = switch (status) {
+      'APPLIED' => (AppColors.success, Icons.check_circle, 'Synced'),
+      'PENDING' => (AppTheme.primary, Icons.sync, 'Syncing'),
+      'REJECTED' ||
+      'FAILED' => (AppColors.destructive, Icons.error_outline, 'Failed'),
+      'READY TO SYNC' => (
+        AppTheme.warning,
+        Icons.cloud_upload_outlined,
+        'Ready',
+      ),
+      _ => (AppTheme.warning, Icons.cloud_upload_outlined, 'Draft'),
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: .1),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: color),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: color,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _DraftDetailSection {

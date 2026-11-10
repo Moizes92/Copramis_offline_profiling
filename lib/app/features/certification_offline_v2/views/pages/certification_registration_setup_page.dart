@@ -4,6 +4,7 @@ import 'package:copramis_tool/app/features/certification_offline_v2/models/party
 import 'package:copramis_tool/app/features/certification_offline_v2/models/producer_farm_draft.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/repositories/certification_v2_local_repository.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/views/widgets/registration_stepper/account_step.dart';
+import 'package:copramis_tool/app/features/certification_offline_v2/views/widgets/certification_registration_success_dialog.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/views/widgets/registration_stepper/operation_details_step.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/views/widgets/registration_stepper/profile_step.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/views/widgets/registration_stepper/reference_option.dart';
@@ -401,16 +402,19 @@ class _CertificationRegistrationSetupPageState
     );
     if (!mounted) return;
     setState(() => _saving = false);
+    if (closeAfterSave) {
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) =>
+            CertificationRegistrationSuccessDialog(subject: _subject),
+      );
+      if (mounted) Navigator.pop(context);
+      return;
+    }
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          closeAfterSave
-              ? 'Registration is ready to sync.'
-              : 'Draft saved on this device.',
-        ),
-      ),
+      const SnackBar(content: Text('Draft saved on this device.')),
     );
-    if (closeAfterSave) Navigator.pop(context);
   }
 
   Map<String, dynamic> _payload() => {
