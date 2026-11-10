@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:copramis_tool/app/core/config/environment_config.dart';
 import 'package:copramis_tool/app/core/services/endpoints/api_endpoints.dart';
@@ -25,14 +26,17 @@ class CertificationV2UploadRepository {
   Future<Map<String, dynamic>> status(String batchId) async {
     final token = await _storage.ensureValidToken();
     final userId = await _storage.getUserId();
+    final url = '$_base/uploads/$batchId';
+    debugPrint('[CertificationV2] GET $url');
+    debugPrint('[CertificationV2] Caller: ${userId ?? 'unavailable'}');
     final response = await _client.get(
-      Uri.parse('$_base/uploads/$batchId'),
+      Uri.parse(url),
       headers: {
         'Authorization': 'Bearer $token',
         if (userId != null && userId.isNotEmpty) 'X-User-Id': userId,
       },
     );
-    return _decode(response, const [200]);
+    return _decode(response, const [200], url);
   }
 
   Future<Map<String, dynamic>> _post(
@@ -41,6 +45,8 @@ class CertificationV2UploadRepository {
   ) async {
     final token = await _storage.ensureValidToken();
     final userId = await _storage.getUserId();
+    debugPrint('[CertificationV2] POST $url');
+    debugPrint('[CertificationV2] Caller: ${userId ?? 'unavailable'}');
     final response = await _client.post(
       Uri.parse(url),
       headers: {
@@ -50,10 +56,18 @@ class CertificationV2UploadRepository {
       },
       body: jsonEncode(body),
     );
-    return _decode(response, const [200, 202]);
+    return _decode(response, const [200, 202], url);
   }
 
-  Map<String, dynamic> _decode(http.Response response, List<int> expected) {
+  Map<String, dynamic> _decode(
+    http.Response response,
+    List<int> expected,
+    String url,
+  ) {
+    debugPrint(
+      '[CertificationV2] ${response.statusCode} ${response.reasonPhrase ?? ''} $url',
+    );
+    debugPrint('[CertificationV2] Response: ${response.body}');
     if (!expected.contains(response.statusCode)) {
       throw CertificationV2UploadException(response.statusCode, response.body);
     }

@@ -111,8 +111,8 @@ class CertificationV2SyncRepository {
       debugPrint(
         '[CertificationV2] ${response.statusCode} ${response.reasonPhrase ?? ''}',
       );
+      debugPrint('[CertificationV2] Response: ${response.body}');
       if (response.statusCode != 200) {
-        debugPrint('[CertificationV2] Response: ${response.body}');
         throw CertificationV2SyncException(response.statusCode, response.body);
       }
       return jsonDecode(response.body);

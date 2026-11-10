@@ -210,7 +210,7 @@ class _CertificationOperationSyncSheetState
                                   ),
                                   const SizedBox(height: 4),
                                   Text(
-                                    '${operation.code} • ${_typeLabel(operation)} • ${operation.wardIds.length} wards',
+                                    '${_typeLabel(operation)} • ${operation.wardIds.length} wards',
                                     style: const TextStyle(
                                       fontSize: 12,
                                       color: AppTheme.textSecondary,

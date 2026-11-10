@@ -151,7 +151,7 @@ class _ProducerFarmStepState extends State<ProducerFarmStep>
             StandardDropdownMenu(
               key: ValueKey(_wardId),
               initialSelection: _wardId,
-              label: 'Permitted ward',
+              label: 'Farm location ward',
               hintText: 'Select ward',
               options: widget.wards
                   .map(

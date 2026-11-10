@@ -108,7 +108,7 @@ class RegistrationNavigationBar extends StatelessWidget {
             child: SharedButton(
               onPressed: busy ? null : onContinue,
               isLoading: busy,
-              label: Text(step == 3 ? 'Submit for sync' : 'Continue'),
+              label: Text(step == 3 ? 'Submit Application' : 'Continue'),
               height: 52,
             ),
           ),

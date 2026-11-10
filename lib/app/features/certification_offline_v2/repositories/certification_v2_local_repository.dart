@@ -117,6 +117,37 @@ class CertificationV2LocalRepository {
     };
   }
 
+  /// Searches the AMCOS catalogue already cached for an operation. This is
+  /// deliberately local-only: typing in the picker must never hit the API.
+  Future<List<Map<String, dynamic>>> searchAmcos({
+    required String operationId,
+    required String query,
+  }) async {
+    final payload = await loadReferenceData(
+      operationId: operationId,
+      kind: 'amcos',
+    );
+    final rows = payload is Map<String, dynamic>
+        ? payload['cooperatives'] ?? payload['amcos'] ?? const []
+        : payload is List
+        ? payload
+        : const [];
+    if (rows is! List) return const [];
+    final normalized = query.trim().toLowerCase();
+    return rows
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .where(
+          (item) =>
+              normalized.isEmpty ||
+              '${item['name'] ?? ''}'.toLowerCase().contains(normalized) ||
+              '${item['certificateNumber'] ?? ''}'.toLowerCase().contains(
+                normalized,
+              ),
+        )
+        .toList();
+  }
+
   Future<String> saveDraft({
     required String operationId,
     required String registrationType,

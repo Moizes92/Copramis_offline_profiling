@@ -463,11 +463,13 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
       return const Center(child: CircularProgressIndicator());
     }
     if (_certificationDrafts.isEmpty) {
-      return const Center(
-        child: Text(
-          'No saved applications yet.',
-          style: TextStyle(color: AppTheme.textSecondary),
-        ),
+      return DashboardEmptyState(
+        subjectPlural:
+            _certificationOperation?.registrationType ==
+                OfflineRegistrationType.warehouseOwner
+            ? 'Warehouse Owners'
+            : 'Producers',
+        canRegister: _certificationReady,
       );
     }
     return RefreshIndicator(

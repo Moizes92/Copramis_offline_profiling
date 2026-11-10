@@ -1,13 +1,14 @@
+import 'package:copramis_tool/app/features/certification_offline_v2/views/widgets/registration_stepper/local_amcos_picker.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/views/widgets/registration_stepper/reference_option.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/views/widgets/registration_stepper/step_layout.dart';
 import 'package:copramis_tool/app/shared/widgets/forms/custom_text_field.dart';
-import 'package:copramis_tool/app/shared/widgets/forms/standard_dropdown_menu.dart';
 import 'package:flutter/material.dart';
 
 class RegistrationOperationDetailsStep extends StatelessWidget {
   const RegistrationOperationDetailsStep({
     super.key,
     required this.operationName,
+    required this.operationId,
     required this.amcos,
     required this.amcosId,
     required this.dynamicFields,
@@ -18,6 +19,7 @@ class RegistrationOperationDetailsStep extends StatelessWidget {
     required this.onBelongsToAmcosChanged,
   });
   final String operationName;
+  final String operationId;
   final List<RegistrationReferenceOption> amcos;
   final String? amcosId;
   final List<RegistrationReferenceOption> dynamicFields;
@@ -42,15 +44,10 @@ class RegistrationOperationDetailsStep extends StatelessWidget {
           ),
           const SizedBox(height: 14),
           if (belongsToAmcos) ...[
-            StandardDropdownMenu(
-              label: 'Primary AMCOS',
-              hintText: 'Select AMCOS',
-              initialSelection: amcosId,
-              options: amcos
-                  .map(
-                    (item) => DropdownOption(value: item.id, label: item.label),
-                  )
-                  .toList(),
+            LocalAmcosPicker(
+              operationId: operationId,
+              options: amcos,
+              selectedId: amcosId,
               onSelected: onAmcosChanged,
             ),
             const SizedBox(height: 14),

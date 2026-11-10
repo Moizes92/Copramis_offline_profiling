@@ -210,16 +210,28 @@ class _CertificationRegistrationSetupPageState
   }
 
   void _applyOperationReferences(Map<String, dynamic> references) {
-    final amcos = _toOptions(references['amcos'], const ['amcos']);
+    // Current API: { version, cooperatives: [...] }. Keep `amcos` as a
+    // fallback only so an already-synced older cache remains readable.
+    final amcos = _toOptions(references['amcos'], const [
+      'cooperatives',
+      'amcos',
+    ]);
     final fields = _toOptions(references['field-specs'], const [
       'fieldSpecs',
       'fields',
     ], useFieldCodeAsId: true);
     final crops = _toOptions(references['crops'], const ['crops']);
     final villages = _toOptions(references['locations'], const ['villages']);
-    final wards = _toOptions(references['locations'], const [
-      'hierarchy',
-    ]).where((location) => location.data['level'] == 'WARD').toList();
+    // Current API separates the assigned ward scope from its ancestors:
+    // { wards: [...], ancestors: [...], villages: [...] }.
+    // `hierarchy` remains a fallback for a cache written by the previous API.
+    final locationPayload = references['locations'];
+    final assignedWards = _toOptions(locationPayload, const ['wards']);
+    final wards = assignedWards.isNotEmpty
+        ? assignedWards
+        : _toOptions(locationPayload, const [
+            'hierarchy',
+          ]).where((location) => location.data['level'] == 'WARD').toList();
     final documents = _toDocuments(references['documents']);
     if (!mounted) return;
     setState(() {
@@ -645,6 +657,7 @@ class _CertificationRegistrationSetupPageState
   );
   Widget _detailsStep() => RegistrationOperationDetailsStep(
     operationName: widget.operation.name,
+    operationId: widget.operation.id,
     amcos: _amcos,
     amcosId: _amcosId,
     dynamicFields: _dynamicFields,
