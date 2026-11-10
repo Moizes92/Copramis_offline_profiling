@@ -36,11 +36,7 @@ class DashboardStatsRow extends ConsumerWidget {
 
     const divider = SizedBox(
       height: 42,
-      child: VerticalDivider(
-        width: 1,
-        thickness: 1,
-        color: Color(0xFFDDDDDD),
-      ),
+      child: VerticalDivider(width: 1, thickness: 1, color: Color(0xFFDDDDDD)),
     );
 
     return Row(
