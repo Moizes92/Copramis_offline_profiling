@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui';
 import 'package:copramis_tool/app/core/config/environment_config.dart';
 import 'package:copramis_tool/app/core/services/storage/secure_storage_service.dart';
@@ -24,13 +25,66 @@ import 'package:copramis_tool/app/core/services/navigation/app_router.dart';
 import 'package:go_router/go_router.dart';
 
 /// Dashboard Sync Section - Connected to sync functionality
-class DashboardSyncSection extends ConsumerWidget {
+class DashboardSyncSection extends ConsumerStatefulWidget {
   final bool hasInternet;
 
   const DashboardSyncSection({super.key, required this.hasInternet});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<DashboardSyncSection> createState() =>
+      _DashboardSyncSectionState();
+}
+
+class _DashboardSyncSectionState extends ConsumerState<DashboardSyncSection>
+    with WidgetsBindingObserver {
+  Timer? _processingTimer;
+  bool _checkingProcessing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _processingTimer = Timer.periodic(
+      const Duration(seconds: 30),
+      (_) => _pollProcessingBatches(),
+    );
+    _pollProcessingBatches();
+  }
+
+  @override
+  void didUpdateWidget(covariant DashboardSyncSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!oldWidget.hasInternet && widget.hasInternet) {
+      _pollProcessingBatches();
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _pollProcessingBatches();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _processingTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _pollProcessingBatches() async {
+    if (!widget.hasInternet || _checkingProcessing) return;
+    _checkingProcessing = true;
+    try {
+      await CertificationV2UploadQueue().pollProcessingBatches();
+      ref.invalidate(certificationV2ReadyDraftCountProvider);
+    } finally {
+      _checkingProcessing = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final hasInternet = widget.hasInternet;
     final syncState = ref.watch(syncStateProvider);
     final pendingAsync = ref.watch(pendingCountProvider);
     final v2ReadyAsync = ref.watch(certificationV2ReadyDraftCountProvider);

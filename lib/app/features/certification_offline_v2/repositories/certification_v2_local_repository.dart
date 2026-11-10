@@ -187,6 +187,31 @@ class CertificationV2LocalRepository {
 
   Future<int> readyDraftCount() async => (await readyDrafts()).length;
 
+  /// Includes records waiting for a server worker after their batch was accepted.
+  Future<int> activeSyncCount() async {
+    final database = await _database.database;
+    final result = await database.rawQuery(
+      'SELECT COUNT(*) AS total FROM ${DbConstants.certificationV2Drafts} '
+      'WHERE status IN (?, ?, ?)',
+      const ['READY_TO_SYNC', 'RETRY', 'PENDING'],
+    );
+    return (result.first['total'] as int?) ?? 0;
+  }
+
+  /// Counts locally saved v2 applications by lifecycle status for device
+  /// management screens. This never calls the network.
+  Future<Map<String, int>> draftStatusCounts() async {
+    final database = await _database.database;
+    final rows = await database.rawQuery(
+      'SELECT status, COUNT(*) AS total '
+      'FROM ${DbConstants.certificationV2Drafts} GROUP BY status',
+    );
+    return {
+      for (final row in rows)
+        row['status']?.toString() ?? 'DRAFT': (row['total'] as int?) ?? 0,
+    };
+  }
+
   /// All locally saved certification applications, including drafts that have
   /// not been submitted for sync yet. These are separate from legacy grower
   /// registrations and must be shown from the active account workspace.
@@ -246,8 +271,10 @@ class CertificationV2LocalRepository {
     final database = await _database.database;
     return database.query(
       DbConstants.certificationV2Uploads,
-      where: 'batch_id IS NOT NULL AND status IN (?, ?)',
-      whereArgs: const ['RECEIVED', 'PROCESSING'],
+      // FAILED is included once to reconcile older server responses which
+      // reported a failed batch but left item statuses as PENDING.
+      where: 'batch_id IS NOT NULL AND status IN (?, ?, ?)',
+      whereArgs: const ['RECEIVED', 'PROCESSING', 'FAILED'],
     );
   }
 

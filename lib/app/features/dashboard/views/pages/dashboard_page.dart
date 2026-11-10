@@ -22,6 +22,7 @@ import 'package:copramis_tool/app/core/services/storage/secure_storage_service.d
 import 'package:copramis_tool/app/features/certification_offline_v2/models/offline_operation.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/repositories/certification_v2_local_repository.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/repositories/certification_v2_sync_repository.dart';
+import 'package:copramis_tool/app/features/certification_offline_v2/providers/certification_v2_state.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/views/pages/certification_registration_setup_page.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/views/widgets/certification_operation_sync_sheet.dart';
 import 'package:copramis_tool/app/features/stock_traceability/views/widgets/stock_context_menu.dart';
@@ -52,6 +53,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
   void initState() {
     super.initState();
     certificationOperationChanged.addListener(_restoreCertificationOperation);
+    certificationDraftStatusChanged.addListener(_loadCertificationDrafts);
     if (EnvironmentConfig.isPortalRealm) {
       WidgetsBinding.instance.addPostFrameCallback(
         (_) => _openInitialOperationSheet(),
@@ -65,6 +67,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
     certificationOperationChanged.removeListener(
       _restoreCertificationOperation,
     );
+    certificationDraftStatusChanged.removeListener(_loadCertificationDrafts);
     super.dispose();
   }
 
@@ -517,6 +520,11 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
           );
           final isDraft = draft['status'] == 'DRAFT';
           final isReadyToSync = draft['status'] == 'READY_TO_SYNC';
+          final canEdit =
+              isDraft ||
+              isReadyToSync ||
+              draft['status'] == 'FAILED' ||
+              draft['status'] == 'REJECTED';
           final phone =
               party?['phoneNumber']?.toString() ??
               account?['phone']?.toString() ??
@@ -655,9 +663,10 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
                             StockMenuAction(
                               label: 'View details',
                               icon: Icons.visibility_outlined,
-                              onTap: () => _showCertificationDraftDetails(draft),
+                              onTap: () =>
+                                  _showCertificationDraftDetails(draft),
                             ),
-                            if (isDraft || isReadyToSync)
+                            if (canEdit)
                               StockMenuAction(
                                 label: isDraft ? 'Continue editing' : 'Edit',
                                 icon: Icons.edit_outlined,

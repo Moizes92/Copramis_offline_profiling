@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:copramis_tool/app/features/certification_offline_v2/repositories/certification_v2_local_repository.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/repositories/certification_v2_upload_repository.dart';
+import 'package:copramis_tool/app/features/certification_offline_v2/providers/certification_v2_state.dart';
 import 'package:uuid/uuid.dart';
 
 class CertificationV2UploadQueue {
@@ -43,6 +44,10 @@ class CertificationV2UploadQueue {
     return CertificationV2QueueResult(submitted: submitted, failed: failed);
   }
 
+  /// Re-checks persisted accepted batches without replaying any upload.
+  /// Safe to call after reconnecting, resuming the app, or on a timer.
+  Future<void> pollProcessingBatches() => _pollExistingBatches();
+
   Future<void> _pollExistingBatches() async {
     for (final upload in await _local.pendingUploads()) {
       final batchId = upload['batch_id']?.toString();
@@ -57,6 +62,15 @@ class CertificationV2UploadQueue {
           response: response,
         );
         await _applyStandaloneResponse(response);
+        if ('${response['status']}' == 'FAILED') {
+          await _local.saveUpload(
+            clientBatchId: upload['client_batch_id'] as String,
+            operationId: upload['operation_id'] as String,
+            batchId: batchId,
+            status: 'FAILED_HANDLED',
+            response: response,
+          );
+        }
       } catch (_) {
         // Keep the stored server batch for a later poll; do not replay it.
       }
@@ -128,6 +142,7 @@ class CertificationV2UploadQueue {
     List<Map<String, dynamic>> drafts,
     Map<String, dynamic> response,
   ) async {
+    final batchFailed = '${response['status']}' == 'FAILED';
     final items = (response['items'] as List? ?? const []).whereType<Map>();
     final byClientId = {
       for (final item in items)
@@ -136,41 +151,57 @@ class CertificationV2UploadQueue {
     for (final draft in drafts) {
       final item = byClientId[draft['client_item_id']];
       final remoteStatus = '${item?['status'] ?? 'PENDING'}';
-      final localStatus = switch (remoteStatus) {
-        'APPLIED' => 'APPLIED',
-        'REJECTED' => 'REJECTED',
-        'NEEDS_REVIEW' => 'NEEDS_REVIEW',
-        'FAILED' => 'RETRY',
-        _ => 'PENDING',
-      };
+      final localStatus = batchFailed && remoteStatus == 'PENDING'
+          ? 'FAILED'
+          : switch (remoteStatus) {
+              'APPLIED' => 'APPLIED',
+              'REJECTED' => 'REJECTED',
+              'NEEDS_REVIEW' => 'NEEDS_REVIEW',
+              'FAILED' => 'FAILED',
+              _ => 'PENDING',
+            };
       await _local.updateDraftStatus(
         draft['client_item_id'] as String,
         localStatus,
-        errorDetail: item?['errorDetail']?.toString(),
+        errorDetail:
+            item?['errorDetail']?.toString() ??
+            (batchFailed
+                ? 'The server could not process this upload. Edit and submit it again.'
+                : null),
       );
     }
+    notifyCertificationDraftStatusChanged();
     return drafts.length;
   }
 
   Future<void> _applyStandaloneResponse(Map<String, dynamic> response) async {
+    final batchFailed = '${response['status']}' == 'FAILED';
     final items = (response['items'] as List? ?? const []).whereType<Map>();
     for (final rawItem in items) {
       final item = Map<String, dynamic>.from(rawItem);
       final clientItemId = item['clientItemId']?.toString();
       if (clientItemId == null || clientItemId.isEmpty) continue;
-      final status = switch ('${item['status'] ?? 'PENDING'}') {
-        'APPLIED' => 'APPLIED',
-        'REJECTED' => 'REJECTED',
-        'NEEDS_REVIEW' => 'NEEDS_REVIEW',
-        'FAILED' => 'RETRY',
-        _ => 'PENDING',
-      };
+      final remoteStatus = '${item['status'] ?? 'PENDING'}';
+      final status = batchFailed && remoteStatus == 'PENDING'
+          ? 'FAILED'
+          : switch (remoteStatus) {
+              'APPLIED' => 'APPLIED',
+              'REJECTED' => 'REJECTED',
+              'NEEDS_REVIEW' => 'NEEDS_REVIEW',
+              'FAILED' => 'FAILED',
+              _ => 'PENDING',
+            };
       await _local.updateDraftStatus(
         clientItemId,
         status,
-        errorDetail: item['errorDetail']?.toString(),
+        errorDetail:
+            item['errorDetail']?.toString() ??
+            (batchFailed
+                ? 'The server could not process this upload. Edit and submit it again.'
+                : null),
       );
     }
+    notifyCertificationDraftStatusChanged();
   }
 }
 

@@ -9,6 +9,7 @@ import '../../../../core/themes/app_colors.dart';
 import '../../../../core/themes/app_theme.dart';
 import '../../../../shared/widgets/modals/confirmation_dialog.dart';
 import '../../../stock_traceability/providers/stock_traceability_providers.dart';
+import '../../../certification_offline_v2/repositories/certification_v2_local_repository.dart';
 
 final stockDataManagementStatsProvider = FutureProvider<StorageStats>((
   ref,
@@ -22,6 +23,33 @@ final stockDataManagementStatsProvider = FutureProvider<StorageStats>((
       SyncStatus.pending: counts.pending,
       SyncStatus.synced: counts.synced,
       SyncStatus.error: counts.failed,
+    },
+  );
+});
+
+/// Includes legacy registration records and Offline v2 certification drafts.
+/// READY_TO_SYNC and RETRY are the actionable pending-sync applications.
+final certificationDataManagementStatsProvider = FutureProvider<StorageStats>((
+  ref,
+) async {
+  final database = DatabaseService();
+  final legacyCounts = await database.getRecordCounts();
+  final v2Counts = await CertificationV2LocalRepository().draftStatusCounts();
+  int add(String key, int value) => (legacyCounts[key] ?? 0) + value;
+  return StorageStats(
+    dbSizeBytes: await database.getDatabaseSize(),
+    recordCounts: {
+      ...legacyCounts,
+      SyncStatus.pending: add(
+        SyncStatus.pending,
+        (v2Counts['READY_TO_SYNC'] ?? 0) + (v2Counts['RETRY'] ?? 0),
+      ),
+      SyncStatus.synced: add(SyncStatus.synced, v2Counts['APPLIED'] ?? 0),
+      SyncStatus.error: add(
+        SyncStatus.error,
+        (v2Counts['REJECTED'] ?? 0) + (v2Counts['FAILED'] ?? 0),
+      ),
+      'DRAFT': add('DRAFT', v2Counts['DRAFT'] ?? 0),
     },
   );
 });
@@ -57,7 +85,7 @@ class SettingsPage extends ConsumerWidget {
         data: (mode) {
           final statsAsync = mode == AppMode.stockTraceability
               ? ref.watch(stockDataManagementStatsProvider)
-              : ref.watch(storageStatsProvider);
+              : ref.watch(certificationDataManagementStatsProvider);
           return statsAsync.when(
             loading: () => const Center(child: CircularProgressIndicator()),
             error: (e, _) => Center(child: Text('Error: $e')),
@@ -184,7 +212,7 @@ class SettingsPage extends ConsumerWidget {
           invalidateStockDashboard(ref);
         } else {
           await DatabaseService().purgeSyncedRecords();
-          ref.invalidate(storageStatsProvider);
+          ref.invalidate(certificationDataManagementStatsProvider);
         }
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
