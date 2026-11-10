@@ -639,27 +639,35 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
                     ],
                   ),
                 ),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    _draftStatusBadge(status),
-                    const SizedBox(height: 8),
-                    StockContextMenu(
-                      actions: [
-                        StockMenuAction(
-                          label: 'View details',
-                          icon: Icons.visibility_outlined,
-                          onTap: () => _showCertificationDraftDetails(draft),
+                SizedBox(
+                  width: 100,
+                  height: 64,
+                  child: Stack(
+                    children: [
+                      Align(
+                        alignment: Alignment.topLeft,
+                        child: _draftStatusBadge(status),
+                      ),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: StockContextMenu(
+                          actions: [
+                            StockMenuAction(
+                              label: 'View details',
+                              icon: Icons.visibility_outlined,
+                              onTap: () => _showCertificationDraftDetails(draft),
+                            ),
+                            if (isDraft || isReadyToSync)
+                              StockMenuAction(
+                                label: isDraft ? 'Continue editing' : 'Edit',
+                                icon: Icons.edit_outlined,
+                                onTap: () => _continueCertificationDraft(draft),
+                              ),
+                          ],
                         ),
-                        if (isDraft || isReadyToSync)
-                          StockMenuAction(
-                            label: isDraft ? 'Continue editing' : 'Edit',
-                            icon: Icons.edit_outlined,
-                            onTap: () => _continueCertificationDraft(draft),
-                          ),
-                      ],
-                    ),
-                  ],
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
