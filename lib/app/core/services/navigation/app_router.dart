@@ -95,9 +95,19 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: Routes.certificationRegistrationSetup,
         name: 'certification-registration-setup',
-        builder: (context, state) => CertificationRegistrationSetupPage(
-          operation: state.extra as OfflineOperation,
-        ),
+        builder: (context, state) {
+          final extra = state.extra;
+          if (extra is CertificationRegistrationLaunch) {
+            return CertificationRegistrationSetupPage(
+              operation: extra.operation,
+              draft: extra.draft,
+              references: extra.references,
+            );
+          }
+          return CertificationRegistrationSetupPage(
+            operation: extra as OfflineOperation,
+          );
+        },
       ),
       GoRoute(
         path: Routes.stockDashboard,

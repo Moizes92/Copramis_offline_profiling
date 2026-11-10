@@ -94,6 +94,29 @@ class CertificationV2LocalRepository {
     return jsonDecode(rows.single['payload_json'] as String);
   }
 
+  /// Prepares the cached data a registration screen needs before navigation.
+  Future<Map<String, dynamic>> loadOperationReferenceBundle(
+    String operationId,
+  ) async {
+    const kinds = [
+      'amcos',
+      'field-specs',
+      'crops',
+      'locations',
+      'documents',
+      'warehouse-activities',
+    ];
+    final values = await Future.wait(
+      kinds.map(
+        (kind) => loadReferenceData(operationId: operationId, kind: kind),
+      ),
+    );
+    return {
+      for (var index = 0; index < kinds.length; index++)
+        kinds[index]: values[index],
+    };
+  }
+
   Future<String> saveDraft({
     required String operationId,
     required String registrationType,
@@ -132,6 +155,25 @@ class CertificationV2LocalRepository {
   }
 
   Future<int> readyDraftCount() async => (await readyDrafts()).length;
+
+  /// All locally saved certification applications, including drafts that have
+  /// not been submitted for sync yet. These are separate from legacy grower
+  /// registrations and must be shown from the active account workspace.
+  Future<List<Map<String, dynamic>>> loadDrafts() async {
+    final database = await _database.database;
+    final rows = await database.query(
+      DbConstants.certificationV2Drafts,
+      orderBy: 'updated_at DESC, created_at DESC',
+    );
+    return rows
+        .map(
+          (row) => {
+            ...row,
+            'payload': jsonDecode(row['payload_json'] as String),
+          },
+        )
+        .toList();
+  }
 
   Future<void> updateDraftStatus(
     String clientItemId,

@@ -16,6 +16,7 @@ class ProducerFarmStep extends StatefulWidget {
     required this.operation,
     required this.crops,
     required this.villages,
+    required this.wards,
     required this.farms,
     required this.onChanged,
   });
@@ -23,6 +24,7 @@ class ProducerFarmStep extends StatefulWidget {
   final OfflineOperation operation;
   final List<RegistrationReferenceOption> crops;
   final List<RegistrationReferenceOption> villages;
+  final List<RegistrationReferenceOption> wards;
   final List<ProducerFarmDraft> farms;
   final ValueChanged<List<ProducerFarmDraft>> onChanged;
 
@@ -30,7 +32,8 @@ class ProducerFarmStep extends StatefulWidget {
   State<ProducerFarmStep> createState() => _ProducerFarmStepState();
 }
 
-class _ProducerFarmStepState extends State<ProducerFarmStep> {
+class _ProducerFarmStepState extends State<ProducerFarmStep>
+    with AutomaticKeepAliveClientMixin {
   final _formKey = GlobalKey<FormState>();
   final _name = TextEditingController();
   final _area = TextEditingController();
@@ -123,160 +126,166 @@ class _ProducerFarmStepState extends State<ProducerFarmStep> {
   });
 
   @override
-  Widget build(BuildContext context) => RegistrationStepBody(
-    title: 'Farm details',
-    subtitle:
-        'Add every farm for this producer. The farm must be in a ward assigned to your operation.',
-    child: Form(
-      key: _formKey,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          CustomTextField(
-            controller: _name,
-            labelText: 'Farm name',
-            validator: (value) => value == null || value.trim().isEmpty
-                ? 'Enter the farm name'
-                : null,
-          ),
-          const SizedBox(height: 14),
-          StandardDropdownMenu(
-            key: ValueKey(_wardId),
-            initialSelection: _wardId,
-            label: 'Permitted ward',
-            hintText: 'Select ward',
-            options: List.generate(widget.operation.wardIds.length, (index) {
-              return DropdownOption(
-                value: widget.operation.wardIds[index],
-                label: index < widget.operation.wardNames.length
-                    ? widget.operation.wardNames[index]
-                    : 'Ward ${index + 1}',
-              );
-            }),
-            onSelected: (value) => setState(() {
-              _wardId = value;
-              _villageId = null;
-            }),
-          ),
-          const SizedBox(height: 14),
-          StandardDropdownMenu(
-            key: ValueKey('${_wardId}_$_villageId'),
-            initialSelection: _villageId,
-            label: 'Village',
-            hintText: 'Select village',
-            options: _villagesForWard
-                .map(
-                  (village) =>
-                      DropdownOption(value: village.id, label: village.label),
-                )
-                .toList(),
-            enabled: _wardId != null,
-            onSelected: (value) => setState(() => _villageId = value),
-          ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              Expanded(
-                child: CustomTextField(
-                  controller: _area,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return RegistrationStepBody(
+      title: 'Farm details',
+      subtitle:
+          'Add every farm for this producer. The farm must be in a ward assigned to your operation.',
+      child: Form(
+        key: _formKey,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            CustomTextField(
+              controller: _name,
+              labelText: 'Farm name',
+              validator: (value) => value == null || value.trim().isEmpty
+                  ? 'Enter the farm name'
+                  : null,
+            ),
+            const SizedBox(height: 14),
+            StandardDropdownMenu(
+              key: ValueKey(_wardId),
+              initialSelection: _wardId,
+              label: 'Permitted ward',
+              hintText: 'Select ward',
+              options: widget.wards
+                  .map(
+                    (ward) => DropdownOption(value: ward.id, label: ward.label),
+                  )
+                  .toList(),
+              onSelected: (value) => setState(() {
+                _wardId = value;
+                _villageId = null;
+              }),
+            ),
+            const SizedBox(height: 14),
+            StandardDropdownMenu(
+              key: ValueKey('${_wardId}_$_villageId'),
+              initialSelection: _villageId,
+              label: 'Village',
+              hintText: 'Select village',
+              options: _villagesForWard
+                  .map(
+                    (village) =>
+                        DropdownOption(value: village.id, label: village.label),
+                  )
+                  .toList(),
+              enabled: _wardId != null,
+              onSelected: (value) => setState(() => _villageId = value),
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: CustomTextField(
+                    controller: _area,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    labelText: 'Farm area',
                   ),
-                  labelText: 'Farm area',
                 ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: StandardDropdownMenu(
-                  label: 'Unit',
-                  hintText: 'Select unit',
-                  initialSelection: _areaUnit,
-                  options: const [
-                    DropdownOption(value: 'ACRES', label: 'Acres'),
-                    DropdownOption(value: 'HECTARES', label: 'Hectares'),
-                  ],
-                  onSelected: (value) =>
-                      setState(() => _areaUnit = value ?? 'ACRES'),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: StandardDropdownMenu(
+                    label: 'Unit',
+                    hintText: 'Select unit',
+                    initialSelection: _areaUnit,
+                    options: const [
+                      DropdownOption(value: 'ACRES', label: 'Acres'),
+                      DropdownOption(value: 'HECTARES', label: 'Hectares'),
+                    ],
+                    onSelected: (value) =>
+                        setState(() => _areaUnit = value ?? 'ACRES'),
+                  ),
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          CustomTextField(
-            controller: _cultivatedArea,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            labelText: 'Cultivated area (optional)',
-          ),
-          const SizedBox(height: 14),
-          StandardDropdownMenu(
-            label: 'Land tenure',
-            hintText: 'Select tenure',
-            initialSelection: _landTenure,
-            options: const [
-              DropdownOption(value: 'OWN', label: 'Own'),
-              DropdownOption(value: 'LEASE', label: 'Lease'),
-              DropdownOption(value: 'COMMUNAL', label: 'Communal'),
-              DropdownOption(value: 'OTHER', label: 'Other'),
-            ],
-            onSelected: (value) => setState(() => _landTenure = value ?? 'OWN'),
-          ),
-          if (_landTenure == 'OTHER') ...[
+              ],
+            ),
             const SizedBox(height: 14),
             CustomTextField(
-              controller: _landTenureOther,
-              labelText: 'Describe land tenure',
+              controller: _cultivatedArea,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              labelText: 'Cultivated area (optional)',
             ),
-          ],
-          const SizedBox(height: 14),
-          MultiSelectDropdownField(
-            label: 'Crops',
-            hintText: 'Select crops grown on this farm',
-            options: widget.crops
-                .map(
-                  (crop) => DropdownOption(value: crop.id, label: crop.label),
-                )
-                .toList(),
-            selectedValues: _cropIds,
-            onChanged: (value) => setState(() => _cropIds = value),
-          ),
-          const SizedBox(height: 18),
-          FarmBoundaryCard(
-            points: _boundary,
-            onBoundaryChanged: (points) => setState(() => _boundary = points),
-          ),
-          const SizedBox(height: 12),
-          SharedButton(
-            onPressed: _addFarm,
-            label: const Text('Add farm'),
-            type: ButtonType.outlined,
-          ),
-          if (widget.farms.isNotEmpty) ...[
-            const SizedBox(height: 24),
-            Text(
-              'Added farms (${widget.farms.length})',
-              style: const TextStyle(fontWeight: FontWeight.w700),
+            const SizedBox(height: 14),
+            StandardDropdownMenu(
+              label: 'Land tenure',
+              hintText: 'Select tenure',
+              initialSelection: _landTenure,
+              options: const [
+                DropdownOption(value: 'OWN', label: 'Own'),
+                DropdownOption(value: 'LEASE', label: 'Lease'),
+                DropdownOption(value: 'COMMUNAL', label: 'Communal'),
+                DropdownOption(value: 'OTHER', label: 'Other'),
+              ],
+              onSelected: (value) =>
+                  setState(() => _landTenure = value ?? 'OWN'),
             ),
-            const SizedBox(height: 8),
-            for (var index = 0; index < widget.farms.length; index++)
-              Card(
-                child: ListTile(
-                  title: Text(widget.farms[index].name),
-                  subtitle: Text(
-                    '${widget.farms[index].areaValue} ${widget.farms[index].areaUnit} · ${widget.farms[index].cropIds.length} crop(s)',
-                  ),
-                  trailing: IconButton(
-                    icon: const Icon(Icons.delete_outline),
-                    tooltip: 'Remove farm',
-                    onPressed: () {
-                      final farms = [...widget.farms]..removeAt(index);
-                      widget.onChanged(farms);
-                    },
+            if (_landTenure == 'OTHER') ...[
+              const SizedBox(height: 14),
+              CustomTextField(
+                controller: _landTenureOther,
+                labelText: 'Describe land tenure',
+              ),
+            ],
+            const SizedBox(height: 14),
+            MultiSelectDropdownField(
+              label: 'Crops',
+              hintText: 'Select crops grown on this farm',
+              options: widget.crops
+                  .map(
+                    (crop) => DropdownOption(value: crop.id, label: crop.label),
+                  )
+                  .toList(),
+              selectedValues: _cropIds,
+              onChanged: (value) => setState(() => _cropIds = value),
+            ),
+            const SizedBox(height: 18),
+            FarmBoundaryCard(
+              points: _boundary,
+              onBoundaryChanged: (points) => setState(() => _boundary = points),
+            ),
+            const SizedBox(height: 12),
+            SharedButton(
+              onPressed: _addFarm,
+              label: const Text('Add farm'),
+              type: ButtonType.outlined,
+            ),
+            if (widget.farms.isNotEmpty) ...[
+              const SizedBox(height: 24),
+              Text(
+                'Added farms (${widget.farms.length})',
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 8),
+              for (var index = 0; index < widget.farms.length; index++)
+                Card(
+                  child: ListTile(
+                    title: Text(widget.farms[index].name),
+                    subtitle: Text(
+                      '${widget.farms[index].areaValue} ${widget.farms[index].areaUnit} · ${widget.farms[index].cropIds.length} crop(s)',
+                    ),
+                    trailing: IconButton(
+                      icon: const Icon(Icons.delete_outline),
+                      tooltip: 'Remove farm',
+                      onPressed: () {
+                        final farms = [...widget.farms]..removeAt(index);
+                        widget.onChanged(farms);
+                      },
+                    ),
                   ),
                 ),
-              ),
+            ],
           ],
-        ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }

@@ -17,7 +17,6 @@ class RegistrationProfileStep extends StatelessWidget {
     required this.identityType,
     required this.identityNumber,
     required this.partyType,
-    required this.hasTin,
     required this.firstName,
     required this.lastName,
     required this.businessName,
@@ -32,12 +31,12 @@ class RegistrationProfileStep extends StatelessWidget {
     required this.wardId,
     required this.villageId,
     required this.villages,
+    required this.wards,
     required this.documents,
     required this.documentFiles,
     required this.onChoiceChanged,
     required this.onIdentityTypeChanged,
     required this.onPartyTypeChanged,
-    required this.onHasTinChanged,
     required this.onWardChanged,
     required this.onVillageChanged,
     required this.onDocumentsChanged,
@@ -49,7 +48,6 @@ class RegistrationProfileStep extends StatelessWidget {
   final String identityType;
   final TextEditingController identityNumber;
   final String partyType;
-  final bool hasTin;
   final TextEditingController firstName;
   final TextEditingController lastName;
   final TextEditingController businessName;
@@ -64,12 +62,12 @@ class RegistrationProfileStep extends StatelessWidget {
   final String? wardId;
   final String? villageId;
   final List<RegistrationReferenceOption> villages;
+  final List<RegistrationReferenceOption> wards;
   final List<PartyDocumentRequirement> documents;
   final Map<String, FileUploadResult?> documentFiles;
   final ValueChanged<bool> onChoiceChanged;
   final ValueChanged<String> onIdentityTypeChanged;
   final ValueChanged<String> onPartyTypeChanged;
-  final ValueChanged<bool> onHasTinChanged;
   final ValueChanged<String?> onWardChanged;
   final ValueChanged<String?> onVillageChanged;
   final ValueChanged<Map<String, FileUploadResult?>> onDocumentsChanged;
@@ -128,21 +126,13 @@ class RegistrationProfileStep extends StatelessWidget {
         .toList();
     return Column(
       children: [
-        BinaryRegistrationChoice(
-          value: hasTin,
-          yes: 'I have a TIN (Tax Identification Number)',
-          no: 'Without a TIN, this profile can only be registered as an Individual.',
-          onChanged: onHasTinChanged,
-        ),
-        const SizedBox(height: 14),
         StandardDropdownMenu(
           label: 'Profile type',
           hintText: 'Select profile type',
           initialSelection: partyType,
-          options: [
+          options: const [
             DropdownOption(value: 'INDIVIDUAL', label: 'Individual'),
-            if (hasTin)
-              const DropdownOption(value: 'COMPANY', label: 'Company'),
+            DropdownOption(value: 'COMPANY', label: 'Company'),
           ],
           onSelected: (value) => onPartyTypeChanged(value ?? 'INDIVIDUAL'),
         ),
@@ -162,13 +152,8 @@ class RegistrationProfileStep extends StatelessWidget {
           CustomTextField(controller: firstName, labelText: 'First name'),
           const SizedBox(height: 14),
           CustomTextField(controller: lastName, labelText: 'Last name'),
-          if (hasTin) ...[
-            const SizedBox(height: 14),
-            CustomTextField(controller: tinNumber, labelText: 'TIN number'),
-          ] else ...[
-            const SizedBox(height: 14),
-            CustomTextField(controller: ninNumber, labelText: 'NIDA number'),
-          ],
+          const SizedBox(height: 14),
+          CustomTextField(controller: ninNumber, labelText: 'NIDA number'),
         ],
         const SizedBox(height: 14),
         CustomTextField(
@@ -200,15 +185,9 @@ class RegistrationProfileStep extends StatelessWidget {
           label: 'Profile ward',
           hintText: 'Select ward',
           initialSelection: wardId,
-          options: List.generate(
-            operation.wardIds.length,
-            (index) => DropdownOption(
-              value: operation.wardIds[index],
-              label: index < operation.wardNames.length
-                  ? operation.wardNames[index]
-                  : 'Ward ${index + 1}',
-            ),
-          ),
+          options: wards
+              .map((ward) => DropdownOption(value: ward.id, label: ward.label))
+              .toList(),
           onSelected: onWardChanged,
         ),
         const SizedBox(height: 14),

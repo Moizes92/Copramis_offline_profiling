@@ -41,6 +41,9 @@ class RegistrationStepBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => CustomScrollView(
+    physics: const BouncingScrollPhysics(
+      parent: AlwaysScrollableScrollPhysics(),
+    ),
     slivers: [
       SliverPadding(
         padding: const EdgeInsets.fromLTRB(28, 20, 28, 28),
@@ -76,12 +79,12 @@ class RegistrationNavigationBar extends StatelessWidget {
   const RegistrationNavigationBar({
     super.key,
     required this.step,
-    required this.saving,
+    required this.busy,
     required this.onSaveDraft,
     required this.onContinue,
   });
   final int step;
-  final bool saving;
+  final bool busy;
   final VoidCallback onSaveDraft;
   final VoidCallback onContinue;
 
@@ -93,7 +96,7 @@ class RegistrationNavigationBar extends StatelessWidget {
         children: [
           Expanded(
             child: SharedButton(
-              onPressed: saving ? null : onSaveDraft,
+              onPressed: busy ? null : onSaveDraft,
               label: const Text('Save as draft'),
               type: ButtonType.outlined,
               borderColor: Colors.grey,
@@ -103,8 +106,8 @@ class RegistrationNavigationBar extends StatelessWidget {
           const SizedBox(width: 12),
           Expanded(
             child: SharedButton(
-              onPressed: onContinue,
-              isLoading: saving,
+              onPressed: busy ? null : onContinue,
+              isLoading: busy,
               label: Text(step == 3 ? 'Submit for sync' : 'Continue'),
               height: 52,
             ),

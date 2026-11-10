@@ -22,7 +22,9 @@ import 'package:copramis_tool/app/core/services/storage/secure_storage_service.d
 import 'package:copramis_tool/app/features/certification_offline_v2/models/offline_operation.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/repositories/certification_v2_local_repository.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/repositories/certification_v2_sync_repository.dart';
+import 'package:copramis_tool/app/features/certification_offline_v2/views/pages/certification_registration_setup_page.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/views/widgets/certification_operation_sync_sheet.dart';
+import 'package:copramis_tool/app/features/stock_traceability/views/widgets/stock_context_menu.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -42,6 +44,9 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
   OfflineOperation? _certificationOperation;
   bool _certificationReady = false;
   bool _initialOperationSheetShown = false;
+  bool _openingCertificationRegistration = false;
+  bool _loadingCertificationDrafts = true;
+  List<Map<String, dynamic>> _certificationDrafts = const [];
 
   @override
   void initState() {
@@ -51,6 +56,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
       WidgetsBinding.instance.addPostFrameCallback(
         (_) => _openInitialOperationSheet(),
       );
+      _loadCertificationDrafts();
     }
   }
 
@@ -122,6 +128,64 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
           ),
         );
     }
+  }
+
+  Future<void> _openCertificationRegistration(
+    OfflineOperation operation,
+  ) async {
+    if (_openingCertificationRegistration) return;
+    setState(() => _openingCertificationRegistration = true);
+    try {
+      final references = await _localOperations.loadOperationReferenceBundle(
+        operation.id,
+      );
+      if (!mounted) return;
+      await context.push(
+        Routes.certificationRegistrationSetup,
+        extra: CertificationRegistrationLaunch(
+          operation: operation,
+          references: references,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _openingCertificationRegistration = false);
+      await _loadCertificationDrafts();
+    }
+  }
+
+  Future<void> _loadCertificationDrafts() async {
+    try {
+      final drafts = await _localOperations.loadDrafts();
+      if (!mounted) return;
+      setState(() => _certificationDrafts = drafts);
+    } finally {
+      if (mounted) setState(() => _loadingCertificationDrafts = false);
+    }
+  }
+
+  Future<void> _continueCertificationDraft(Map<String, dynamic> draft) async {
+    final operationId = draft['operation_id']?.toString();
+    final operations = await _localOperations.loadOperations();
+    final matches = operations.where((item) => item.id == operationId);
+    if (!mounted) return;
+    if (matches.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Sync this operation again before continuing the draft.',
+          ),
+        ),
+      );
+      return;
+    }
+    await context.push(
+      Routes.certificationRegistrationSetup,
+      extra: CertificationRegistrationLaunch(
+        operation: matches.first,
+        draft: draft,
+      ),
+    );
+    await _loadCertificationDrafts();
   }
 
   @override
@@ -224,7 +288,30 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
                 const SizedBox(height: 16),
               ],
 
-              if (hasRegistrationService) ...[
+              if (EnvironmentConfig.isPortalRealm) ...[
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      certificationOperation?.registrationType ==
+                              OfflineRegistrationType.warehouseOwner
+                          ? 'Registered Warehouse Owners'
+                          : 'Registered Producers',
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                        color: AppTheme.textPrimary,
+                      ),
+                    ),
+                    if (!_loadingCertificationDrafts)
+                      Text(
+                        '${_certificationDrafts.length} total',
+                        style: const TextStyle(fontSize: 14),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+              ] else if (hasRegistrationService) ...[
                 // Registration List Header
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -250,14 +337,17 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
                 const SizedBox(height: 16),
               ],
 
-              // Registration list
+              // Certification v2 keeps its own local drafts. Legacy grower
+              // records are intentionally not mixed into this list.
               Expanded(
-                child: _buildRegistrationList(
-                  context,
-                  growersAsync,
-                  subjectPlural: registrationTargetPlural,
-                  canRegister: hasRegistrationService,
-                ),
+                child: EnvironmentConfig.isPortalRealm
+                    ? _buildCertificationDraftList()
+                    : _buildRegistrationList(
+                        context,
+                        growersAsync,
+                        subjectPlural: registrationTargetPlural,
+                        canRegister: hasRegistrationService,
+                      ),
               ),
             ],
           ),
@@ -266,10 +356,11 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
       floatingActionButton: FloatingActionButton.extended(
         onPressed: EnvironmentConfig.isPortalRealm
             ? certificationReady
-                  ? () => context.push(
-                      Routes.certificationRegistrationSetup,
-                      extra: certificationOperation,
-                    )
+                  ? _openingCertificationRegistration
+                        ? null
+                        : () => _openCertificationRegistration(
+                            certificationOperation,
+                          )
                   : _showOperationSync
             : isLocked
             ? () {
@@ -288,21 +379,33 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
             : isLocked || !hasRegistrationService
             ? Colors.grey.shade400
             : AppTheme.primary,
-        icon: Icon(
-          EnvironmentConfig.isPortalRealm
-              ? certificationReady
-                    ? Icons.person_add_alt_1_outlined
-                    : Icons.sync_rounded
-              : isLocked
-              ? Icons.lock_outline_rounded
-              : hasRegistrationService
-              ? Icons.person_add
-              : Icons.sync_problem_rounded,
-          color: Colors.white,
-        ),
+        icon:
+            EnvironmentConfig.isPortalRealm && _openingCertificationRegistration
+            ? const SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(
+                  color: Colors.white,
+                  strokeWidth: 2,
+                ),
+              )
+            : Icon(
+                EnvironmentConfig.isPortalRealm
+                    ? certificationReady
+                          ? Icons.person_add_alt_1_outlined
+                          : Icons.sync_rounded
+                    : isLocked
+                    ? Icons.lock_outline_rounded
+                    : hasRegistrationService
+                    ? Icons.person_add
+                    : Icons.sync_problem_rounded,
+                color: Colors.white,
+              ),
         label: Text(
           EnvironmentConfig.isPortalRealm
-              ? certificationReady
+              ? _openingCertificationRegistration
+                    ? 'Opening…'
+                    : certificationReady
                     ? certificationRegistrationLabel
                     : 'Sync operation'
               : isLocked
@@ -351,6 +454,115 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildCertificationDraftList() {
+    if (_loadingCertificationDrafts) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (_certificationDrafts.isEmpty) {
+      return const Center(
+        child: Text(
+          'No saved applications yet.',
+          style: TextStyle(color: AppTheme.textSecondary),
+        ),
+      );
+    }
+    return RefreshIndicator(
+      onRefresh: _loadCertificationDrafts,
+      child: ListView.separated(
+        physics: const AlwaysScrollableScrollPhysics(
+          parent: BouncingScrollPhysics(),
+        ),
+        itemCount: _certificationDrafts.length,
+        separatorBuilder: (_, _) => const SizedBox(height: 10),
+        itemBuilder: (context, index) {
+          final draft = _certificationDrafts[index];
+          final payload = draft['payload'] as Map<String, dynamic>? ?? const {};
+          final party = payload['party'] as Map<String, dynamic>?;
+          final account = payload['account'] as Map<String, dynamic>?;
+          final name = party?['legalName']?.toString().trim();
+          final accountName = [account?['firstName'], account?['lastName']]
+              .whereType<String>()
+              .where((value) => value.trim().isNotEmpty)
+              .join(' ');
+          final displayName = name?.isNotEmpty == true
+              ? name!
+              : accountName.isNotEmpty
+              ? accountName
+              : 'New application';
+          final status = (draft['status']?.toString() ?? 'DRAFT').replaceAll(
+            '_',
+            ' ',
+          );
+          final isDraft = draft['status'] == 'DRAFT';
+          return Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: AppColors.primary.withValues(alpha: .16),
+              ),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: AppColors.primary.withValues(alpha: .1),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(
+                    Icons.description_outlined,
+                    color: AppColors.primary,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        displayName,
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        '${draft['registration_type'] == 'WAREHOUSE_OWNER' ? 'Warehouse owner' : 'Producer'} • $status',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: AppTheme.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                StockContextMenu(
+                  actions: [
+                    StockMenuAction(
+                      label: 'View details',
+                      icon: Icons.visibility_outlined,
+                      onTap: () => showCustomBottomSheet<void>(
+                        context: context,
+                        child: _CertificationDraftDetailsSheet(draft: draft),
+                      ),
+                    ),
+                    if (isDraft)
+                      StockMenuAction(
+                        label: 'Continue editing',
+                        icon: Icons.edit_outlined,
+                        onTap: () => _continueCertificationDraft(draft),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          );
+        },
       ),
     );
   }
@@ -473,5 +685,186 @@ class _OperationSelector extends StatelessWidget {
         ],
       ),
     ),
+  );
+}
+
+class _CertificationDraftDetailsSheet extends StatelessWidget {
+  const _CertificationDraftDetailsSheet({required this.draft});
+
+  final Map<String, dynamic> draft;
+
+  @override
+  Widget build(BuildContext context) {
+    final payload = draft['payload'] as Map<String, dynamic>? ?? const {};
+    final registrationType = draft['registration_type'] == 'WAREHOUSE_OWNER'
+        ? 'Warehouse owner'
+        : 'Producer';
+    final status = (draft['status']?.toString() ?? 'DRAFT').replaceAll(
+      '_',
+      ' ',
+    );
+    final sections = <_DraftDetailSection>[
+      _DraftDetailSection('Application', [
+        MapEntry('Status', status),
+        MapEntry('Registration type', registrationType),
+        ..._rows({
+          'accountStatus': payload['accountStatus'],
+          'operationId': payload['operationId'],
+          'wardId': payload['wardId'],
+        }),
+      ]),
+      if (payload['account'] is Map)
+        _DraftDetailSection('Account', _rows(payload['account'] as Map)),
+      if (payload['partyIdentifiers'] is Map)
+        _DraftDetailSection(
+          'Existing profile lookup',
+          _rows(payload['partyIdentifiers'] as Map),
+        ),
+      if (payload['party'] is Map)
+        _DraftDetailSection('Profile', _rows(payload['party'] as Map)),
+      if (payload['producer'] is Map)
+        _DraftDetailSection(
+          'Producer and farms',
+          _rows(payload['producer'] as Map),
+        ),
+      if (payload['warehouse'] is Map)
+        _DraftDetailSection('Warehouse', _rows(payload['warehouse'] as Map)),
+      if (payload['attributes'] is List)
+        _DraftDetailSection(
+          'Additional details',
+          _rows({'attributes': payload['attributes']}),
+        ),
+      if (payload['operationDetails']?.toString().trim().isNotEmpty == true)
+        _DraftDetailSection(
+          'Notes',
+          _rows({'notes': payload['operationDetails']}),
+        ),
+    ].where((section) => section.rows.isNotEmpty).toList();
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(24, 8, 24, 28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Saved application',
+              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              'This application is saved on this device and has not been sent yet.',
+              style: TextStyle(color: AppTheme.textSecondary, height: 1.35),
+            ),
+            const SizedBox(height: 20),
+            Flexible(
+              child: ListView.separated(
+                shrinkWrap: true,
+                itemCount: sections.length,
+                separatorBuilder: (_, _) => const SizedBox(height: 20),
+                itemBuilder: (_, index) =>
+                    _DraftDetailSectionView(section: sections[index]),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  static List<MapEntry<String, String>> _rows(
+    Map<dynamic, dynamic> source, {
+    String prefix = '',
+  }) {
+    final rows = <MapEntry<String, String>>[];
+    source.forEach((rawKey, value) {
+      final key = rawKey.toString();
+      if (value == null || value.toString().trim().isEmpty) return;
+      // The base64 file bytes are intentionally stored for upload, but should
+      // never be rendered in a details screen.
+      if (key.toLowerCase().contains('base64') || key == 'fileContent') return;
+      final label = prefix.isEmpty ? _label(key) : '$prefix · ${_label(key)}';
+      if (value is Map) {
+        rows.addAll(_rows(Map<dynamic, dynamic>.from(value), prefix: label));
+      } else if (value is List) {
+        for (var index = 0; index < value.length; index++) {
+          final itemLabel = '$label ${index + 1}';
+          final item = value[index];
+          if (item is Map) {
+            rows.addAll(
+              _rows(Map<dynamic, dynamic>.from(item), prefix: itemLabel),
+            );
+          } else if (item != null && item.toString().trim().isNotEmpty) {
+            rows.add(MapEntry(itemLabel, item.toString()));
+          }
+        }
+      } else {
+        rows.add(MapEntry(label, value.toString()));
+      }
+    });
+    return rows;
+  }
+
+  static String _label(String value) => value
+      .replaceAllMapped(
+        RegExp(r'([a-z])([A-Z])'),
+        (match) => '${match[1]} ${match[2]}',
+      )
+      .replaceAll('_', ' ')
+      .replaceFirstMapped(RegExp(r'^.'), (match) => match[0]!.toUpperCase());
+}
+
+class _DraftDetailSection {
+  const _DraftDetailSection(this.title, this.rows);
+
+  final String title;
+  final List<MapEntry<String, String>> rows;
+}
+
+class _DraftDetailSectionView extends StatelessWidget {
+  const _DraftDetailSectionView({required this.section});
+
+  final _DraftDetailSection section;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        section.title,
+        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+      ),
+      const SizedBox(height: 10),
+      ...section.rows.map(
+        (detail) => Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Text(
+                  detail.key,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: AppTheme.textSecondary,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Text(
+                  detail.value,
+                  textAlign: TextAlign.end,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ],
   );
 }

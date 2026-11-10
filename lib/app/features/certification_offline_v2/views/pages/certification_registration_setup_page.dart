@@ -15,12 +15,28 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Coordinates the registration stepper; individual steps live in focused widgets.
+class CertificationRegistrationLaunch {
+  const CertificationRegistrationLaunch({
+    required this.operation,
+    this.draft,
+    this.references,
+  });
+
+  final OfflineOperation operation;
+  final Map<String, dynamic>? draft;
+  final Map<String, dynamic>? references;
+}
+
 class CertificationRegistrationSetupPage extends ConsumerStatefulWidget {
   const CertificationRegistrationSetupPage({
     super.key,
     required this.operation,
+    this.draft,
+    this.references,
   });
   final OfflineOperation operation;
+  final Map<String, dynamic>? draft;
+  final Map<String, dynamic>? references;
 
   @override
   ConsumerState<CertificationRegistrationSetupPage> createState() =>
@@ -59,10 +75,10 @@ class _CertificationRegistrationSetupPageState
   bool _hasAccount = false;
   bool _hasProfile = false;
   bool _saving = false;
+  bool _transitioning = false;
   String _identityType = 'NIDA';
   String _accountIdentityType = 'NIN';
   String _partyType = 'INDIVIDUAL';
-  bool _hasTin = false;
   String? _wardId;
   String? _profileWardId;
   String? _profileVillageId;
@@ -72,6 +88,7 @@ class _CertificationRegistrationSetupPageState
   List<RegistrationReferenceOption> _dynamicFields = const [];
   List<RegistrationReferenceOption> _crops = const [];
   List<RegistrationReferenceOption> _villages = const [];
+  List<RegistrationReferenceOption> _wards = const [];
   List<ProducerFarmDraft> _farms = const [];
   List<PartyDocumentRequirement> _documents = const [];
   Map<String, FileUploadResult?> _documentFiles = const {};
@@ -84,6 +101,7 @@ class _CertificationRegistrationSetupPageState
   @override
   void initState() {
     super.initState();
+    _restoreDraft();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       ref.read(stepperProvider.notifier).initializeSteps([
@@ -93,43 +111,123 @@ class _CertificationRegistrationSetupPageState
         const StepData(label: 'Details', stepNumber: 4),
       ]);
     });
-    _loadOperationReferences();
+    final references = widget.references;
+    if (references != null) {
+      _applyOperationReferences(references);
+    } else {
+      _loadOperationReferences();
+    }
+  }
+
+  void _restoreDraft() {
+    final draft = widget.draft;
+    if (draft == null) return;
+    final payload = draft['payload'] as Map<String, dynamic>? ?? const {};
+    final account = payload['account'] as Map<String, dynamic>? ?? const {};
+    final party = payload['party'] as Map<String, dynamic>? ?? const {};
+    final identifiers =
+        payload['partyIdentifiers'] as Map<String, dynamic>? ?? const {};
+    _draftId = draft['client_item_id']?.toString();
+    _hasAccount = payload['accountStatus'] == 'EXISTS';
+    _hasProfile = identifiers.isNotEmpty;
+    _username.text = account['username']?.toString() ?? '';
+    _accountIdentityType = account['identityType']?.toString() ?? 'NIN';
+    _accountIdentityValue.text = account['identityValue']?.toString() ?? '';
+    _accountFirstName.text = account['firstName']?.toString() ?? '';
+    _accountMiddleName.text = account['middleName']?.toString() ?? '';
+    _accountLastName.text = account['lastName']?.toString() ?? '';
+    _accountPhone.text = account['phone']?.toString() ?? '';
+    _accountEmail.text = account['email']?.toString() ?? '';
+    _identityType = identifiers.containsKey('tinNumber')
+        ? 'TIN'
+        : identifiers.containsKey('businessRegistrationNumber')
+        ? 'BRELA'
+        : 'NIDA';
+    _identityNumber.text =
+        (identifiers['nin'] ??
+                identifiers['tinNumber'] ??
+                identifiers['businessRegistrationNumber'] ??
+                '')
+            .toString();
+    _partyType = party['partyType']?.toString() ?? 'INDIVIDUAL';
+    _fullName.text = party['legalName']?.toString() ?? '';
+    _lastName.text = '';
+    _businessName.text = party['legalName']?.toString() ?? '';
+    _tradingName.text = party['tradingName']?.toString() ?? '';
+    _tinNumber.text = party['tinNumber']?.toString() ?? '';
+    _ninNumber.text = party['nin']?.toString() ?? '';
+    _brelaNumber.text = party['businessRegistrationNumber']?.toString() ?? '';
+    _profileEmail.text = party['email']?.toString() ?? '';
+    _profilePhone.text = party['phoneNumber']?.toString() ?? '';
+    _alternatePhone.text = party['alternatePhoneNumber']?.toString() ?? '';
+    _profileAddress.text = party['physicalAddress']?.toString() ?? '';
+    _profileWardId = party['wardId']?.toString();
+    _profileVillageId = party['villageId']?.toString();
+    _wardId = payload['wardId']?.toString();
+    final producer = payload['producer'] as Map<String, dynamic>?;
+    _belongsToAmcos = producer?['belongsToAmcos'] == true;
+    _amcosId = producer?['primaryAmcosId']?.toString();
+    final warehouse = payload['warehouse'] as Map<String, dynamic>?;
+    _siteName.text = warehouse?['name']?.toString() ?? '';
+    _cropsOrActivities.text = warehouse?['activities']?.toString() ?? '';
+    _operationNotes.text = payload['operationDetails']?.toString() ?? '';
   }
 
   Future<void> _loadOperationReferences() async {
-    final payloads = await Future.wait([
-      _repository.loadReferenceData(
-        operationId: widget.operation.id,
-        kind: 'amcos',
-      ),
-      _repository.loadReferenceData(
-        operationId: widget.operation.id,
-        kind: 'field-specs',
-      ),
-      _repository.loadReferenceData(
-        operationId: widget.operation.id,
-        kind: 'crops',
-      ),
-      _repository.loadReferenceData(
-        operationId: widget.operation.id,
-        kind: 'locations',
-      ),
-      _repository.loadReferenceData(
-        operationId: widget.operation.id,
-        kind: 'documents',
-      ),
-    ]);
-    final amcos = _toOptions(payloads[0], const ['amcos']);
-    final fields = _toOptions(payloads[1], const ['fieldSpecs', 'fields']);
-    final crops = _toOptions(payloads[2], const ['crops']);
-    final villages = _toOptions(payloads[3], const ['villages']);
-    final documents = _toDocuments(payloads[4]);
+    try {
+      final payloads = await Future.wait([
+        _repository.loadReferenceData(
+          operationId: widget.operation.id,
+          kind: 'amcos',
+        ),
+        _repository.loadReferenceData(
+          operationId: widget.operation.id,
+          kind: 'field-specs',
+        ),
+        _repository.loadReferenceData(
+          operationId: widget.operation.id,
+          kind: 'crops',
+        ),
+        _repository.loadReferenceData(
+          operationId: widget.operation.id,
+          kind: 'locations',
+        ),
+        _repository.loadReferenceData(
+          operationId: widget.operation.id,
+          kind: 'documents',
+        ),
+      ]);
+      _applyOperationReferences({
+        'amcos': payloads[0],
+        'field-specs': payloads[1],
+        'crops': payloads[2],
+        'locations': payloads[3],
+        'documents': payloads[4],
+      });
+    } catch (_) {
+      // Direct navigation can still render a form while cached references load.
+    }
+  }
+
+  void _applyOperationReferences(Map<String, dynamic> references) {
+    final amcos = _toOptions(references['amcos'], const ['amcos']);
+    final fields = _toOptions(references['field-specs'], const [
+      'fieldSpecs',
+      'fields',
+    ], useFieldCodeAsId: true);
+    final crops = _toOptions(references['crops'], const ['crops']);
+    final villages = _toOptions(references['locations'], const ['villages']);
+    final wards = _toOptions(references['locations'], const [
+      'hierarchy',
+    ]).where((location) => location.data['level'] == 'WARD').toList();
+    final documents = _toDocuments(references['documents']);
     if (!mounted) return;
     setState(() {
       _amcos = amcos;
       _dynamicFields = fields;
       _crops = crops;
       _villages = villages;
+      _wards = wards;
       _documents = documents;
       for (final field in fields) {
         _dynamicControllers.putIfAbsent(field.id, TextEditingController.new);
@@ -139,8 +237,9 @@ class _CertificationRegistrationSetupPageState
 
   List<RegistrationReferenceOption> _toOptions(
     dynamic payload,
-    List<String> keys,
-  ) {
+    List<String> keys, {
+    bool useFieldCodeAsId = false,
+  }) {
     final rows = payload is List
         ? payload
         : payload is Map<String, dynamic>
@@ -153,9 +252,11 @@ class _CertificationRegistrationSetupPageState
     return rows.whereType<Map>().map((row) {
       final value = Map<String, dynamic>.from(row);
       return RegistrationReferenceOption(
-        id: '${value['id'] ?? value['fieldCode'] ?? value['code'] ?? value['name']}',
+        // Field specifications must submit their wire fieldCode; UUIDs are
+        // catalogue ids only. Crop responses use commonName, not name.
+        id: '${useFieldCodeAsId ? value['fieldCode'] ?? value['id'] : value['id'] ?? value['fieldCode'] ?? value['code'] ?? value['name']}',
         label:
-            '${value['label'] ?? value['name'] ?? value['displayName'] ?? value['code']}',
+            '${value['label'] ?? value['commonName'] ?? value['name'] ?? value['displayName'] ?? value['code']}',
         wardId: value['wardId']?.toString(),
         data: value,
       );
@@ -185,19 +286,35 @@ class _CertificationRegistrationSetupPageState
         .toList();
   }
 
-  void _next() {
+  Future<void> _next() async {
+    if (_saving || _transitioning) return;
     if (!_isCurrentStepValid()) return;
     if (_step == 3) {
-      _saveDraft(status: 'READY_TO_SYNC', closeAfterSave: true);
+      await _saveDraft(status: 'READY_TO_SYNC', closeAfterSave: true);
       return;
     }
-    _moveTo(_step + 1);
+    setState(() => _transitioning = true);
+    try {
+      await _moveTo(_step + 1);
+    } finally {
+      if (mounted) setState(() => _transitioning = false);
+    }
   }
 
-  void _moveTo(int target) {
+  void _back() {
+    if (_step > 0) _moveTo(_step - 1);
+  }
+
+  Future<void> _moveTo(int target) async {
+    final movingForward = target > _step;
     setState(() => _step = target);
-    ref.read(stepperProvider.notifier).goToStep(target + 1);
-    _pageController.animateToPage(
+    final stepper = ref.read(stepperProvider.notifier);
+    if (movingForward) {
+      stepper.completeCurrentStep();
+    } else {
+      stepper.goToStep(target + 1);
+    }
+    await _pageController.animateToPage(
       target,
       duration: const Duration(milliseconds: 220),
       curve: Curves.easeOut,
@@ -254,9 +371,7 @@ class _CertificationRegistrationSetupPageState
     return commonMissing ||
         _fullName.text.trim().isEmpty ||
         _lastName.text.trim().isEmpty ||
-        (_hasTin
-            ? _tinNumber.text.trim().isEmpty
-            : _ninNumber.text.trim().isEmpty) ||
+        _ninNumber.text.trim().isEmpty ||
         documentsMissing;
   }
 
@@ -350,8 +465,8 @@ class _CertificationRegistrationSetupPageState
       'alternatePhoneNumber': _alternatePhone.text.trim(),
     'physicalAddress': _profileAddress.text.trim(),
     ..._profileLocation,
-    if (_hasTin) 'tinNumber': _tinNumber.text.trim(),
-    if (!_hasTin) 'nin': _ninNumber.text.trim(),
+    if (_partyType == 'COMPANY') 'tinNumber': _tinNumber.text.trim(),
+    if (_partyType == 'INDIVIDUAL') 'nin': _ninNumber.text.trim(),
     'documents': _partyDocuments,
   };
 
@@ -427,7 +542,18 @@ class _CertificationRegistrationSetupPageState
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text('Register $_subject')),
+    appBar: AppBar(
+      leading: IconButton(
+        icon: const Icon(Icons.arrow_back),
+        tooltip: _step == 0 ? 'Close registration' : 'Previous step',
+        onPressed: _saving || _transitioning
+            ? null
+            : _step == 0
+            ? () => Navigator.pop(context)
+            : _back,
+      ),
+      title: Text('Register $_subject'),
+    ),
     body: SafeArea(
       child: Column(
         children: [
@@ -446,7 +572,7 @@ class _CertificationRegistrationSetupPageState
           ),
           RegistrationNavigationBar(
             step: _step,
-            saving: _saving,
+            busy: _saving || _transitioning,
             onSaveDraft: _saveDraft,
             onContinue: _next,
           ),
@@ -477,7 +603,6 @@ class _CertificationRegistrationSetupPageState
     identityType: _identityType,
     identityNumber: _identityNumber,
     partyType: _partyType,
-    hasTin: _hasTin,
     firstName: _fullName,
     lastName: _lastName,
     businessName: _businessName,
@@ -492,18 +617,12 @@ class _CertificationRegistrationSetupPageState
     wardId: _profileWardId,
     villageId: _profileVillageId,
     villages: _villages,
+    wards: _wards,
     documents: _documents,
     documentFiles: _documentFiles,
     onChoiceChanged: (value) => setState(() => _hasProfile = value),
     onIdentityTypeChanged: (value) => setState(() => _identityType = value),
     onPartyTypeChanged: (value) => setState(() => _partyType = value),
-    onHasTinChanged: (value) => setState(() {
-      _hasTin = value;
-      if (!value) {
-        _partyType = 'INDIVIDUAL';
-        _tinNumber.clear();
-      }
-    }),
     onWardChanged: (value) => setState(() {
       _profileWardId = value;
       _profileVillageId = null;
@@ -520,6 +639,7 @@ class _CertificationRegistrationSetupPageState
     onWardChanged: (value) => setState(() => _wardId = value),
     crops: _crops,
     villages: _villages,
+    wards: _wards,
     farms: _farms,
     onFarmsChanged: (farms) => setState(() => _farms = farms),
   );

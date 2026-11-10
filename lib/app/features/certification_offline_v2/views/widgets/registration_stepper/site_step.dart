@@ -16,6 +16,7 @@ class RegistrationSiteStep extends StatelessWidget {
     required this.onWardChanged,
     this.crops = const [],
     this.villages = const [],
+    this.wards = const [],
     this.farms = const [],
     this.onFarmsChanged,
   });
@@ -27,6 +28,7 @@ class RegistrationSiteStep extends StatelessWidget {
   final ValueChanged<String?> onWardChanged;
   final List<RegistrationReferenceOption> crops;
   final List<RegistrationReferenceOption> villages;
+  final List<RegistrationReferenceOption> wards;
   final List<ProducerFarmDraft> farms;
   final ValueChanged<List<ProducerFarmDraft>>? onFarmsChanged;
 
@@ -37,6 +39,7 @@ class RegistrationSiteStep extends StatelessWidget {
         operation: operation,
         crops: crops,
         villages: villages,
+        wards: wards,
         farms: farms,
         onChanged: onFarmsChanged!,
       );
@@ -52,17 +55,12 @@ class RegistrationSiteStep extends StatelessWidget {
           DropdownButtonFormField<String>(
             initialValue: wardId,
             decoration: const InputDecoration(labelText: 'Permitted ward'),
-            items: List.generate(
-              operation.wardIds.length,
-              (index) => DropdownMenuItem(
-                value: operation.wardIds[index],
-                child: Text(
-                  index < operation.wardNames.length
-                      ? operation.wardNames[index]
-                      : 'Ward ${index + 1}',
-                ),
-              ),
-            ),
+            items: wards
+                .map(
+                  (ward) =>
+                      DropdownMenuItem(value: ward.id, child: Text(ward.label)),
+                )
+                .toList(),
             onChanged: onWardChanged,
           ),
           const SizedBox(height: 14),
