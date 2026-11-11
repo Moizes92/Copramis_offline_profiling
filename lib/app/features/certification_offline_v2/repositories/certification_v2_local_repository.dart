@@ -192,8 +192,8 @@ class CertificationV2LocalRepository {
     final database = await _database.database;
     final result = await database.rawQuery(
       'SELECT COUNT(*) AS total FROM ${DbConstants.certificationV2Drafts} '
-      'WHERE status IN (?, ?, ?)',
-      const ['READY_TO_SYNC', 'RETRY', 'PENDING'],
+      'WHERE status IN (?, ?, ?, ?)',
+      const ['READY_TO_SYNC', 'RETRY', 'PENDING', 'CLASSIFIED'],
     );
     return (result.first['total'] as int?) ?? 0;
   }

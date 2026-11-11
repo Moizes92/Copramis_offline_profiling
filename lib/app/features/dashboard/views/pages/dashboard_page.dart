@@ -23,6 +23,7 @@ import 'package:copramis_tool/app/features/certification_offline_v2/models/offli
 import 'package:copramis_tool/app/features/certification_offline_v2/repositories/certification_v2_local_repository.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/repositories/certification_v2_sync_repository.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/providers/certification_v2_state.dart';
+import 'package:copramis_tool/app/features/certification_offline_v2/providers/certification_v2_upload_providers.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/views/pages/certification_registration_setup_page.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/views/widgets/certification_operation_sync_sheet.dart';
 import 'package:copramis_tool/app/features/stock_traceability/views/widgets/stock_context_menu.dart';
@@ -53,7 +54,9 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
   void initState() {
     super.initState();
     certificationOperationChanged.addListener(_restoreCertificationOperation);
-    certificationDraftStatusChanged.addListener(_loadCertificationDrafts);
+    certificationDraftStatusChanged.addListener(
+      _onCertificationDraftStatusChanged,
+    );
     if (EnvironmentConfig.isPortalRealm) {
       WidgetsBinding.instance.addPostFrameCallback(
         (_) => _openInitialOperationSheet(),
@@ -67,7 +70,9 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
     certificationOperationChanged.removeListener(
       _restoreCertificationOperation,
     );
-    certificationDraftStatusChanged.removeListener(_loadCertificationDrafts);
+    certificationDraftStatusChanged.removeListener(
+      _onCertificationDraftStatusChanged,
+    );
     super.dispose();
   }
 
@@ -162,8 +167,14 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
       if (!mounted) return;
       setState(() => _certificationDrafts = drafts);
     } finally {
+      ref.invalidate(certificationV2DashboardCountsProvider);
       if (mounted) setState(() => _loadingCertificationDrafts = false);
     }
+  }
+
+  void _onCertificationDraftStatusChanged() {
+    ref.invalidate(certificationV2DashboardCountsProvider);
+    _loadCertificationDrafts();
   }
 
   Future<void> _continueCertificationDraft(Map<String, dynamic> draft) async {
@@ -709,6 +720,8 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
     final (color, icon, label) = switch (status) {
       'APPLIED' => (AppColors.success, Icons.check_circle, 'Synced'),
       'PENDING' => (AppTheme.primary, Icons.sync, 'Syncing'),
+      'CLASSIFIED' => (AppTheme.primary, Icons.sync, 'Syncing'),
+      'NEEDS REVIEW' => (AppColors.success, Icons.check_circle, 'Synced'),
       'REJECTED' ||
       'FAILED' => (AppColors.destructive, Icons.error_outline, 'Failed'),
       'READY TO SYNC' => (

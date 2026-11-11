@@ -163,6 +163,7 @@ class CertificationV2UploadQueue {
               'APPLIED' => 'APPLIED',
               'REJECTED' => 'REJECTED',
               'NEEDS_REVIEW' => 'NEEDS_REVIEW',
+              'CLASSIFIED' => 'CLASSIFIED',
               'FAILED' => 'FAILED',
               _ => 'PENDING',
             };
@@ -194,6 +195,7 @@ class CertificationV2UploadQueue {
               'APPLIED' => 'APPLIED',
               'REJECTED' => 'REJECTED',
               'NEEDS_REVIEW' => 'NEEDS_REVIEW',
+              'CLASSIFIED' => 'CLASSIFIED',
               'FAILED' => 'FAILED',
               _ => 'PENDING',
             };

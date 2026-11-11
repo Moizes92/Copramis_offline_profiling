@@ -93,6 +93,7 @@ class _CertificationRegistrationSetupPageState
   List<ProducerFarmDraft> _farms = const [];
   List<PartyDocumentRequirement> _documents = const [];
   Map<String, FileUploadResult?> _documentFiles = const {};
+  final _restoredDynamicValues = <String, String>{};
   String? _draftId;
 
   bool get _isProducer =>
@@ -151,8 +152,15 @@ class _CertificationRegistrationSetupPageState
                 '')
             .toString();
     _partyType = party['partyType']?.toString() ?? 'INDIVIDUAL';
-    _fullName.text = party['legalName']?.toString() ?? '';
-    _lastName.text = '';
+    final legalName = party['legalName']?.toString().trim() ?? '';
+    final nameParts = legalName
+        .split(RegExp(r'\s+'))
+        .where((part) => part.isNotEmpty)
+        .toList();
+    _fullName.text = nameParts.length > 1
+        ? nameParts.sublist(0, nameParts.length - 1).join(' ')
+        : legalName;
+    _lastName.text = nameParts.length > 1 ? nameParts.last : '';
     _businessName.text = party['legalName']?.toString() ?? '';
     _tradingName.text = party['tradingName']?.toString() ?? '';
     _tinNumber.text = party['tinNumber']?.toString() ?? '';
@@ -172,6 +180,89 @@ class _CertificationRegistrationSetupPageState
     _siteName.text = warehouse?['name']?.toString() ?? '';
     _cropsOrActivities.text = warehouse?['activities']?.toString() ?? '';
     _operationNotes.text = payload['operationDetails']?.toString() ?? '';
+    _farms = (producer?['farms'] as List? ?? const [])
+        .whereType<Map>()
+        .map((farm) => _farmFromPayload(Map<String, dynamic>.from(farm)))
+        .whereType<ProducerFarmDraft>()
+        .toList();
+    _restoredDynamicValues.addEntries(
+      (payload['attributes'] as List? ?? const [])
+          .whereType<Map>()
+          .map(
+            (attribute) => MapEntry(
+              attribute['fieldCode']?.toString() ?? '',
+              attribute['valueText']?.toString() ?? '',
+            ),
+          )
+          .where((entry) => entry.key.isNotEmpty),
+    );
+    _documentFiles = {
+      for (final raw
+          in (party['documents'] as List? ?? const []).whereType<Map>())
+        if (raw['documentCode']?.toString().isNotEmpty == true)
+          raw['documentCode'].toString(): FileUploadResult.fromJson({
+            'fileName': raw['fileName'] ?? raw['documentName'],
+            'base64': raw['fileContentBase64'],
+            'mimeType': raw['contentType'],
+            'fileSize': raw['fileSize'] ?? 0,
+            'filePath': raw['filePath'] ?? '',
+          }),
+    };
+  }
+
+  ProducerFarmDraft? _farmFromPayload(Map<String, dynamic> farm) {
+    final location = Map<String, dynamic>.from(
+      farm['location'] as Map? ?? const {},
+    );
+    final crops = (farm['crops'] as List? ?? const [])
+        .whereType<Map>()
+        .map((crop) => crop['cropId']?.toString())
+        .whereType<String>()
+        .toList();
+    final area = (farm['areaValue'] as num?)?.toDouble();
+    final wardId = location['wardId']?.toString();
+    if (area == null || wardId == null || crops.isEmpty) return null;
+    return ProducerFarmDraft(
+      name: farm['farmName']?.toString() ?? '',
+      wardId: wardId,
+      villageId: location['villageId']?.toString(),
+      areaValue: area,
+      areaUnit: farm['areaUnit']?.toString() ?? 'ACRES',
+      cultivatedAreaValue: (farm['cultivatedAreaValue'] as num?)?.toDouble(),
+      landTenureCode: farm['landTenureCode']?.toString() ?? 'OWN',
+      landTenureOther: farm['landTenureOther']?.toString(),
+      cropIds: crops,
+      locationIds: {
+        for (final key in ['regionId', 'districtId', 'councilId'])
+          if (location[key] != null) key: location[key],
+      },
+      boundaryPoints: _boundaryPoints(location),
+    );
+  }
+
+  List<Map<String, double>> _boundaryPoints(Map<String, dynamic> location) {
+    final geometry = location['boundaryGeoJson'] as Map?;
+    final rings = geometry?['coordinates'] as List?;
+    final ring = rings?.isNotEmpty == true ? rings!.first as List? : null;
+    if (ring == null) return const [];
+    final points = ring.whereType<List>().toList();
+    final unique = points.length > 1
+        ? points.sublist(0, points.length - 1)
+        : points;
+    return unique
+        .where((point) => point.length >= 2)
+        .map((point) {
+          final longitude = point[0] as num?;
+          final latitude = point[1] as num?;
+          return longitude == null || latitude == null
+              ? null
+              : {
+                  'longitude': longitude.toDouble(),
+                  'latitude': latitude.toDouble(),
+                };
+        })
+        .whereType<Map<String, double>>()
+        .toList();
   }
 
   Future<void> _loadOperationReferences() async {
@@ -243,7 +334,12 @@ class _CertificationRegistrationSetupPageState
       _wards = wards;
       _documents = documents;
       for (final field in fields) {
-        _dynamicControllers.putIfAbsent(field.id, TextEditingController.new);
+        _dynamicControllers.putIfAbsent(
+          field.id,
+          () => TextEditingController(
+            text: _restoredDynamicValues[field.id] ?? '',
+          ),
+        );
       }
     });
   }

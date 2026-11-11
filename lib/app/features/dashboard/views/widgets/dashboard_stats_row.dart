@@ -1,6 +1,8 @@
 import 'package:copramis_tool/app/core/themes/app_theme.dart';
 import 'package:copramis_tool/app/core/themes/app_colors.dart';
 import 'package:copramis_tool/app/core/providers/sync_providers.dart';
+import 'package:copramis_tool/app/core/config/environment_config.dart';
+import 'package:copramis_tool/app/features/certification_offline_v2/providers/certification_v2_upload_providers.dart';
 import 'package:copramis_tool/app/features/dashboard/providers/dashboard_providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -18,22 +20,32 @@ class DashboardStatsRow extends ConsumerWidget {
     final syncedAsync = ref.watch(syncedGrowersCountProvider);
     final failedAsync = ref.watch(failedGrowersCountProvider);
 
-    final pending = pendingAsync.when(
+    final legacyPending = pendingAsync.when(
       data: (v) => v,
       loading: () => 0,
       error: (e, st) => 0,
     );
-    final synced = syncedAsync.when(
+    final legacySynced = syncedAsync.when(
       data: (v) => v,
       loading: () => 0,
       error: (e, st) => 0,
     );
-    final failed = failedAsync.when(
+    final legacyFailed = failedAsync.when(
       data: (v) => v,
       loading: () => 0,
       error: (e, st) => 0,
     );
 
+    final v2 = ref.watch(certificationV2DashboardCountsProvider).value;
+    final pending = EnvironmentConfig.isPortalRealm
+        ? (v2?.pending ?? 0)
+        : legacyPending;
+    final synced = EnvironmentConfig.isPortalRealm
+        ? (v2?.synced ?? 0)
+        : legacySynced;
+    final failed = EnvironmentConfig.isPortalRealm
+        ? (v2?.failed ?? 0)
+        : legacyFailed;
     const divider = SizedBox(
       height: 42,
       child: VerticalDivider(width: 1, thickness: 1, color: Color(0xFFDDDDDD)),
