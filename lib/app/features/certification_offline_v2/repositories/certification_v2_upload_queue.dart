@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/repositories/certification_v2_local_repository.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/repositories/certification_v2_upload_repository.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/providers/certification_v2_state.dart';
@@ -14,6 +15,8 @@ class CertificationV2UploadQueue {
 
   final CertificationV2LocalRepository _local;
   final CertificationV2UploadRepository _upload;
+  static const _initialPollAttempts = 15;
+  static const _initialPollInterval = Duration(seconds: 2);
 
   Future<CertificationV2QueueResult> pushReadyDrafts() async {
     await _pollExistingBatches();
@@ -53,6 +56,7 @@ class CertificationV2UploadQueue {
       final batchId = upload['batch_id']?.toString();
       if (batchId == null || batchId.isEmpty) continue;
       try {
+        debugPrint('🔁 [CertificationV2] Rechecking saved batch $batchId');
         final response = await _poll(batchId, const {});
         await _local.saveUpload(
           clientBatchId: upload['client_batch_id'] as String,
@@ -71,7 +75,8 @@ class CertificationV2UploadQueue {
             response: response,
           );
         }
-      } catch (_) {
+      } catch (error) {
+        debugPrint('❌ [CertificationV2] Batch $batchId poll failed: $error');
         // Keep the stored server batch for a later poll; do not replay it.
       }
     }
@@ -127,12 +132,13 @@ class CertificationV2UploadQueue {
     String batchId,
     Map<String, dynamic> response,
   ) async {
-    for (var attempt = 0; attempt < 4; attempt++) {
+    for (var attempt = 0; attempt < _initialPollAttempts; attempt++) {
       final status = '${response['status'] ?? ''}';
+      debugPrint('⏳ [CertificationV2] Batch $batchId status: $status');
       if (status == 'PROCESSED' || status == 'PARTIAL' || status == 'FAILED') {
         return response;
       }
-      await Future<void>.delayed(const Duration(seconds: 2));
+      await Future<void>.delayed(_initialPollInterval);
       response = await _upload.status(batchId);
     }
     return response;

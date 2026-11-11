@@ -27,8 +27,8 @@ class CertificationV2UploadRepository {
     final token = await _storage.ensureValidToken();
     final userId = await _storage.getUserId();
     final url = '$_base/uploads/$batchId';
-    debugPrint('[CertificationV2] GET $url');
-    debugPrint('[CertificationV2] Caller: ${userId ?? 'unavailable'}');
+    debugPrint('🔁 [CertificationV2] Poll GET $url');
+    debugPrint('👤 [CertificationV2] Caller: ${userId ?? 'unavailable'}');
     final response = await _client.get(
       Uri.parse(url),
       headers: {
@@ -45,8 +45,11 @@ class CertificationV2UploadRepository {
   ) async {
     final token = await _storage.ensureValidToken();
     final userId = await _storage.getUserId();
-    debugPrint('[CertificationV2] POST $url');
-    debugPrint('[CertificationV2] Caller: ${userId ?? 'unavailable'}');
+    debugPrint('🌐 [CertificationV2] POST $url');
+    debugPrint('👤 [CertificationV2] Caller: ${userId ?? 'unavailable'}');
+    debugPrint(
+      '📤 [CertificationV2] Batch: ${body['clientBatchId'] ?? 'unknown'} · ${((body['items'] as List?)?.length ?? 0)} item(s)',
+    );
     final response = await _client.post(
       Uri.parse(url),
       headers: {
@@ -64,10 +67,11 @@ class CertificationV2UploadRepository {
     List<int> expected,
     String url,
   ) {
+    final successful = expected.contains(response.statusCode);
     debugPrint(
-      '[CertificationV2] ${response.statusCode} ${response.reasonPhrase ?? ''} $url',
+      '${successful ? '✅' : '❌'} [CertificationV2] ${response.statusCode} ${response.reasonPhrase ?? ''} $url',
     );
-    debugPrint('[CertificationV2] Response: ${response.body}');
+    debugPrint('📥 [CertificationV2] Response: ${response.body}');
     if (!expected.contains(response.statusCode)) {
       throw CertificationV2UploadException(response.statusCode, response.body);
     }

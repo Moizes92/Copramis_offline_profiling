@@ -96,8 +96,8 @@ class CertificationV2SyncRepository {
   Future<dynamic> _getJson(String url) async {
     final token = await _storage.ensureValidToken();
     final userId = await _storage.getUserId();
-    debugPrint('[CertificationV2] GET $url');
-    debugPrint('[CertificationV2] Caller: ${userId ?? 'unavailable'}');
+    debugPrint('🌐 [CertificationV2] GET $url');
+    debugPrint('👤 [CertificationV2] Caller: ${userId ?? 'unavailable'}');
     try {
       final response = await _client
           .get(
@@ -108,22 +108,23 @@ class CertificationV2SyncRepository {
             },
           )
           .timeout(const Duration(seconds: 20));
+      final successful = response.statusCode == 200;
       debugPrint(
-        '[CertificationV2] ${response.statusCode} ${response.reasonPhrase ?? ''}',
+        '${successful ? '✅' : '❌'} [CertificationV2] ${response.statusCode} ${response.reasonPhrase ?? ''}',
       );
-      debugPrint('[CertificationV2] Response: ${response.body}');
+      debugPrint('📥 [CertificationV2] Response: ${response.body}');
       if (response.statusCode != 200) {
         throw CertificationV2SyncException(response.statusCode, response.body);
       }
       return jsonDecode(response.body);
     } on TimeoutException {
-      debugPrint('[CertificationV2] Request timed out after 20 seconds: $url');
+      debugPrint('❌ [CertificationV2] Timed out after 20 seconds: $url');
       throw const CertificationV2SyncException(
         408,
         'The local certification service did not respond in time.',
       );
     } catch (error) {
-      debugPrint('[CertificationV2] Request failed: $error');
+      debugPrint('❌ [CertificationV2] Request failed: $error');
       rethrow;
     }
   }
