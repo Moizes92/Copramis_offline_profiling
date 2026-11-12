@@ -44,14 +44,16 @@ class CertificationV2SyncRepository {
       _getJson('$_base/sync/locations?operationId=$operationId');
   Future<dynamic> loadWarehouseActivities() =>
       _getJson('$_base/sync/warehouse/activities');
-  Future<dynamic> loadAmcos(String operationId) =>
-      _getJson('$_base/sync/amcos?operationId=$operationId');
+
+  /// AMCOS is a national catalogue; the response is stored under each
+  /// operation so registration remains fully available offline after pull.
+  Future<dynamic> loadAmcos() => _getJson('$_base/sync/amcos');
   Future<dynamic> loadDocuments() => _getJson('$_base/sync/documents');
   Future<void> syncOperation(OfflineOperation operation) async {
     final fieldSpecs = await loadFieldSpecs(operation.id);
     final crops = await loadCrops(operation.id);
     final locations = await loadLocations(operation.id);
-    final amcos = await loadAmcos(operation.id);
+    final amcos = await loadAmcos();
     final documents = await loadDocuments();
     await Future.wait([
       _localRepository.saveReferenceData(

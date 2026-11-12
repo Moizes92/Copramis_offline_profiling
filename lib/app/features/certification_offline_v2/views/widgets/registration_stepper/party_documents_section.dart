@@ -19,16 +19,19 @@ class PartyDocumentsSection extends StatelessWidget {
   Widget build(BuildContext context) {
     if (requirements.isEmpty) return const SizedBox.shrink();
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         const Text(
+      
           'Supporting documents',
           style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+          textAlign: TextAlign.center,
         ),
         const SizedBox(height: 8),
         const Text(
-          'Attach the documents required for this party type. They stay on this device until sync.',
+          'Attach the documents required for this  company profile.',
           style: TextStyle(fontSize: 13, color: Colors.black54),
+          textAlign: TextAlign.center,
         ),
         const SizedBox(height: 16),
         for (final requirement in requirements) ...[

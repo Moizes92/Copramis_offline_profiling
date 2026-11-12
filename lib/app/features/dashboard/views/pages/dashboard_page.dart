@@ -97,6 +97,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
       _certificationOperation = selected.isEmpty ? null : selected.first;
       _certificationReady = isReady;
     });
+    await _loadCertificationDrafts();
   }
 
   Future<void> _openInitialOperationSheet() async {
@@ -122,9 +123,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
               children: [
                 const Icon(Icons.check_circle_rounded, color: Colors.white),
                 const SizedBox(width: 10),
-                Expanded(
-                  child: Text('$operationName is ready for offline work.'),
-                ),
+                Expanded(child: Text('Now working in $operationName.')),
               ],
             ),
             backgroundColor: Colors.green,
@@ -135,6 +134,49 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
             ),
           ),
         );
+    }
+  }
+
+  Future<void> _pullCertificationOperation() async {
+    final operation = _certificationOperation;
+    if (operation == null) {
+      await _showOperationSync();
+      return;
+    }
+    try {
+      await _syncRepository.syncOperation(operation);
+      await _restoreCertificationOperation();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text('${operation.name} is ready for offline work.'),
+            backgroundColor: AppColors.success,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+    } on CertificationV2SyncException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            error.statusCode == 0
+                ? 'Connect to the internet to pull operation data.'
+                : 'Unable to pull operation data. Please try again.',
+          ),
+          backgroundColor: AppColors.destructive,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Unable to pull operation data. Please try again.'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
     }
   }
 
@@ -163,17 +205,28 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
 
   Future<void> _loadCertificationDrafts() async {
     try {
-      final drafts = await _localOperations.loadDrafts();
+      final operationId = _certificationOperation?.id;
+      if (operationId == null) {
+        if (mounted) setState(() => _certificationDrafts = const []);
+        return;
+      }
+      final drafts = await _localOperations.loadDrafts(
+        operationId: operationId,
+      );
       if (!mounted) return;
       setState(() => _certificationDrafts = drafts);
     } finally {
-      ref.invalidate(certificationV2DashboardCountsProvider);
+      ref.invalidate(
+        certificationV2DashboardCountsProvider(_certificationOperation?.id),
+      );
       if (mounted) setState(() => _loadingCertificationDrafts = false);
     }
   }
 
   void _onCertificationDraftStatusChanged() {
-    ref.invalidate(certificationV2DashboardCountsProvider);
+    ref.invalidate(
+      certificationV2DashboardCountsProvider(_certificationOperation?.id),
+    );
     _loadCertificationDrafts();
   }
 
@@ -303,12 +356,17 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               // Stats Cards Row
-              const DashboardStatsRow(),
+              DashboardStatsRow(operationId: _certificationOperation?.id),
 
               const SizedBox(height: 24),
 
               // Sync Section
-              DashboardSyncSection(hasInternet: hasInternet),
+              DashboardSyncSection(
+                hasInternet: hasInternet,
+                onPullCertificationData: EnvironmentConfig.isPortalRealm
+                    ? _pullCertificationOperation
+                    : null,
+              ),
 
               const SizedBox(height: 24),
 
@@ -391,7 +449,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
                         : () => _openCertificationRegistration(
                             certificationOperation,
                           )
-                  : _showOperationSync
+                  : _pullCertificationOperation
             : isLocked
             ? () {
                 showFailedSyncBottomSheetFromMessages(
@@ -423,7 +481,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
                 EnvironmentConfig.isPortalRealm
                     ? certificationReady
                           ? Icons.person_add_alt_1_outlined
-                          : Icons.sync_rounded
+                          : Icons.cloud_download_outlined
                     : isLocked
                     ? Icons.lock_outline_rounded
                     : hasRegistrationService
@@ -437,7 +495,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
                     ? 'Opening…'
                     : certificationReady
                     ? certificationRegistrationLabel
-                    : 'Sync operation'
+                    : 'Pull data'
               : isLocked
               ? 'Registration Locked'
               : registrationLabel,

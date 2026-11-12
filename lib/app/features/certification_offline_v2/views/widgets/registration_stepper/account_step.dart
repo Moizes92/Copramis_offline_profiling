@@ -1,3 +1,5 @@
+import 'package:copramis_tool/app/core/themes/app_theme.dart';
+import 'package:copramis_tool/app/core/utils/validators/certification_v2_phone.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/views/widgets/registration_stepper/step_layout.dart';
 import 'package:copramis_tool/app/shared/widgets/forms/custom_text_field.dart';
 import 'package:copramis_tool/app/shared/widgets/forms/standard_dropdown_menu.dart';
@@ -16,8 +18,12 @@ class RegistrationAccountStep extends StatelessWidget {
     required this.firstName,
     required this.middleName,
     required this.lastName,
+    required this.sex,
+    required this.ageGroup,
     required this.onChoiceChanged,
     required this.onIdentityTypeChanged,
+    required this.onSexChanged,
+    required this.onAgeGroupChanged,
   });
   final String subject;
   final bool hasAccount;
@@ -29,8 +35,12 @@ class RegistrationAccountStep extends StatelessWidget {
   final TextEditingController firstName;
   final TextEditingController middleName;
   final TextEditingController lastName;
+  final String? sex;
+  final String? ageGroup;
   final ValueChanged<bool> onChoiceChanged;
   final ValueChanged<String> onIdentityTypeChanged;
+  final ValueChanged<String?> onSexChanged;
+  final ValueChanged<String?> onAgeGroupChanged;
 
   @override
   Widget build(BuildContext context) => RegistrationStepBody(
@@ -50,19 +60,20 @@ class RegistrationAccountStep extends StatelessWidget {
         if (hasAccount) ...[
           CustomTextField(
             controller: username,
-            labelText: 'Username',
+            labelText: 'phone number or email',
             prefixIcon: const Icon(Icons.person_outline),
           ),
           const RegistrationHelperText(
-            'The username will be verified when this registration syncs.',
+            'The phone number or email will be verified when this registration syncs.',
           ),
         ] else ...[
           CustomTextField(
             controller: phone,
             keyboardType: TextInputType.phone,
             labelText: 'Phone number',
-            hintText: 'Enter phone number',
             prefixIcon: const Icon(Icons.phone_outlined),
+            inputFormatters: CertificationV2Phone.inputFormatters,
+            validator: CertificationV2Phone.validate,
           ),
           const SizedBox(height: 14),
           CustomTextField(
@@ -92,13 +103,36 @@ class RegistrationAccountStep extends StatelessWidget {
           CustomTextField(
             controller: email,
             keyboardType: TextInputType.emailAddress,
-            labelText: 'Email address',
+            labelText: 'Email address (optional)',
             hintText: 'Enter email address',
             prefixIcon: const Icon(Icons.email_outlined),
           ),
           const SizedBox(height: 14),
+          _SexRadioField(value: sex, onChanged: onSexChanged),
+          const SizedBox(height: 14),
           StandardDropdownMenu(
-            label: 'Identity type',
+            label: 'Age group',
+            hintText: 'Select age group',
+            initialSelection: ageGroup,
+            leadingIcon: const Icon(Icons.calendar_today_outlined),
+            options: const [
+              DropdownOption(value: 'YOUNG_ADULTHOOD', label: '18–33 years'),
+              DropdownOption(
+                value: 'EARLY_MIDDLE_ADULTHOOD',
+                label: '34–49 years',
+              ),
+              DropdownOption(
+                value: 'LATE_MIDDLE_ADULTHOOD',
+                label: '50–65 years',
+              ),
+              DropdownOption(value: 'OLD', label: '66–81 years'),
+              DropdownOption(value: 'ELDERLY', label: '82–120 years'),
+            ],
+            onSelected: onAgeGroupChanged,
+          ),
+          const SizedBox(height: 14),
+          StandardDropdownMenu(
+            label: 'Identity type (optional)',
             hintText: 'Select identity type',
             initialSelection: identityType,
             options: const [
@@ -110,7 +144,7 @@ class RegistrationAccountStep extends StatelessWidget {
           const SizedBox(height: 14),
           CustomTextField(
             controller: identityValue,
-            labelText: '$identityType number',
+            labelText: '$identityType number (optional)',
             hintText: 'Enter $identityType number',
             prefixIcon: const Icon(Icons.badge_outlined),
           ),
@@ -119,6 +153,64 @@ class RegistrationAccountStep extends StatelessWidget {
           ),
         ],
       ],
+    ),
+  );
+}
+
+class _SexRadioField extends StatelessWidget {
+  const _SexRadioField({required this.value, required this.onChanged});
+
+  final String? value;
+  final ValueChanged<String?> onChanged;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(16),
+      border: Border.all(color: Colors.grey.shade300),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            const Icon(Icons.wc, size: 20, color: Colors.black45),
+            const SizedBox(width: 8),
+            Text(
+              'Gender',
+              style: TextStyle(fontSize: 16, color: Colors.grey.shade700),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        RadioGroup<String>(
+          groupValue: value,
+          onChanged: onChanged,
+          child: Row(
+            children: [_option('MALE', 'Male'), _option('FEMALE', 'Female')],
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _option(String optionValue, String label) => Expanded(
+    child: InkWell(
+      onTap: () => onChanged(optionValue),
+      borderRadius: BorderRadius.circular(8),
+      child: Row(
+        children: [
+          Radio<String>(
+            value: optionValue,
+            activeColor: AppTheme.primary,
+            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            visualDensity: VisualDensity.compact,
+          ),
+          Text(label),
+        ],
+      ),
     ),
   );
 }

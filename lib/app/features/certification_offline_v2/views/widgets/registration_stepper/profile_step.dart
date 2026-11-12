@@ -1,4 +1,5 @@
 import 'package:copramis_tool/app/core/services/file/file_upload_service.dart';
+import 'package:copramis_tool/app/core/utils/validators/certification_v2_phone.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/models/offline_operation.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/models/party_document_requirement.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/views/widgets/registration_stepper/party_documents_section.dart';
@@ -14,6 +15,7 @@ class RegistrationProfileStep extends StatelessWidget {
     required this.subject,
     required this.operation,
     required this.hasProfile,
+    required this.hasProfileIdentifier,
     required this.identityType,
     required this.identityNumber,
     required this.partyType,
@@ -35,6 +37,7 @@ class RegistrationProfileStep extends StatelessWidget {
     required this.documents,
     required this.documentFiles,
     required this.onChoiceChanged,
+    required this.onProfileIdentifierChanged,
     required this.onIdentityTypeChanged,
     required this.onPartyTypeChanged,
     required this.onWardChanged,
@@ -45,6 +48,7 @@ class RegistrationProfileStep extends StatelessWidget {
   final String subject;
   final OfflineOperation operation;
   final bool hasProfile;
+  final bool hasProfileIdentifier;
   final String identityType;
   final TextEditingController identityNumber;
   final String partyType;
@@ -66,6 +70,7 @@ class RegistrationProfileStep extends StatelessWidget {
   final List<PartyDocumentRequirement> documents;
   final Map<String, FileUploadResult?> documentFiles;
   final ValueChanged<bool> onChoiceChanged;
+  final ValueChanged<bool> onProfileIdentifierChanged;
   final ValueChanged<String> onIdentityTypeChanged;
   final ValueChanged<String> onPartyTypeChanged;
   final ValueChanged<String?> onWardChanged;
@@ -90,7 +95,17 @@ class RegistrationProfileStep extends StatelessWidget {
           onChanged: onChoiceChanged,
         ),
         const SizedBox(height: 20),
-        if (hasProfile) _existingProfile() else _newProfile(),
+        if (hasProfile) ...[
+          BinaryRegistrationChoice(
+            value: hasProfileIdentifier,
+            yes: 'I have a NIDA, TIN, or BRELA number',
+            no: 'Leave unchecked to capture the profile details for review.',
+            onChanged: onProfileIdentifierChanged,
+          ),
+          const SizedBox(height: 20),
+          if (hasProfileIdentifier) _existingProfile() else _newProfile(),
+        ] else
+          _newProfile(),
       ],
     ),
   );
@@ -153,19 +168,29 @@ class RegistrationProfileStep extends StatelessWidget {
           const SizedBox(height: 14),
           CustomTextField(controller: lastName, labelText: 'Last name'),
           const SizedBox(height: 14),
-          CustomTextField(controller: ninNumber, labelText: 'NIDA number'),
+          CustomTextField(
+            controller: ninNumber,
+            labelText: 'NIDA number (optional)',
+          ),
         ],
         const SizedBox(height: 14),
         CustomTextField(
           controller: phone,
           labelText: 'Phone number',
+          hintText: '0712 345 678',
           keyboardType: TextInputType.phone,
+          inputFormatters: CertificationV2Phone.inputFormatters,
+          validator: CertificationV2Phone.validate,
         ),
         const SizedBox(height: 14),
         CustomTextField(
           controller: alternatePhone,
           labelText: 'Alternate phone (optional)',
+          hintText: '0712 345 678',
           keyboardType: TextInputType.phone,
+          inputFormatters: CertificationV2Phone.inputFormatters,
+          validator: (value) =>
+              CertificationV2Phone.validate(value, required: false),
         ),
         const SizedBox(height: 14),
         CustomTextField(

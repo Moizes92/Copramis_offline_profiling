@@ -27,8 +27,13 @@ import 'package:go_router/go_router.dart';
 /// Dashboard Sync Section - Connected to sync functionality
 class DashboardSyncSection extends ConsumerStatefulWidget {
   final bool hasInternet;
+  final Future<void> Function()? onPullCertificationData;
 
-  const DashboardSyncSection({super.key, required this.hasInternet});
+  const DashboardSyncSection({
+    super.key,
+    required this.hasInternet,
+    this.onPullCertificationData,
+  });
 
   @override
   ConsumerState<DashboardSyncSection> createState() =>
@@ -39,6 +44,7 @@ class _DashboardSyncSectionState extends ConsumerState<DashboardSyncSection>
     with WidgetsBindingObserver {
   Timer? _processingTimer;
   bool _checkingProcessing = false;
+  bool _pullingCertificationData = false;
 
   @override
   void initState() {
@@ -205,7 +211,8 @@ class _DashboardSyncSectionState extends ConsumerState<DashboardSyncSection>
     SyncState syncState,
     int pendingCount,
   ) {
-    final canPull = hasInternet && !syncState.isSyncing;
+    final canPull =
+        hasInternet && !syncState.isSyncing && !_pullingCertificationData;
     final canPush = hasInternet && !syncState.isSyncing && pendingCount > 0;
 
     return Row(
@@ -216,13 +223,19 @@ class _DashboardSyncSectionState extends ConsumerState<DashboardSyncSection>
             disabled: !canPull,
             color: Colors.white,
             height: 44,
-            leadingIcon: Icon(
-              Icons.cloud_download,
-              color: canPull ? AppTheme.primary : Colors.grey.shade400,
-              size: 18,
-            ),
+            leadingIcon: _pullingCertificationData
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : Icon(
+                    Icons.cloud_download,
+                    color: canPull ? AppTheme.primary : Colors.grey.shade400,
+                    size: 18,
+                  ),
             label: Text(
-              'Pull Data',
+              _pullingCertificationData ? 'Pulling…' : 'Pull Data',
               style: TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w600,
@@ -258,6 +271,16 @@ class _DashboardSyncSectionState extends ConsumerState<DashboardSyncSection>
   }
 
   Future<void> _handlePullData(BuildContext context, WidgetRef ref) async {
+    if (EnvironmentConfig.isPortalRealm &&
+        widget.onPullCertificationData != null) {
+      setState(() => _pullingCertificationData = true);
+      try {
+        await widget.onPullCertificationData!();
+      } finally {
+        if (mounted) setState(() => _pullingCertificationData = false);
+      }
+      return;
+    }
     final syncManager = ref.read(syncManagerProvider);
     final notifier = ref.read(syncStateProvider.notifier);
 

@@ -12,7 +12,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 ///   0  |  1  |  1
 /// Pending | Synced | Failed
 class DashboardStatsRow extends ConsumerWidget {
-  const DashboardStatsRow({super.key});
+  const DashboardStatsRow({super.key, this.operationId});
+
+  final String? operationId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -36,7 +38,9 @@ class DashboardStatsRow extends ConsumerWidget {
       error: (e, st) => 0,
     );
 
-    final v2 = ref.watch(certificationV2DashboardCountsProvider).value;
+    final v2 = ref
+        .watch(certificationV2DashboardCountsProvider(operationId))
+        .value;
     final pending = EnvironmentConfig.isPortalRealm
         ? (v2?.pending ?? 0)
         : legacyPending;

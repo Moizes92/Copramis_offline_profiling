@@ -11,6 +11,7 @@ class ProducerFarmDraft {
     this.villageId,
     this.cultivatedAreaValue,
     this.landTenureOther,
+    this.farmingPractice,
     this.boundaryPoints = const [],
   });
 
@@ -22,6 +23,7 @@ class ProducerFarmDraft {
   final double? cultivatedAreaValue;
   final String landTenureCode;
   final String? landTenureOther;
+  final String? farmingPractice;
   final List<String> cropIds;
   final Map<String, dynamic> locationIds;
   final List<Map<String, double>> boundaryPoints;
@@ -57,6 +59,7 @@ class ProducerFarmDraft {
     'areaValue': areaValue,
     'areaUnit': areaUnit,
     if (cultivatedAreaValue != null) 'cultivatedAreaValue': cultivatedAreaValue,
+    if (farmingPractice != null) 'farmingPractice': farmingPractice,
     'crops': [
       for (final cropId in cropIds) {'cropId': cropId, 'changeAction': 'ADD'},
     ],

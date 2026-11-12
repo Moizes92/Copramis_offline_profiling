@@ -2,11 +2,12 @@ import 'package:copramis_tool/app/core/services/storage/secure_storage_service.d
 import 'package:copramis_tool/app/core/themes/app_colors.dart';
 import 'package:copramis_tool/app/core/themes/app_theme.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/models/offline_operation.dart';
+import 'package:copramis_tool/app/features/certification_offline_v2/repositories/certification_v2_local_repository.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/repositories/certification_v2_sync_repository.dart';
 import 'package:copramis_tool/app/shared/widgets/modals/modal_sheet.dart';
 import 'package:flutter/material.dart';
 
-/// Notifies dashboard surfaces after an operation is successfully synced.
+/// Notifies dashboard surfaces after the active operation changes.
 final certificationOperationChanged = ValueNotifier<int>(0);
 
 Future<String?> showCertificationOperationSyncSheet(BuildContext context) {
@@ -27,19 +28,12 @@ class _CertificationOperationSyncSheet extends StatefulWidget {
 class _CertificationOperationSyncSheetState
     extends State<_CertificationOperationSyncSheet> {
   final _repository = CertificationV2SyncRepository();
+  final _localRepository = CertificationV2LocalRepository();
   final _storage = SecureStorageService();
   List<OfflineOperation> _operations = const [];
   String? _selectedId;
   String? _error;
   bool _loading = true;
-  bool _syncing = false;
-
-  OfflineOperation? get _selected {
-    for (final operation in _operations) {
-      if (operation.id == _selectedId) return operation;
-    }
-    return null;
-  }
 
   @override
   void initState() {
@@ -52,55 +46,55 @@ class _CertificationOperationSyncSheetState
       _loading = true;
       _error = null;
     });
+    final savedId = await _storage.getSelectedCertificationOperationId();
+    final cached = await _localRepository.loadOperations();
+    if (!mounted) return;
+    setState(() {
+      _operations = cached;
+      _selectedId = _selectedFor(cached, savedId);
+      _loading = false;
+    });
+    _refreshAssignments();
+  }
+
+  String? _selectedFor(List<OfflineOperation> operations, String? savedId) =>
+      operations.any((item) => item.id == savedId)
+      ? savedId
+      : operations.length == 1
+      ? operations.single.id
+      : null;
+
+  Future<void> _refreshAssignments() async {
     try {
       final operations = await _repository.loadOperations();
       final savedId = await _storage.getSelectedCertificationOperationId();
       if (!mounted) return;
+      final byId = {
+        for (final operation in _operations) operation.id: operation,
+        for (final operation in operations) operation.id: operation,
+      };
+      final merged = byId.values.toList()
+        ..sort((left, right) => left.name.compareTo(right.name));
       setState(() {
-        _operations = operations;
-        _selectedId = operations.any((item) => item.id == savedId)
-            ? savedId
-            : operations.length == 1
-            ? operations.single.id
-            : null;
+        _operations = merged;
+        _selectedId = _selectedFor(merged, savedId) ?? _selectedId;
       });
     } on CertificationV2SyncException catch (error) {
-      if (mounted) setState(() => _error = _messageFor(error));
+      if (mounted && _operations.isEmpty) {
+        setState(() => _error = _messageFor(error));
+      }
     } catch (_) {
-      if (mounted) setState(() => _error = 'Unable to load your operations.');
-    } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted && _operations.isEmpty) {
+        setState(() => _error = 'Unable to load your operations.');
+      }
     }
   }
 
-  Future<void> _sync() async {
-    final operation = _selected;
-    if (operation == null) {
-      return;
-    }
-    setState(() => _syncing = true);
-    try {
-      await _repository.syncOperation(operation);
-      await _storage.saveSelectedCertificationOperationId(operation.id);
-      certificationOperationChanged.value++;
-      if (mounted) {
-        Navigator.pop(context, operation.name);
-      }
-    } on CertificationV2SyncException catch (error) {
-      if (mounted) setState(() => _error = _messageFor(error));
-    } catch (_) {
-      if (mounted) {
-        setState(() => _error = 'Operation sync could not be completed.');
-      }
-    } finally {
-      if (mounted) setState(() => _syncing = false);
-    }
-  }
-
-  Future<void> _selectAndSync(OfflineOperation operation) async {
-    if (_syncing) return;
+  Future<void> _select(OfflineOperation operation) async {
     setState(() => _selectedId = operation.id);
-    await _sync();
+    await _storage.saveSelectedCertificationOperationId(operation.id);
+    certificationOperationChanged.value++;
+    if (mounted) Navigator.pop(context, operation.name);
   }
 
   String _messageFor(CertificationV2SyncException error) {
@@ -119,7 +113,7 @@ class _CertificationOperationSyncSheetState
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const Text(
-            'Sync operation',
+            'Select operation',
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 24,
@@ -129,7 +123,7 @@ class _CertificationOperationSyncSheetState
           ),
           const SizedBox(height: 8),
           const Text(
-            'Tap an assigned operation to download it for offline work.',
+            'Choose the operation you are working on.',
             textAlign: TextAlign.center,
             style: TextStyle(color: AppTheme.textSecondary, height: 1.35),
           ),
@@ -155,106 +149,88 @@ class _CertificationOperationSyncSheetState
                 itemBuilder: (_, index) {
                   final operation = _operations[index];
                   final selected = operation.id == _selectedId;
-                  return Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 0,
-                      vertical: 15,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppColors.background,
+                  return Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      onTap: () => _select(operation),
                       borderRadius: BorderRadius.circular(18),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: .05),
-                          blurRadius: 14,
-                          offset: const Offset(0, 5),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 15,
                         ),
-                      ],
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Container(
-                              width: 25,
-                              height: 25,
-                              alignment: Alignment.center,
-                              decoration: BoxDecoration(
-                                color: AppColors.primary.withValues(alpha: .12),
-                                shape: BoxShape.circle,
-                              ),
-                              child: Text(
-                                '${index + 1}',
-                                style: const TextStyle(
-                                  color: AppColors.primaryDark,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    operation.name,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.w700,
-                                      color: AppTheme.textPrimary,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    '${_typeLabel(operation)} • ${operation.wardIds.length} wards',
-                                    style: const TextStyle(
-                                      fontSize: 12,
-                                      color: AppTheme.textSecondary,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            FilledButton(
-                              onPressed: _syncing
-                                  ? null
-                                  : () => _selectAndSync(operation),
-                              style: FilledButton.styleFrom(
-                                backgroundColor: AppColors.primary,
-                                foregroundColor: AppColors.primaryForeground,
-                                minimumSize: const Size(0, 36),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                              ),
-                              child: _syncing && selected
-                                  ? const SizedBox(
-                                      width: 16,
-                                      height: 16,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                        color: Colors.white,
-                                      ),
-                                    )
-                                  : const Text(
-                                      'Pull data',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
+                        decoration: BoxDecoration(
+                          color: AppColors.background,
+                          borderRadius: BorderRadius.circular(18),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: .05),
+                              blurRadius: 14,
+                              offset: const Offset(0, 5),
                             ),
                           ],
                         ),
-                      ],
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Container(
+                                  width: 25,
+                                  height: 25,
+                                  alignment: Alignment.center,
+                                  decoration: BoxDecoration(
+                                    color: AppColors.primary.withValues(
+                                      alpha: .12,
+                                    ),
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: Text(
+                                    '${index + 1}',
+                                    style: const TextStyle(
+                                      color: AppColors.primaryDark,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        operation.name,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.w700,
+                                          color: AppTheme.textPrimary,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        '${_typeLabel(operation)} • ${operation.wardIds.length} wards',
+                                        style: const TextStyle(
+                                          fontSize: 12,
+                                          color: AppTheme.textSecondary,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                if (selected)
+                                  const Icon(
+                                    Icons.check_circle_rounded,
+                                    color: AppColors.primary,
+                                  ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   );
                 },

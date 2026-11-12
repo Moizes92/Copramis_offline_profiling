@@ -18,6 +18,7 @@ class StandardDropdownMenu extends StatelessWidget {
   final List<DropdownOption> options;
   final ValueChanged<String?> onSelected;
   final bool enabled;
+  final Widget? leadingIcon;
 
   /// When non-null, shows a red border, shake animation, and error text below.
   final String? errorText;
@@ -29,6 +30,7 @@ class StandardDropdownMenu extends StatelessWidget {
     required this.options,
     required this.onSelected,
     this.enabled = true,
+    this.leadingIcon,
     this.errorText,
     super.key,
   });
@@ -46,6 +48,29 @@ class StandardDropdownMenu extends StatelessWidget {
             expandedInsets: EdgeInsets.zero,
             label: Text(label),
             hintText: hintText,
+            leadingIcon: leadingIcon == null
+                ? null
+                : Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        child: IconTheme(
+                          data: const IconThemeData(
+                            color: Colors.black45,
+                            size: 20,
+                          ),
+                          child: leadingIcon!,
+                        ),
+                      ),
+                      Container(
+                        height: 24,
+                        width: 1,
+                        color: Colors.grey.shade300,
+                        margin: const EdgeInsets.only(right: 12),
+                      ),
+                    ],
+                  ),
             inputDecorationTheme: InputDecorationTheme(
               filled: true,
               fillColor: Colors.white,
@@ -53,6 +78,7 @@ class StandardDropdownMenu extends StatelessWidget {
                 vertical: 16,
                 horizontal: 16,
               ),
+              prefixIconConstraints: const BoxConstraints(),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(16),
                 borderSide: BorderSide(

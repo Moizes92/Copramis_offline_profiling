@@ -30,7 +30,7 @@ class RegistrationStepBody extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.child,
-    this.titleAlignment = TextAlign.start,
+    this.titleAlignment = TextAlign.center,
     this.titleFontSize = 24,
   });
   final String title;
@@ -40,38 +40,42 @@ class RegistrationStepBody extends StatelessWidget {
   final double titleFontSize;
 
   @override
-  Widget build(BuildContext context) => CustomScrollView(
-    physics: const BouncingScrollPhysics(
-      parent: AlwaysScrollableScrollPhysics(),
-    ),
-    slivers: [
-      SliverPadding(
-        padding: const EdgeInsets.fromLTRB(28, 20, 28, 28),
-        sliver: SliverList(
-          delegate: SliverChildListDelegate.fixed([
-            Text(
-              title,
-              textAlign: titleAlignment,
-              style: TextStyle(
-                fontSize: titleFontSize,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              subtitle,
-              textAlign: titleAlignment,
-              style: const TextStyle(
-                color: AppTheme.textSecondary,
-                height: 1.35,
-              ),
-            ),
-            const SizedBox(height: 24),
-            child,
-          ]),
-        ),
+  Widget build(BuildContext context) => Listener(
+    behavior: HitTestBehavior.translucent,
+    onPointerDown: (_) => FocusManager.instance.primaryFocus?.unfocus(),
+    child: CustomScrollView(
+      physics: const BouncingScrollPhysics(
+        parent: AlwaysScrollableScrollPhysics(),
       ),
-    ],
+      slivers: [
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(28, 20, 28, 28),
+          sliver: SliverList(
+            delegate: SliverChildListDelegate.fixed([
+              Text(
+                title,
+                textAlign: titleAlignment,
+                style: TextStyle(
+                  fontSize: titleFontSize,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                subtitle,
+                textAlign: titleAlignment,
+                style: const TextStyle(
+                  color: AppTheme.textSecondary,
+                  height: 1.35,
+                ),
+              ),
+              const SizedBox(height: 24),
+              child,
+            ]),
+          ),
+        ),
+      ],
+    ),
   );
 }
 

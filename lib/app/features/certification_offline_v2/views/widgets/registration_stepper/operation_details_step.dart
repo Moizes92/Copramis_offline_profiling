@@ -1,7 +1,9 @@
+import 'package:copramis_tool/app/core/services/file/file_upload_service.dart';
+import 'package:copramis_tool/app/features/certification_offline_v2/views/widgets/registration_stepper/application_field_documents_section.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/views/widgets/registration_stepper/local_amcos_picker.dart';
+import 'package:copramis_tool/app/features/certification_offline_v2/views/widgets/registration_stepper/operation_dynamic_attribute_field.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/views/widgets/registration_stepper/reference_option.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/views/widgets/registration_stepper/step_layout.dart';
-import 'package:copramis_tool/app/shared/widgets/forms/custom_text_field.dart';
 import 'package:flutter/material.dart';
 
 class RegistrationOperationDetailsStep extends StatelessWidget {
@@ -13,10 +15,12 @@ class RegistrationOperationDetailsStep extends StatelessWidget {
     required this.amcosId,
     required this.dynamicFields,
     required this.dynamicControllers,
-    required this.notes,
+    required this.documentFields,
+    required this.documentFiles,
     required this.belongsToAmcos,
     required this.onAmcosChanged,
     required this.onBelongsToAmcosChanged,
+    required this.onDocumentsChanged,
   });
   final String operationName;
   final String operationId;
@@ -24,10 +28,12 @@ class RegistrationOperationDetailsStep extends StatelessWidget {
   final String? amcosId;
   final List<RegistrationReferenceOption> dynamicFields;
   final Map<String, TextEditingController> dynamicControllers;
-  final TextEditingController notes;
+  final List<RegistrationReferenceOption> documentFields;
+  final Map<String, FileUploadResult?> documentFiles;
   final bool belongsToAmcos;
   final ValueChanged<String?> onAmcosChanged;
   final ValueChanged<bool> onBelongsToAmcosChanged;
+  final ValueChanged<Map<String, FileUploadResult?>> onDocumentsChanged;
 
   @override
   Widget build(BuildContext context) => RegistrationStepBody(
@@ -55,19 +61,20 @@ class RegistrationOperationDetailsStep extends StatelessWidget {
         ],
         ...dynamicFields.expand(
           (field) => [
-            CustomTextField(
-              controller: dynamicControllers[field.id],
-              labelText: field.label,
+            OperationDynamicAttributeField(
+              key: ValueKey(field.id),
+              field: field,
+              controller: dynamicControllers[field.id]!,
             ),
             const SizedBox(height: 14),
           ],
         ),
-        CustomTextField(
-          controller: notes,
-          maxLines: 4,
-          labelText: 'Additional operation details (optional)',
+        ApplicationFieldDocumentsSection(
+          fields: documentFields,
+          files: documentFiles,
+          onChanged: onDocumentsChanged,
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 6),
         const RegistrationHelperText(
           'Use Back to review steps, then save this registration for sync.',
         ),

@@ -1,4 +1,5 @@
 import 'package:copramis_tool/app/core/services/file/file_upload_service.dart';
+import 'package:copramis_tool/app/core/utils/validators/certification_v2_phone.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/models/offline_operation.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/models/party_document_requirement.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/models/producer_farm_draft.dart';
@@ -69,17 +70,19 @@ class _CertificationRegistrationSetupPageState
   final _profileAddress = TextEditingController();
   final _siteName = TextEditingController();
   final _cropsOrActivities = TextEditingController();
-  final _operationNotes = TextEditingController();
   final _dynamicControllers = <String, TextEditingController>{};
 
   int _step = 0;
   bool _hasAccount = false;
   bool _hasProfile = false;
+  bool _hasProfileIdentifier = true;
   bool _saving = false;
   bool _transitioning = false;
   String _identityType = 'NIDA';
   String _accountIdentityType = 'NIN';
   String _partyType = 'INDIVIDUAL';
+  String? _accountSex;
+  String? _accountAgeGroup;
   String? _wardId;
   String? _profileWardId;
   String? _profileVillageId;
@@ -87,12 +90,14 @@ class _CertificationRegistrationSetupPageState
   bool _belongsToAmcos = false;
   List<RegistrationReferenceOption> _amcos = const [];
   List<RegistrationReferenceOption> _dynamicFields = const [];
+  List<RegistrationReferenceOption> _requiredDocumentFields = const [];
   List<RegistrationReferenceOption> _crops = const [];
   List<RegistrationReferenceOption> _villages = const [];
   List<RegistrationReferenceOption> _wards = const [];
   List<ProducerFarmDraft> _farms = const [];
   List<PartyDocumentRequirement> _documents = const [];
   Map<String, FileUploadResult?> _documentFiles = const {};
+  Map<String, FileUploadResult?> _applicationDocumentFiles = const {};
   final _restoredDynamicValues = <String, String>{};
   String? _draftId;
 
@@ -104,6 +109,7 @@ class _CertificationRegistrationSetupPageState
   void initState() {
     super.initState();
     _restoreDraft();
+    _initialisePhoneDefaults();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       ref.read(stepperProvider.notifier).initializeSteps([
@@ -121,6 +127,12 @@ class _CertificationRegistrationSetupPageState
     }
   }
 
+  void _initialisePhoneDefaults() {
+    for (final controller in [_accountPhone, _profilePhone, _alternatePhone]) {
+      if (controller.text.trim().isEmpty) controller.text = '0';
+    }
+  }
+
   void _restoreDraft() {
     final draft = widget.draft;
     if (draft == null) return;
@@ -131,15 +143,20 @@ class _CertificationRegistrationSetupPageState
         payload['partyIdentifiers'] as Map<String, dynamic>? ?? const {};
     _draftId = draft['client_item_id']?.toString();
     _hasAccount = payload['accountStatus'] == 'EXISTS';
-    _hasProfile = identifiers.isNotEmpty;
+    _hasProfile = payload['partyExists'] == true || identifiers.isNotEmpty;
+    _hasProfileIdentifier = identifiers.isNotEmpty;
     _username.text = account['username']?.toString() ?? '';
     _accountIdentityType = account['identityType']?.toString() ?? 'NIN';
     _accountIdentityValue.text = account['identityValue']?.toString() ?? '';
     _accountFirstName.text = account['firstName']?.toString() ?? '';
     _accountMiddleName.text = account['middleName']?.toString() ?? '';
     _accountLastName.text = account['lastName']?.toString() ?? '';
-    _accountPhone.text = account['phone']?.toString() ?? '';
+    _accountPhone.text = CertificationV2Phone.localDisplay(
+      account['phone']?.toString(),
+    );
     _accountEmail.text = account['email']?.toString() ?? '';
+    _accountSex = account['sex']?.toString();
+    _accountAgeGroup = account['ageGroup']?.toString();
     _identityType = identifiers.containsKey('tinNumber')
         ? 'TIN'
         : identifiers.containsKey('businessRegistrationNumber')
@@ -167,8 +184,12 @@ class _CertificationRegistrationSetupPageState
     _ninNumber.text = party['nin']?.toString() ?? '';
     _brelaNumber.text = party['businessRegistrationNumber']?.toString() ?? '';
     _profileEmail.text = party['email']?.toString() ?? '';
-    _profilePhone.text = party['phoneNumber']?.toString() ?? '';
-    _alternatePhone.text = party['alternatePhoneNumber']?.toString() ?? '';
+    _profilePhone.text = CertificationV2Phone.localDisplay(
+      party['phoneNumber']?.toString(),
+    );
+    _alternatePhone.text = CertificationV2Phone.localDisplay(
+      party['alternatePhoneNumber']?.toString(),
+    );
     _profileAddress.text = party['physicalAddress']?.toString() ?? '';
     _profileWardId = party['wardId']?.toString();
     _profileVillageId = party['villageId']?.toString();
@@ -179,7 +200,6 @@ class _CertificationRegistrationSetupPageState
     final warehouse = payload['warehouse'] as Map<String, dynamic>?;
     _siteName.text = warehouse?['name']?.toString() ?? '';
     _cropsOrActivities.text = warehouse?['activities']?.toString() ?? '';
-    _operationNotes.text = payload['operationDetails']?.toString() ?? '';
     _farms = (producer?['farms'] as List? ?? const [])
         .whereType<Map>()
         .map((farm) => _farmFromPayload(Map<String, dynamic>.from(farm)))
@@ -196,6 +216,18 @@ class _CertificationRegistrationSetupPageState
           )
           .where((entry) => entry.key.isNotEmpty),
     );
+    _applicationDocumentFiles = {
+      for (final raw
+          in (payload['attributes'] as List? ?? const []).whereType<Map>())
+        if (raw['fieldCode']?.toString().isNotEmpty == true &&
+            raw['documentBase64']?.toString().isNotEmpty == true)
+          raw['fieldCode'].toString(): FileUploadResult.fromJson({
+            'fileName': raw['documentName'],
+            'base64': raw['documentBase64'],
+            'mimeType': raw['documentMimeType'],
+            'fileSize': raw['documentSizeBytes'],
+          }),
+    };
     _documentFiles = {
       for (final raw
           in (party['documents'] as List? ?? const []).whereType<Map>())
@@ -231,6 +263,7 @@ class _CertificationRegistrationSetupPageState
       cultivatedAreaValue: (farm['cultivatedAreaValue'] as num?)?.toDouble(),
       landTenureCode: farm['landTenureCode']?.toString() ?? 'OWN',
       landTenureOther: farm['landTenureOther']?.toString(),
+      farmingPractice: farm['farmingPractice']?.toString(),
       cropIds: crops,
       locationIds: {
         for (final key in ['regionId', 'districtId', 'councilId'])
@@ -312,6 +345,12 @@ class _CertificationRegistrationSetupPageState
       'fieldSpecs',
       'fields',
     ], useFieldCodeAsId: true);
+    final attributeFields = fields
+        .where((field) => field.data['fieldKind'] == 'ATTRIBUTE')
+        .toList();
+    final documentFields = fields
+        .where((field) => field.data['fieldKind'] == 'DOCUMENT')
+        .toList();
     final crops = _toOptions(references['crops'], const ['crops']);
     final villages = _toOptions(references['locations'], const ['villages']);
     // Current API separates the assigned ward scope from its ancestors:
@@ -328,12 +367,13 @@ class _CertificationRegistrationSetupPageState
     if (!mounted) return;
     setState(() {
       _amcos = amcos;
-      _dynamicFields = fields;
+      _dynamicFields = attributeFields;
+      _requiredDocumentFields = documentFields;
       _crops = crops;
       _villages = villages;
       _wards = wards;
       _documents = documents;
-      for (final field in fields) {
+      for (final field in attributeFields) {
         _dynamicControllers.putIfAbsent(
           field.id,
           () => TextEditingController(
@@ -435,18 +475,28 @@ class _CertificationRegistrationSetupPageState
       0 =>
         _hasAccount
             ? _username.text.trim().isEmpty
-            : _accountIdentityValue.text.trim().isEmpty ||
-                  _accountFirstName.text.trim().isEmpty ||
+            : _accountFirstName.text.trim().isEmpty ||
                   _accountLastName.text.trim().isEmpty ||
-                  (_accountEmail.text.trim().isEmpty &&
-                      _accountPhone.text.trim().isEmpty),
+                  CertificationV2Phone.validate(_accountPhone.text) != null ||
+                  _accountSex == null ||
+                  _accountAgeGroup == null,
       1 =>
-        _hasProfile ? _identityNumber.text.trim().isEmpty : _newProfileMissing,
+        _hasProfile && _hasProfileIdentifier
+            ? _identityNumber.text.trim().isEmpty
+            : _newProfileMissing,
       2 =>
         _isProducer
-            ? _farms.isEmpty
+            ? _farms.isEmpty ||
+                  _farms.any((farm) => farm.farmingPractice == null)
             : _wardId == null || _siteName.text.trim().isEmpty,
-      3 => _isProducer && _belongsToAmcos && _amcosId == null,
+      3 =>
+        (_isProducer && _belongsToAmcos && _amcosId == null) ||
+            _hasRequiredDynamicFieldMissing ||
+            _requiredDocumentFields.any(
+              (field) =>
+                  field.data['isRequired'] == true &&
+                  _applicationDocumentFiles[field.id] == null,
+            ),
       _ => false,
     };
     if (!missing) return true;
@@ -458,6 +508,14 @@ class _CertificationRegistrationSetupPageState
     return false;
   }
 
+  bool get _hasRequiredDynamicFieldMissing => _dynamicFields
+      .where((field) => field.data['isRequired'] == true)
+      .any((field) {
+        final value = _dynamicControllers[field.id]?.text.trim() ?? '';
+        return value.isEmpty ||
+            (field.data['dataType'] == 'MULTI_SELECT' && value == '[]');
+      });
+
   bool get _newProfileMissing {
     final requiredDocuments = _documents.where(
       (document) => document.partyType == _partyType && document.required,
@@ -466,7 +524,9 @@ class _CertificationRegistrationSetupPageState
       (document) => _documentFiles[document.code] == null,
     );
     final commonMissing =
-        _profilePhone.text.trim().isEmpty ||
+        CertificationV2Phone.validate(_profilePhone.text) != null ||
+        CertificationV2Phone.validate(_alternatePhone.text, required: false) !=
+            null ||
         _profileWardId == null ||
         _profileVillageId == null;
     if (_partyType == 'COMPANY') {
@@ -480,7 +540,6 @@ class _CertificationRegistrationSetupPageState
     return commonMissing ||
         _fullName.text.trim().isEmpty ||
         _lastName.text.trim().isEmpty ||
-        _ninNumber.text.trim().isEmpty ||
         documentsMissing;
   }
 
@@ -518,19 +577,25 @@ class _CertificationRegistrationSetupPageState
     'accountStatus': _hasAccount ? 'EXISTS' : 'NEW',
     'account': {
       if (_hasAccount) 'username': _username.text.trim(),
-      if (!_hasAccount) 'identityType': _accountIdentityType,
-      if (!_hasAccount) 'identityValue': _accountIdentityValue.text.trim(),
+      if (!_hasAccount && _accountIdentityValue.text.trim().isNotEmpty)
+        'identityType': _accountIdentityType,
+      if (!_hasAccount && _accountIdentityValue.text.trim().isNotEmpty)
+        'identityValue': _accountIdentityValue.text.trim(),
       if (!_hasAccount) 'firstName': _accountFirstName.text.trim(),
       if (!_hasAccount && _accountMiddleName.text.trim().isNotEmpty)
         'middleName': _accountMiddleName.text.trim(),
       if (!_hasAccount) 'lastName': _accountLastName.text.trim(),
-      if (!_hasAccount && _accountPhone.text.trim().isNotEmpty)
-        'phone': _accountPhone.text.trim(),
+      if (!_hasAccount && CertificationV2Phone.hasValue(_accountPhone.text))
+        'phone': CertificationV2Phone.canonical(_accountPhone.text),
       if (!_hasAccount && _accountEmail.text.trim().isNotEmpty)
         'email': _accountEmail.text.trim(),
+      if (!_hasAccount) 'sex': _accountSex,
+      if (!_hasAccount) 'ageGroup': _accountAgeGroup,
     },
-    if (_hasProfile) 'partyIdentifiers': _partyIdentifiers,
-    if (!_hasProfile) 'party': _newPartyPayload,
+    if (_hasProfile && _hasProfileIdentifier)
+      'partyIdentifiers': _partyIdentifiers,
+    if (!_hasProfile || !_hasProfileIdentifier) 'party': _newPartyPayload,
+    if (!_hasProfile || !_hasProfileIdentifier) 'partyExists': _hasProfile,
     'wardId': _wardId,
     if (_isProducer)
       'producer': {
@@ -548,8 +613,16 @@ class _CertificationRegistrationSetupPageState
       for (final entry in _dynamicControllers.entries)
         if (entry.value.text.trim().isNotEmpty)
           {'fieldCode': entry.key, 'valueText': entry.value.text.trim()},
+      for (final entry in _applicationDocumentFiles.entries)
+        if (entry.value != null)
+          {
+            'fieldCode': entry.key,
+            'documentBase64': entry.value!.base64String,
+            'documentName': entry.value!.fileName,
+            'documentMimeType': entry.value!.mimeType,
+            'documentSizeBytes': entry.value!.fileSize,
+          },
     ],
-    'operationDetails': _operationNotes.text.trim(),
     'validationState': 'PENDING_SYNC_VALIDATION',
   };
 
@@ -572,13 +645,16 @@ class _CertificationRegistrationSetupPageState
       'businessRegistrationNumber': _brelaNumber.text.trim(),
     if (_profileEmail.text.trim().isNotEmpty)
       'email': _profileEmail.text.trim(),
-    'phoneNumber': _profilePhone.text.trim(),
-    if (_alternatePhone.text.trim().isNotEmpty)
-      'alternatePhoneNumber': _alternatePhone.text.trim(),
+    'phoneNumber': CertificationV2Phone.canonical(_profilePhone.text),
+    if (CertificationV2Phone.hasValue(_alternatePhone.text))
+      'alternatePhoneNumber': CertificationV2Phone.canonical(
+        _alternatePhone.text,
+      ),
     'physicalAddress': _profileAddress.text.trim(),
     ..._profileLocation,
     if (_partyType == 'COMPANY') 'tinNumber': _tinNumber.text.trim(),
-    if (_partyType == 'INDIVIDUAL') 'nin': _ninNumber.text.trim(),
+    if (_partyType == 'INDIVIDUAL' && _ninNumber.text.trim().isNotEmpty)
+      'nin': _ninNumber.text.trim(),
     'documents': _partyDocuments,
   };
 
@@ -644,7 +720,6 @@ class _CertificationRegistrationSetupPageState
       _profileAddress,
       _siteName,
       _cropsOrActivities,
-      _operationNotes,
       ..._dynamicControllers.values,
     ]) {
       field.dispose();
@@ -704,14 +779,19 @@ class _CertificationRegistrationSetupPageState
     firstName: _accountFirstName,
     middleName: _accountMiddleName,
     lastName: _accountLastName,
+    sex: _accountSex,
+    ageGroup: _accountAgeGroup,
     onChoiceChanged: (value) => setState(() => _hasAccount = value),
     onIdentityTypeChanged: (value) =>
         setState(() => _accountIdentityType = value),
+    onSexChanged: (value) => setState(() => _accountSex = value),
+    onAgeGroupChanged: (value) => setState(() => _accountAgeGroup = value),
   );
   Widget _profileStep() => RegistrationProfileStep(
     subject: _subject,
     operation: widget.operation,
     hasProfile: _hasProfile,
+    hasProfileIdentifier: _hasProfileIdentifier,
     identityType: _identityType,
     identityNumber: _identityNumber,
     partyType: _partyType,
@@ -732,7 +812,12 @@ class _CertificationRegistrationSetupPageState
     wards: _wards,
     documents: _documents,
     documentFiles: _documentFiles,
-    onChoiceChanged: (value) => setState(() => _hasProfile = value),
+    onChoiceChanged: (value) => setState(() {
+      _hasProfile = value;
+      _hasProfileIdentifier = value;
+    }),
+    onProfileIdentifierChanged: (value) =>
+        setState(() => _hasProfileIdentifier = value),
     onIdentityTypeChanged: (value) => setState(() => _identityType = value),
     onPartyTypeChanged: (value) => setState(() => _partyType = value),
     onWardChanged: (value) => setState(() {
@@ -762,12 +847,15 @@ class _CertificationRegistrationSetupPageState
     amcosId: _amcosId,
     dynamicFields: _dynamicFields,
     dynamicControllers: _dynamicControllers,
-    notes: _operationNotes,
+    documentFields: _requiredDocumentFields,
+    documentFiles: _applicationDocumentFiles,
     belongsToAmcos: _belongsToAmcos,
     onAmcosChanged: (value) => setState(() => _amcosId = value),
     onBelongsToAmcosChanged: (value) => setState(() {
       _belongsToAmcos = value;
       if (!value) _amcosId = null;
     }),
+    onDocumentsChanged: (files) =>
+        setState(() => _applicationDocumentFiles = files),
   );
 }

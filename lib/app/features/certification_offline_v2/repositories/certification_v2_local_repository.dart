@@ -17,7 +17,6 @@ class CertificationV2LocalRepository {
   Future<void> saveOperations(List<OfflineOperation> operations) async {
     final database = await _database.database;
     final batch = database.batch();
-    batch.delete(DbConstants.certificationV2Operations);
     for (final operation in operations) {
       batch.insert(DbConstants.certificationV2Operations, {
         'id': operation.id,
@@ -27,7 +26,7 @@ class CertificationV2LocalRepository {
         'operation_type': operation.operationType.name,
         'ward_ids_json': jsonEncode(operation.wardIds),
         'raw_json': jsonEncode(operation.toJson()),
-      });
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
     }
     await batch.commit(noResult: true);
   }
@@ -200,11 +199,14 @@ class CertificationV2LocalRepository {
 
   /// Counts locally saved v2 applications by lifecycle status for device
   /// management screens. This never calls the network.
-  Future<Map<String, int>> draftStatusCounts() async {
+  Future<Map<String, int>> draftStatusCounts({String? operationId}) async {
     final database = await _database.database;
     final rows = await database.rawQuery(
       'SELECT status, COUNT(*) AS total '
-      'FROM ${DbConstants.certificationV2Drafts} GROUP BY status',
+      'FROM ${DbConstants.certificationV2Drafts} '
+      '${operationId == null ? '' : 'WHERE operation_id = ? '}'
+      'GROUP BY status',
+      operationId == null ? const [] : [operationId],
     );
     return {
       for (final row in rows)
@@ -215,10 +217,12 @@ class CertificationV2LocalRepository {
   /// All locally saved certification applications, including drafts that have
   /// not been submitted for sync yet. These are separate from legacy grower
   /// registrations and must be shown from the active account workspace.
-  Future<List<Map<String, dynamic>>> loadDrafts() async {
+  Future<List<Map<String, dynamic>>> loadDrafts({String? operationId}) async {
     final database = await _database.database;
     final rows = await database.query(
       DbConstants.certificationV2Drafts,
+      where: operationId == null ? null : 'operation_id = ?',
+      whereArgs: operationId == null ? null : [operationId],
       orderBy: 'updated_at DESC, created_at DESC',
     );
     return rows

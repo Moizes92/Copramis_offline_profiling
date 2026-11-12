@@ -43,6 +43,7 @@ class _ProducerFarmStepState extends State<ProducerFarmStep>
   String? _villageId;
   String _areaUnit = 'ACRES';
   String _landTenure = 'OWN';
+  String? _farmingPractice;
   List<String> _cropIds = [];
   List<BoundaryPoint> _boundary = [];
 
@@ -69,6 +70,7 @@ class _ProducerFarmStepState extends State<ProducerFarmStep>
         area == null ||
         area <= 0 ||
         _cropIds.isEmpty ||
+        _farmingPractice == null ||
         (cultivated != null && cultivated > area) ||
         (_landTenure == 'OTHER' && _landTenureOther.text.trim().isEmpty);
     if (invalid) {
@@ -90,6 +92,7 @@ class _ProducerFarmStepState extends State<ProducerFarmStep>
       landTenureOther: _landTenure == 'OTHER'
           ? _landTenureOther.text.trim()
           : null,
+      farmingPractice: _farmingPractice,
       cropIds: _cropIds,
       locationIds: _locationIds,
       boundaryPoints: [
@@ -121,6 +124,7 @@ class _ProducerFarmStepState extends State<ProducerFarmStep>
     _villageId = null;
     _areaUnit = 'ACRES';
     _landTenure = 'OWN';
+    _farmingPractice = null;
     _cropIds = [];
     _boundary = [];
   });
@@ -248,6 +252,26 @@ class _ProducerFarmStepState extends State<ProducerFarmStep>
               onChanged: (value) => setState(() => _cropIds = value),
             ),
             const SizedBox(height: 18),
+            StandardDropdownMenu(
+              label: 'Farming practice',
+              hintText: 'Select the dominant farming practice',
+              initialSelection: _farmingPractice,
+              options: const [
+                DropdownOption(
+                  value: 'MONOCULTURE_FARMING',
+                  label: 'Monoculture farming',
+                ),
+                DropdownOption(value: 'CROP_ROTATION', label: 'Crop rotation'),
+                DropdownOption(value: 'MIXED_FARMING', label: 'Mixed farming'),
+                DropdownOption(value: 'INTERCROPPING', label: 'Intercropping'),
+                DropdownOption(
+                  value: 'CONSERVATION_AGRICULTURE',
+                  label: 'Conservation agriculture',
+                ),
+              ],
+              onSelected: (value) => setState(() => _farmingPractice = value),
+            ),
+            const SizedBox(height: 18),
             FarmBoundaryCard(
               points: _boundary,
               onBoundaryChanged: (points) => setState(() => _boundary = points),
@@ -270,7 +294,7 @@ class _ProducerFarmStepState extends State<ProducerFarmStep>
                   child: ListTile(
                     title: Text(widget.farms[index].name),
                     subtitle: Text(
-                      '${widget.farms[index].areaValue} ${widget.farms[index].areaUnit} · ${widget.farms[index].cropIds.length} crop(s)',
+                      '${widget.farms[index].areaValue} ${widget.farms[index].areaUnit} · ${widget.farms[index].cropIds.length} crop(s) · ${_practiceLabel(widget.farms[index].farmingPractice)}',
                     ),
                     trailing: IconButton(
                       icon: const Icon(Icons.delete_outline),
@@ -288,4 +312,13 @@ class _ProducerFarmStepState extends State<ProducerFarmStep>
       ),
     );
   }
+
+  String _practiceLabel(String? practice) => switch (practice) {
+    'MONOCULTURE_FARMING' => 'Monoculture',
+    'CROP_ROTATION' => 'Crop rotation',
+    'MIXED_FARMING' => 'Mixed farming',
+    'INTERCROPPING' => 'Intercropping',
+    'CONSERVATION_AGRICULTURE' => 'Conservation',
+    _ => 'Practice required',
+  };
 }

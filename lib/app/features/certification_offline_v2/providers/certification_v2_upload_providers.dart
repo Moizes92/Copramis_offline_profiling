@@ -19,8 +19,13 @@ final certificationV2ReadyDraftCountProvider = FutureProvider<int>((ref) {
 });
 
 final certificationV2DashboardCountsProvider =
-    FutureProvider<CertificationV2DashboardCounts>((ref) async {
-      final counts = await CertificationV2LocalRepository().draftStatusCounts();
+    FutureProvider.family<CertificationV2DashboardCounts, String?>((
+      ref,
+      operationId,
+    ) async {
+      final counts = await CertificationV2LocalRepository().draftStatusCounts(
+        operationId: operationId,
+      );
       int count(String status) => counts[status] ?? 0;
       return CertificationV2DashboardCounts(
         pending:

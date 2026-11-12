@@ -21,10 +21,12 @@ class CustomTextField extends StatefulWidget {
     this.keyboardType = TextInputType.text,
     this.obscureText = false,
     this.enabled = true,
+    this.readOnly = false,
     this.prefixIcon,
     this.prefixIconWidth,
     this.suffixIcon,
     this.onChanged,
+    this.onTap,
     this.onFieldSubmitted,
     this.focusNode,
     this.maxLines = 1,
@@ -42,10 +44,12 @@ class CustomTextField extends StatefulWidget {
   final TextInputType keyboardType;
   final bool obscureText;
   final bool enabled;
+  final bool readOnly;
   final Widget? prefixIcon;
   final double? prefixIconWidth;
   final Widget? suffixIcon;
   final ValueChanged<String>? onChanged;
+  final VoidCallback? onTap;
   final ValueChanged<String>? onFieldSubmitted;
   final FocusNode? focusNode;
   final int maxLines;
@@ -191,6 +195,8 @@ class _CustomTextFieldState extends State<CustomTextField>
         keyboardType: widget.keyboardType,
         obscureText: widget.obscureText,
         enabled: widget.enabled,
+        readOnly: widget.readOnly,
+        onTap: widget.onTap,
         onChanged: _onChanged,
         onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
         onFieldSubmitted: widget.onFieldSubmitted,
