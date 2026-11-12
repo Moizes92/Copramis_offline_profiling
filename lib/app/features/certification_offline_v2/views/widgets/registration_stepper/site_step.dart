@@ -3,6 +3,8 @@ import 'package:copramis_tool/app/features/certification_offline_v2/models/produ
 import 'package:copramis_tool/app/features/certification_offline_v2/views/widgets/registration_stepper/producer_farm_step.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/views/widgets/registration_stepper/reference_option.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/views/widgets/registration_stepper/step_layout.dart';
+import 'package:copramis_tool/app/shared/widgets/forms/custom_text_field.dart';
+import 'package:copramis_tool/app/shared/widgets/forms/standard_dropdown_menu.dart';
 import 'package:flutter/material.dart';
 
 class RegistrationSiteStep extends StatelessWidget {
@@ -19,6 +21,8 @@ class RegistrationSiteStep extends StatelessWidget {
     this.wards = const [],
     this.farms = const [],
     this.onFarmsChanged,
+    this.showErrors = false,
+    this.validationTrigger = 0,
   });
   final OfflineOperation operation;
   final bool isProducer;
@@ -31,6 +35,8 @@ class RegistrationSiteStep extends StatelessWidget {
   final List<RegistrationReferenceOption> wards;
   final List<ProducerFarmDraft> farms;
   final ValueChanged<List<ProducerFarmDraft>>? onFarmsChanged;
+  final bool showErrors;
+  final int validationTrigger;
 
   @override
   Widget build(BuildContext context) {
@@ -42,6 +48,8 @@ class RegistrationSiteStep extends StatelessWidget {
         wards: wards,
         farms: farms,
         onChanged: onFarmsChanged!,
+        showErrors: showErrors,
+        validationTrigger: validationTrigger,
       );
     }
     final label = isProducer ? 'Farm' : 'Warehouse';
@@ -52,31 +60,38 @@ class RegistrationSiteStep extends StatelessWidget {
           : 'Capture the warehouse details.',
       child: Column(
         children: [
-          DropdownButtonFormField<String>(
-            initialValue: wardId,
-            decoration: const InputDecoration(labelText: 'Permitted ward'),
-            items: wards
+          StandardDropdownMenu(
+            key: ValueKey(wardId),
+            label: 'Permitted ward',
+            hintText: 'Select ward',
+            initialSelection: wardId,
+            options: wards
                 .map(
-                  (ward) =>
-                      DropdownMenuItem(value: ward.id, child: Text(ward.label)),
+                  (ward) => DropdownOption(value: ward.id, label: ward.label),
                 )
                 .toList(),
-            onChanged: onWardChanged,
+            onSelected: onWardChanged,
+            errorText: showErrors && wardId == null
+                ? 'Select a permitted ward.'
+                : null,
           ),
           const SizedBox(height: 14),
-          TextField(
+          CustomTextField(
             controller: siteName,
-            decoration: InputDecoration(labelText: '$label name'),
+            labelText: '$label name',
+            validator: (value) => value == null || value.trim().isEmpty
+                ? 'Enter the $label name.'
+                : null,
+            validationTrigger: validationTrigger,
           ),
           const SizedBox(height: 14),
-          TextField(
+          CustomTextField(
             controller: cropsOrActivities,
             maxLines: 3,
-            decoration: InputDecoration(
-              labelText: isProducer
-                  ? 'Crops and farm details'
-                  : 'Warehouse activities',
-            ),
+            labelText: isProducer
+                ? 'Crops and farm details'
+                : 'Warehouse activities',
+            validationTrigger: validationTrigger,
           ),
         ],
       ),

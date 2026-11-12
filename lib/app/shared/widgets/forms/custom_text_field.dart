@@ -33,6 +33,7 @@ class CustomTextField extends StatefulWidget {
     this.scrollPadding,
     this.verified = false,
     this.inputFormatters,
+    this.validationTrigger = 0,
   });
 
   final TextEditingController? controller;
@@ -56,6 +57,7 @@ class CustomTextField extends StatefulWidget {
   final EdgeInsets? scrollPadding;
   final bool verified;
   final List<TextInputFormatter>? inputFormatters;
+  final int validationTrigger;
 
   @override
   State<CustomTextField> createState() => _CustomTextFieldState();
@@ -116,6 +118,15 @@ class _CustomTextFieldState extends State<CustomTextField>
       }
       _focusNode.addListener(_onFocusChange);
     }
+    if (old.validationTrigger != widget.validationTrigger) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        // Continue requested validation: from this point forward, validate
+        // as the agent types so a corrected value clears its error instantly.
+        _wasTouched = true;
+        _validate(widget.controller?.text);
+      });
+    }
   }
 
   @override
@@ -129,11 +140,8 @@ class _CustomTextFieldState extends State<CustomTextField>
   // ── Focus change ─────────────────────────────────────────────────────────
 
   void _onFocusChange() {
-    if (!_focusNode.hasFocus) {
-      // User left the field — validate and trigger feedback if invalid.
-      _wasTouched = true;
-      _validate(widget.controller?.text);
-    }
+    // Validation feedback is requested explicitly by Continue/form submit.
+    // Leaving a field should not interrupt ordinary data entry.
   }
 
   // ── Validation helpers ────────────────────────────────────────────────────
@@ -155,8 +163,11 @@ class _CustomTextFieldState extends State<CustomTextField>
 
   void _onChanged(String value) {
     widget.onChanged?.call(value);
-    // Re-validate live only after the field has been touched once.
-    if (_wasTouched) _validate(value);
+    // Once an error was shown, any new typing acknowledges it and clears the
+    // visual feedback. The complete value is checked again on Continue.
+    if (_wasTouched && _errorMessage != null) {
+      setState(() => _errorMessage = null);
+    }
   }
 
   // ─────────────────────────────────────────────────────────────────────────

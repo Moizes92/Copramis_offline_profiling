@@ -9,8 +9,14 @@ import 'package:flutter/services.dart';
 class ShakeWidget extends StatefulWidget {
   final Widget child;
   final String? errorText;
+  final int shakeTrigger;
 
-  const ShakeWidget({super.key, required this.child, this.errorText});
+  const ShakeWidget({
+    super.key,
+    required this.child,
+    this.errorText,
+    this.shakeTrigger = 0,
+  });
 
   @override
   State<ShakeWidget> createState() => _ShakeWidgetState();
@@ -42,8 +48,10 @@ class _ShakeWidgetState extends State<ShakeWidget>
   @override
   void didUpdateWidget(ShakeWidget old) {
     super.didUpdateWidget(old);
-    // Fire only when error first appears (null → non-null transition).
-    if (old.errorText == null && widget.errorText != null) {
+    final errorAppeared = old.errorText == null && widget.errorText != null;
+    final validationRequested =
+        old.shakeTrigger != widget.shakeTrigger && widget.errorText != null;
+    if (errorAppeared || validationRequested) {
       HapticFeedback.mediumImpact();
       _controller.forward(from: 0);
     }

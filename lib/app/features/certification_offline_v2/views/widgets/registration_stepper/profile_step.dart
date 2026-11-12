@@ -43,6 +43,8 @@ class RegistrationProfileStep extends StatelessWidget {
     required this.onWardChanged,
     required this.onVillageChanged,
     required this.onDocumentsChanged,
+    required this.showErrors,
+    required this.validationTrigger,
   });
 
   final String subject;
@@ -76,6 +78,8 @@ class RegistrationProfileStep extends StatelessWidget {
   final ValueChanged<String?> onWardChanged;
   final ValueChanged<String?> onVillageChanged;
   final ValueChanged<Map<String, FileUploadResult?>> onDocumentsChanged;
+  final bool showErrors;
+  final int validationTrigger;
 
   List<RegistrationReferenceOption> get _villages => villages
       .where((village) => village.wardId == null || village.wardId == wardId)
@@ -127,6 +131,8 @@ class RegistrationProfileStep extends StatelessWidget {
       CustomTextField(
         controller: identityNumber,
         labelText: '$identityType number',
+        validator: _required('Identity number'),
+        validationTrigger: validationTrigger,
       ),
       const RegistrationHelperText(
         'The profile is verified and linked when this registration syncs.',
@@ -156,21 +162,49 @@ class RegistrationProfileStep extends StatelessWidget {
           CustomTextField(
             controller: businessName,
             labelText: 'Legal business name',
+            validator: _required('Legal business name'),
+            validationTrigger: validationTrigger,
           ),
           const SizedBox(height: 14),
-          CustomTextField(controller: tradingName, labelText: 'Trading name'),
+          CustomTextField(
+            controller: tradingName,
+            labelText: 'Trading name',
+            validator: _required('Trading name'),
+            validationTrigger: validationTrigger,
+          ),
           const SizedBox(height: 14),
-          CustomTextField(controller: tinNumber, labelText: 'TIN number'),
+          CustomTextField(
+            controller: tinNumber,
+            labelText: 'TIN number',
+            validator: _required('TIN number'),
+            validationTrigger: validationTrigger,
+          ),
           const SizedBox(height: 14),
-          CustomTextField(controller: brelaNumber, labelText: 'BRELA number'),
+          CustomTextField(
+            controller: brelaNumber,
+            labelText: 'BRELA number',
+            validator: _required('BRELA number'),
+            validationTrigger: validationTrigger,
+          ),
         ] else ...[
-          CustomTextField(controller: firstName, labelText: 'First name'),
+          CustomTextField(
+            controller: firstName,
+            labelText: 'First name',
+            validator: _required('First name'),
+            validationTrigger: validationTrigger,
+          ),
           const SizedBox(height: 14),
-          CustomTextField(controller: lastName, labelText: 'Last name'),
+          CustomTextField(
+            controller: lastName,
+            labelText: 'Last name',
+            validator: _required('Last name'),
+            validationTrigger: validationTrigger,
+          ),
           const SizedBox(height: 14),
           CustomTextField(
             controller: ninNumber,
             labelText: 'NIDA number (optional)',
+            validationTrigger: validationTrigger,
           ),
         ],
         const SizedBox(height: 14),
@@ -181,6 +215,7 @@ class RegistrationProfileStep extends StatelessWidget {
           keyboardType: TextInputType.phone,
           inputFormatters: CertificationV2Phone.inputFormatters,
           validator: CertificationV2Phone.validate,
+          validationTrigger: validationTrigger,
         ),
         const SizedBox(height: 14),
         CustomTextField(
@@ -191,18 +226,21 @@ class RegistrationProfileStep extends StatelessWidget {
           inputFormatters: CertificationV2Phone.inputFormatters,
           validator: (value) =>
               CertificationV2Phone.validate(value, required: false),
+          validationTrigger: validationTrigger,
         ),
         const SizedBox(height: 14),
         CustomTextField(
           controller: email,
           labelText: 'Email (optional)',
           keyboardType: TextInputType.emailAddress,
+          validationTrigger: validationTrigger,
         ),
         const SizedBox(height: 14),
         CustomTextField(
           controller: address,
           labelText: 'Physical address',
           maxLines: 2,
+          validationTrigger: validationTrigger,
         ),
         const SizedBox(height: 14),
         StandardDropdownMenu(
@@ -210,6 +248,7 @@ class RegistrationProfileStep extends StatelessWidget {
           label: 'Profile ward',
           hintText: 'Select ward',
           initialSelection: wardId,
+          errorText: showErrors && wardId == null ? 'Select a ward.' : null,
           options: wards
               .map((ward) => DropdownOption(value: ward.id, label: ward.label))
               .toList(),
@@ -222,6 +261,9 @@ class RegistrationProfileStep extends StatelessWidget {
           hintText: 'Select village',
           initialSelection: villageId,
           enabled: wardId != null,
+          errorText: showErrors && villageId == null
+              ? 'Select a village.'
+              : null,
           options: _villages
               .map(
                 (village) =>
@@ -236,9 +278,14 @@ class RegistrationProfileStep extends StatelessWidget {
             requirements: requirements,
             files: documentFiles,
             onChanged: onDocumentsChanged,
+            showErrors: showErrors,
           ),
         ],
       ],
     );
   }
+
+  String? Function(String?) _required(String label) =>
+      (value) =>
+          value == null || value.trim().isEmpty ? '$label is required.' : null;
 }

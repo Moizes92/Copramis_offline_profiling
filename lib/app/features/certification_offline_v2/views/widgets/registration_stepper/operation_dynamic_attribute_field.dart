@@ -14,10 +14,14 @@ class OperationDynamicAttributeField extends StatefulWidget {
     super.key,
     required this.field,
     required this.controller,
+    this.showErrors = false,
+    this.validationTrigger = 0,
   });
 
   final RegistrationReferenceOption field;
   final TextEditingController controller;
+  final bool showErrors;
+  final int validationTrigger;
 
   @override
   State<OperationDynamicAttributeField> createState() =>
@@ -68,11 +72,13 @@ class _OperationDynamicAttributeFieldState
             ? 'Enter a valid number.'
             : null;
       },
+      validationTrigger: widget.validationTrigger,
     ),
     'DATE' => _DateField(
       label: _label,
       controller: widget.controller,
       required: _required,
+      validationTrigger: widget.validationTrigger,
     ),
     'SELECT' => StandardDropdownMenu(
       key: ValueKey('${widget.field.id}_${widget.controller.text}'),
@@ -84,6 +90,10 @@ class _OperationDynamicAttributeFieldState
       options: _options,
       onSelected: (value) =>
           setState(() => widget.controller.text = value ?? ''),
+      errorText:
+          widget.showErrors && _required && widget.controller.text.isEmpty
+          ? 'This field is required.'
+          : null,
     ),
     'MULTI_SELECT' => MultiSelectDropdownField(
       label: _label,
@@ -92,16 +102,24 @@ class _OperationDynamicAttributeFieldState
       selectedValues: _selectedValues(),
       onChanged: (values) =>
           setState(() => widget.controller.text = jsonEncode(values)),
+      errorText: widget.showErrors && _required && _selectedValues().isEmpty
+          ? 'Select at least one option.'
+          : null,
     ),
     'BOOLEAN' => _BooleanField(
       label: _label,
       value: widget.controller.text,
       onChanged: (value) => setState(() => widget.controller.text = value),
+      errorText:
+          widget.showErrors && _required && widget.controller.text.isEmpty
+          ? 'Choose Yes or No.'
+          : null,
     ),
     _ => CustomTextField(
       controller: widget.controller,
       labelText: _label,
       validator: _requiredText,
+      validationTrigger: widget.validationTrigger,
     ),
   };
 
@@ -124,11 +142,13 @@ class _DateField extends StatelessWidget {
     required this.label,
     required this.controller,
     required this.required,
+    required this.validationTrigger,
   });
 
   final String label;
   final TextEditingController controller;
   final bool required;
+  final int validationTrigger;
 
   @override
   Widget build(BuildContext context) => CustomTextField(
@@ -159,6 +179,7 @@ class _DateField extends StatelessWidget {
           ? 'Enter a valid date.'
           : null;
     },
+    validationTrigger: validationTrigger,
   );
 }
 
@@ -167,11 +188,13 @@ class _BooleanField extends StatelessWidget {
     required this.label,
     required this.value,
     required this.onChanged,
+    this.errorText,
   });
 
   final String label;
   final String value;
   final ValueChanged<String> onChanged;
+  final String? errorText;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -179,7 +202,9 @@ class _BooleanField extends StatelessWidget {
     decoration: BoxDecoration(
       color: Colors.white,
       borderRadius: BorderRadius.circular(16),
-      border: Border.all(color: Colors.grey.shade300),
+      border: Border.all(
+        color: errorText == null ? Colors.grey.shade300 : Colors.red,
+      ),
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -197,6 +222,13 @@ class _BooleanField extends StatelessWidget {
             children: [_option('true', 'Yes'), _option('false', 'No')],
           ),
         ),
+        if (errorText != null) ...[
+          const SizedBox(height: 4),
+          Text(
+            errorText!,
+            style: const TextStyle(color: Colors.red, fontSize: 12),
+          ),
+        ],
       ],
     ),
   );

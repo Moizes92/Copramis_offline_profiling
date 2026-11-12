@@ -21,6 +21,8 @@ class RegistrationOperationDetailsStep extends StatelessWidget {
     required this.onAmcosChanged,
     required this.onBelongsToAmcosChanged,
     required this.onDocumentsChanged,
+    this.showErrors = false,
+    this.validationTrigger = 0,
   });
   final String operationName;
   final String operationId;
@@ -34,6 +36,8 @@ class RegistrationOperationDetailsStep extends StatelessWidget {
   final ValueChanged<String?> onAmcosChanged;
   final ValueChanged<bool> onBelongsToAmcosChanged;
   final ValueChanged<Map<String, FileUploadResult?>> onDocumentsChanged;
+  final bool showErrors;
+  final int validationTrigger;
 
   @override
   Widget build(BuildContext context) => RegistrationStepBody(
@@ -55,6 +59,9 @@ class RegistrationOperationDetailsStep extends StatelessWidget {
               options: amcos,
               selectedId: amcosId,
               onSelected: onAmcosChanged,
+              errorText: showErrors && amcosId == null
+                  ? 'Select the primary AMCOS.'
+                  : null,
             ),
             const SizedBox(height: 14),
           ],
@@ -65,6 +72,8 @@ class RegistrationOperationDetailsStep extends StatelessWidget {
               key: ValueKey(field.id),
               field: field,
               controller: dynamicControllers[field.id]!,
+              showErrors: showErrors,
+              validationTrigger: validationTrigger,
             ),
             const SizedBox(height: 14),
           ],
@@ -73,6 +82,7 @@ class RegistrationOperationDetailsStep extends StatelessWidget {
           fields: documentFields,
           files: documentFiles,
           onChanged: onDocumentsChanged,
+          showErrors: showErrors,
         ),
         const SizedBox(height: 6),
         const RegistrationHelperText(

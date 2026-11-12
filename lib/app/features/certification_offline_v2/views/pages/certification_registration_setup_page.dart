@@ -78,6 +78,14 @@ class _CertificationRegistrationSetupPageState
   bool _hasProfileIdentifier = true;
   bool _saving = false;
   bool _transitioning = false;
+  bool _showAccountErrors = false;
+  int _accountValidationTrigger = 0;
+  bool _showProfileErrors = false;
+  int _profileValidationTrigger = 0;
+  bool _showSiteErrors = false;
+  int _siteValidationTrigger = 0;
+  bool _showDetailsErrors = false;
+  int _detailsValidationTrigger = 0;
   String _identityType = 'NIDA';
   String _accountIdentityType = 'NIN';
   String _partyType = 'INDIVIDUAL';
@@ -500,11 +508,27 @@ class _CertificationRegistrationSetupPageState
       _ => false,
     };
     if (!missing) return true;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Complete the required fields to continue.'),
-      ),
-    );
+    if (_step == 0) {
+      setState(() {
+        _showAccountErrors = true;
+        _accountValidationTrigger++;
+      });
+    } else if (_step == 1) {
+      setState(() {
+        _showProfileErrors = true;
+        _profileValidationTrigger++;
+      });
+    } else if (_step == 2) {
+      setState(() {
+        _showSiteErrors = true;
+        _siteValidationTrigger++;
+      });
+    } else if (_step == 3) {
+      setState(() {
+        _showDetailsErrors = true;
+        _detailsValidationTrigger++;
+      });
+    }
     return false;
   }
 
@@ -786,6 +810,8 @@ class _CertificationRegistrationSetupPageState
         setState(() => _accountIdentityType = value),
     onSexChanged: (value) => setState(() => _accountSex = value),
     onAgeGroupChanged: (value) => setState(() => _accountAgeGroup = value),
+    showErrors: _showAccountErrors,
+    validationTrigger: _accountValidationTrigger,
   );
   Widget _profileStep() => RegistrationProfileStep(
     subject: _subject,
@@ -826,6 +852,8 @@ class _CertificationRegistrationSetupPageState
     }),
     onVillageChanged: (value) => setState(() => _profileVillageId = value),
     onDocumentsChanged: (files) => setState(() => _documentFiles = files),
+    showErrors: _showProfileErrors,
+    validationTrigger: _profileValidationTrigger,
   );
   Widget _siteStep() => RegistrationSiteStep(
     operation: widget.operation,
@@ -838,7 +866,12 @@ class _CertificationRegistrationSetupPageState
     villages: _villages,
     wards: _wards,
     farms: _farms,
-    onFarmsChanged: (farms) => setState(() => _farms = farms),
+    onFarmsChanged: (farms) => setState(() {
+      _farms = farms;
+      if (farms.isNotEmpty) _showSiteErrors = false;
+    }),
+    showErrors: _showSiteErrors,
+    validationTrigger: _siteValidationTrigger,
   );
   Widget _detailsStep() => RegistrationOperationDetailsStep(
     operationName: widget.operation.name,
@@ -857,5 +890,7 @@ class _CertificationRegistrationSetupPageState
     }),
     onDocumentsChanged: (files) =>
         setState(() => _applicationDocumentFiles = files),
+    showErrors: _showDetailsErrors,
+    validationTrigger: _detailsValidationTrigger,
   );
 }

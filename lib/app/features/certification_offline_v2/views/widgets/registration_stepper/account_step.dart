@@ -2,6 +2,7 @@ import 'package:copramis_tool/app/core/themes/app_theme.dart';
 import 'package:copramis_tool/app/core/utils/validators/certification_v2_phone.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/views/widgets/registration_stepper/step_layout.dart';
 import 'package:copramis_tool/app/shared/widgets/forms/custom_text_field.dart';
+import 'package:copramis_tool/app/shared/widgets/forms/shake_widget.dart';
 import 'package:copramis_tool/app/shared/widgets/forms/standard_dropdown_menu.dart';
 import 'package:flutter/material.dart';
 
@@ -24,6 +25,8 @@ class RegistrationAccountStep extends StatelessWidget {
     required this.onIdentityTypeChanged,
     required this.onSexChanged,
     required this.onAgeGroupChanged,
+    required this.showErrors,
+    required this.validationTrigger,
   });
   final String subject;
   final bool hasAccount;
@@ -41,6 +44,8 @@ class RegistrationAccountStep extends StatelessWidget {
   final ValueChanged<String> onIdentityTypeChanged;
   final ValueChanged<String?> onSexChanged;
   final ValueChanged<String?> onAgeGroupChanged;
+  final bool showErrors;
+  final int validationTrigger;
 
   @override
   Widget build(BuildContext context) => RegistrationStepBody(
@@ -62,6 +67,8 @@ class RegistrationAccountStep extends StatelessWidget {
             controller: username,
             labelText: 'phone number or email',
             prefixIcon: const Icon(Icons.person_outline),
+            validator: _required('Phone number or email'),
+            validationTrigger: validationTrigger,
           ),
           const RegistrationHelperText(
             'The phone number or email will be verified when this registration syncs.',
@@ -74,6 +81,7 @@ class RegistrationAccountStep extends StatelessWidget {
             prefixIcon: const Icon(Icons.phone_outlined),
             inputFormatters: CertificationV2Phone.inputFormatters,
             validator: CertificationV2Phone.validate,
+            validationTrigger: validationTrigger,
           ),
           const SizedBox(height: 14),
           CustomTextField(
@@ -82,6 +90,8 @@ class RegistrationAccountStep extends StatelessWidget {
             hintText: 'Enter first name',
             prefixIcon: const Icon(Icons.person_outline),
             keyboardType: TextInputType.name,
+            validator: _required('First name'),
+            validationTrigger: validationTrigger,
           ),
           const SizedBox(height: 14),
           CustomTextField(
@@ -90,6 +100,7 @@ class RegistrationAccountStep extends StatelessWidget {
             hintText: 'Enter middle name',
             prefixIcon: const Icon(Icons.person_outline),
             keyboardType: TextInputType.name,
+            validationTrigger: validationTrigger,
           ),
           const SizedBox(height: 14),
           CustomTextField(
@@ -98,6 +109,8 @@ class RegistrationAccountStep extends StatelessWidget {
             hintText: 'Enter last name',
             prefixIcon: const Icon(Icons.person_outline),
             keyboardType: TextInputType.name,
+            validator: _required('Last name'),
+            validationTrigger: validationTrigger,
           ),
           const SizedBox(height: 14),
           CustomTextField(
@@ -106,15 +119,24 @@ class RegistrationAccountStep extends StatelessWidget {
             labelText: 'Email address (optional)',
             hintText: 'Enter email address',
             prefixIcon: const Icon(Icons.email_outlined),
+            validationTrigger: validationTrigger,
           ),
           const SizedBox(height: 14),
-          _SexRadioField(value: sex, onChanged: onSexChanged),
+          _SexRadioField(
+            value: sex,
+            onChanged: onSexChanged,
+            errorText: showErrors && sex == null ? 'Select gender.' : null,
+            validationTrigger: validationTrigger,
+          ),
           const SizedBox(height: 14),
           StandardDropdownMenu(
             label: 'Age group',
             hintText: 'Select age group',
             initialSelection: ageGroup,
             leadingIcon: const Icon(Icons.calendar_today_outlined),
+            errorText: showErrors && ageGroup == null
+                ? 'Select an age group.'
+                : null,
             options: const [
               DropdownOption(value: 'YOUNG_ADULTHOOD', label: '18–33 years'),
               DropdownOption(
@@ -147,6 +169,7 @@ class RegistrationAccountStep extends StatelessWidget {
             labelText: '$identityType number (optional)',
             hintText: 'Enter $identityType number',
             prefixIcon: const Icon(Icons.badge_outlined),
+            validationTrigger: validationTrigger,
           ),
           const RegistrationHelperText(
             'The account is provisioned securely when this registration syncs.',
@@ -155,44 +178,68 @@ class RegistrationAccountStep extends StatelessWidget {
       ],
     ),
   );
+
+  String? Function(String?) _required(String label) =>
+      (value) =>
+          value == null || value.trim().isEmpty ? '$label is required.' : null;
 }
 
 class _SexRadioField extends StatelessWidget {
-  const _SexRadioField({required this.value, required this.onChanged});
+  const _SexRadioField({
+    required this.value,
+    required this.onChanged,
+    required this.errorText,
+    required this.validationTrigger,
+  });
 
   final String? value;
   final ValueChanged<String?> onChanged;
+  final String? errorText;
+  final int validationTrigger;
 
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-    decoration: BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(16),
-      border: Border.all(color: Colors.grey.shade300),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            const Icon(Icons.wc, size: 20, color: Colors.black45),
-            const SizedBox(width: 8),
+  Widget build(BuildContext context) => ShakeWidget(
+    errorText: errorText,
+    shakeTrigger: validationTrigger,
+    child: Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: errorText == null ? Colors.grey.shade300 : Colors.red,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.wc, size: 20, color: Colors.black45),
+              const SizedBox(width: 8),
+              Text(
+                'Gender',
+                style: TextStyle(fontSize: 16, color: Colors.grey.shade700),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          RadioGroup<String>(
+            groupValue: value,
+            onChanged: onChanged,
+            child: Row(
+              children: [_option('MALE', 'Male'), _option('FEMALE', 'Female')],
+            ),
+          ),
+          if (errorText != null) ...[
+            const SizedBox(height: 2),
             Text(
-              'Gender',
-              style: TextStyle(fontSize: 16, color: Colors.grey.shade700),
+              errorText!,
+              style: const TextStyle(color: Colors.red, fontSize: 12),
             ),
           ],
-        ),
-        const SizedBox(height: 4),
-        RadioGroup<String>(
-          groupValue: value,
-          onChanged: onChanged,
-          child: Row(
-            children: [_option('MALE', 'Male'), _option('FEMALE', 'Female')],
-          ),
-        ),
-      ],
+        ],
+      ),
     ),
   );
 

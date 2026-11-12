@@ -1,6 +1,7 @@
 import 'package:copramis_tool/app/features/certification_offline_v2/repositories/certification_v2_local_repository.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/views/widgets/registration_stepper/reference_option.dart';
 import 'package:copramis_tool/app/shared/widgets/modals/modal_sheet.dart';
+import 'package:copramis_tool/app/shared/widgets/forms/shake_widget.dart';
 import 'package:flutter/material.dart';
 
 /// A local-only search picker for the operation's cached AMCOS catalogue.
@@ -11,37 +12,54 @@ class LocalAmcosPicker extends StatelessWidget {
     required this.options,
     required this.selectedId,
     required this.onSelected,
+    this.errorText,
   });
 
   final String operationId;
   final List<RegistrationReferenceOption> options;
   final String? selectedId;
   final ValueChanged<String?> onSelected;
+  final String? errorText;
 
   @override
   Widget build(BuildContext context) {
     final selected = options.where((item) => item.id == selectedId);
     final label = selected.isEmpty ? null : selected.first.label;
-    return InkWell(
-      borderRadius: BorderRadius.circular(16),
-      onTap: () async {
-        final value = await showCustomBottomSheet<String>(
-          context: context,
-          fixedHeight: MediaQuery.sizeOf(context).height * .9,
-          child: _LocalAmcosPickerSheet(operationId: operationId),
-        );
-        if (value != null) onSelected(value);
-      },
-      child: InputDecorator(
-        decoration: InputDecoration(
-          labelText: 'Primary AMCOS',
-          hintText: 'Search cached AMCOS',
-          filled: true,
-          fillColor: Colors.white,
-          suffixIcon: const Icon(Icons.search_rounded),
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
+    return ShakeWidget(
+      errorText: errorText,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: () async {
+          final value = await showCustomBottomSheet<String>(
+            context: context,
+            fixedHeight: MediaQuery.sizeOf(context).height * .9,
+            child: _LocalAmcosPickerSheet(operationId: operationId),
+          );
+          if (value != null) onSelected(value);
+        },
+        child: InputDecorator(
+          decoration: InputDecoration(
+            labelText: 'Primary AMCOS',
+            hintText: 'Search cached AMCOS',
+            filled: true,
+            fillColor: Colors.white,
+            suffixIcon: const Icon(Icons.search_rounded),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(16),
+              borderSide: BorderSide(
+                color: errorText == null ? Colors.grey : Colors.red,
+              ),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(16),
+              borderSide: BorderSide(
+                color: errorText == null ? Colors.grey : Colors.red,
+              ),
+            ),
+            errorText: errorText,
+          ),
+          child: Text(label ?? 'Select AMCOS'),
         ),
-        child: Text(label ?? 'Select AMCOS'),
       ),
     );
   }

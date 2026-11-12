@@ -19,6 +19,8 @@ class ProducerFarmStep extends StatefulWidget {
     required this.wards,
     required this.farms,
     required this.onChanged,
+    this.showErrors = false,
+    this.validationTrigger = 0,
   });
 
   final OfflineOperation operation;
@@ -27,6 +29,8 @@ class ProducerFarmStep extends StatefulWidget {
   final List<RegistrationReferenceOption> wards;
   final List<ProducerFarmDraft> farms;
   final ValueChanged<List<ProducerFarmDraft>> onChanged;
+  final bool showErrors;
+  final int validationTrigger;
 
   @override
   State<ProducerFarmStep> createState() => _ProducerFarmStepState();
@@ -46,6 +50,9 @@ class _ProducerFarmStepState extends State<ProducerFarmStep>
   String? _farmingPractice;
   List<String> _cropIds = [];
   List<BoundaryPoint> _boundary = [];
+  bool _showErrors = false;
+
+  bool get _shouldShowErrors => _showErrors || widget.showErrors;
 
   @override
   void dispose() {
@@ -74,11 +81,7 @@ class _ProducerFarmStepState extends State<ProducerFarmStep>
         (cultivated != null && cultivated > area) ||
         (_landTenure == 'OTHER' && _landTenureOther.text.trim().isEmpty);
     if (invalid) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Complete the required farm fields before adding it.'),
-        ),
-      );
+      setState(() => _showErrors = true);
       return;
     }
     final farm = ProducerFarmDraft(
@@ -127,6 +130,7 @@ class _ProducerFarmStepState extends State<ProducerFarmStep>
     _farmingPractice = null;
     _cropIds = [];
     _boundary = [];
+    _showErrors = false;
   });
 
   @override
@@ -150,6 +154,7 @@ class _ProducerFarmStepState extends State<ProducerFarmStep>
               validator: (value) => value == null || value.trim().isEmpty
                   ? 'Enter the farm name'
                   : null,
+              validationTrigger: widget.validationTrigger,
             ),
             const SizedBox(height: 14),
             StandardDropdownMenu(
@@ -166,6 +171,9 @@ class _ProducerFarmStepState extends State<ProducerFarmStep>
                 _wardId = value;
                 _villageId = null;
               }),
+              errorText: _shouldShowErrors && _wardId == null
+                  ? 'Select the farm location ward.'
+                  : null,
             ),
             const SizedBox(height: 14),
             StandardDropdownMenu(
@@ -181,6 +189,9 @@ class _ProducerFarmStepState extends State<ProducerFarmStep>
                   .toList(),
               enabled: _wardId != null,
               onSelected: (value) => setState(() => _villageId = value),
+              errorText: _shouldShowErrors && _villageId == null
+                  ? 'Select the village.'
+                  : null,
             ),
             const SizedBox(height: 14),
             Row(
@@ -192,6 +203,13 @@ class _ProducerFarmStepState extends State<ProducerFarmStep>
                       decimal: true,
                     ),
                     labelText: 'Farm area',
+                    validator: (value) {
+                      final area = double.tryParse(value?.trim() ?? '');
+                      return area == null || area <= 0
+                          ? 'Enter an area greater than zero.'
+                          : null;
+                    },
+                    validationTrigger: widget.validationTrigger,
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -217,6 +235,19 @@ class _ProducerFarmStepState extends State<ProducerFarmStep>
                 decimal: true,
               ),
               labelText: 'Cultivated area (optional)',
+              validator: (value) {
+                if (value == null || value.trim().isEmpty) return null;
+                final cultivated = double.tryParse(value.trim());
+                final area = double.tryParse(_area.text.trim());
+                if (cultivated == null || cultivated < 0) {
+                  return 'Enter a valid cultivated area.';
+                }
+                if (area != null && cultivated > area) {
+                  return 'Cannot exceed the farm area.';
+                }
+                return null;
+              },
+              validationTrigger: widget.validationTrigger,
             ),
             const SizedBox(height: 14),
             StandardDropdownMenu(
@@ -237,6 +268,10 @@ class _ProducerFarmStepState extends State<ProducerFarmStep>
               CustomTextField(
                 controller: _landTenureOther,
                 labelText: 'Describe land tenure',
+                validator: (value) => value == null || value.trim().isEmpty
+                    ? 'Describe the land tenure.'
+                    : null,
+                validationTrigger: widget.validationTrigger,
               ),
             ],
             const SizedBox(height: 14),
@@ -250,6 +285,9 @@ class _ProducerFarmStepState extends State<ProducerFarmStep>
                   .toList(),
               selectedValues: _cropIds,
               onChanged: (value) => setState(() => _cropIds = value),
+              errorText: _shouldShowErrors && _cropIds.isEmpty
+                  ? 'Select at least one crop.'
+                  : null,
             ),
             const SizedBox(height: 18),
             StandardDropdownMenu(
@@ -270,6 +308,9 @@ class _ProducerFarmStepState extends State<ProducerFarmStep>
                 ),
               ],
               onSelected: (value) => setState(() => _farmingPractice = value),
+              errorText: _shouldShowErrors && _farmingPractice == null
+                  ? 'Select the farming practice.'
+                  : null,
             ),
             const SizedBox(height: 18),
             FarmBoundaryCard(
