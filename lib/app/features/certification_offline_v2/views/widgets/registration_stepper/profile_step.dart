@@ -240,6 +240,7 @@ class RegistrationProfileStep extends StatelessWidget {
           controller: address,
           labelText: 'Physical address',
           maxLines: 2,
+          validator: _required('Physical address'),
           validationTrigger: validationTrigger,
         ),
         const SizedBox(height: 14),

@@ -28,6 +28,7 @@ class PartyDocumentsSection extends StatelessWidget {
           'Supporting documents',
           style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
           textAlign: TextAlign.center,
+          
         ),
         const SizedBox(height: 8),
         const Text(

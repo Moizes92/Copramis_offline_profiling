@@ -106,6 +106,7 @@ class _CertificationRegistrationSetupPageState
   List<PartyDocumentRequirement> _documents = const [];
   Map<String, FileUploadResult?> _documentFiles = const {};
   Map<String, FileUploadResult?> _applicationDocumentFiles = const {};
+  FileUploadResult? _producerPhoto;
   final _restoredDynamicValues = <String, String>{};
   String? _draftId;
 
@@ -213,6 +214,17 @@ class _CertificationRegistrationSetupPageState
         .map((farm) => _farmFromPayload(Map<String, dynamic>.from(farm)))
         .whereType<ProducerFarmDraft>()
         .toList();
+    final picture = producer?['picture'] as Map?;
+    if (picture != null &&
+        picture['documentBase64']?.toString().isNotEmpty == true) {
+      _producerPhoto = FileUploadResult.fromJson({
+        'fileName': picture['documentName'] ?? 'producer_photo.jpg',
+        'base64': picture['documentBase64'],
+        'mimeType': picture['documentMimeType'] ?? 'image/jpeg',
+        'fileSize': (picture['documentBase64'].toString().length * 3) ~/ 4,
+        'filePath': '',
+      });
+    }
     _restoredDynamicValues.addEntries(
       (payload['attributes'] as List? ?? const [])
           .whereType<Map>()
@@ -551,6 +563,7 @@ class _CertificationRegistrationSetupPageState
         CertificationV2Phone.validate(_profilePhone.text) != null ||
         CertificationV2Phone.validate(_alternatePhone.text, required: false) !=
             null ||
+        _profileAddress.text.trim().isEmpty ||
         _profileWardId == null ||
         _profileVillageId == null;
     if (_partyType == 'COMPANY') {
@@ -624,6 +637,12 @@ class _CertificationRegistrationSetupPageState
     if (_isProducer)
       'producer': {
         'totalAreaAcres': _totalAreaAcres,
+        if (_producerPhoto != null)
+          'picture': {
+            'documentName': _producerPhoto!.fileName,
+            'documentMimeType': _producerPhoto!.mimeType,
+            'documentBase64': _producerPhoto!.base64String,
+          },
         'farms': _farms.map((farm) => farm.toPayload()).toList(),
         'belongsToAmcos': _belongsToAmcos,
         if (_belongsToAmcos) 'primaryAmcosId': _amcosId,
@@ -882,6 +901,8 @@ class _CertificationRegistrationSetupPageState
     dynamicControllers: _dynamicControllers,
     documentFields: _requiredDocumentFields,
     documentFiles: _applicationDocumentFiles,
+    isProducer: _isProducer,
+    producerPhoto: _producerPhoto,
     belongsToAmcos: _belongsToAmcos,
     onAmcosChanged: (value) => setState(() => _amcosId = value),
     onBelongsToAmcosChanged: (value) => setState(() {
@@ -890,6 +911,7 @@ class _CertificationRegistrationSetupPageState
     }),
     onDocumentsChanged: (files) =>
         setState(() => _applicationDocumentFiles = files),
+    onProducerPhotoChanged: (photo) => setState(() => _producerPhoto = photo),
     showErrors: _showDetailsErrors,
     validationTrigger: _detailsValidationTrigger,
   );
