@@ -31,7 +31,7 @@ class ProducerFarmDraft {
   Map<String, dynamic> toPayload() => {
     'changeAction': 'ADD',
     'includeInRegistration': true,
-    'farmName': name,
+    if (name.trim().isNotEmpty) 'farmName': name.trim(),
     'location': {
       ...locationIds,
       'wardId': wardId,

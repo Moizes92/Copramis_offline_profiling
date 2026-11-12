@@ -52,15 +52,6 @@ class RegistrationOperationDetailsStep extends StatelessWidget {
     subtitle: 'Complete the fields configured for $operationName.',
     child: Column(
       children: [
-        if (isProducer) ...[
-          FarmerPhotoCaptureField(
-            labelText: 'Producer photo',
-            helpText: 'Optional photo of the producer for this registration.',
-            initialFile: producerPhoto,
-            onFileChanged: onProducerPhotoChanged,
-          ),
-          const SizedBox(height: 20),
-        ],
         if (amcos.isNotEmpty) ...[
           BinaryRegistrationChoice(
             value: belongsToAmcos,
@@ -81,6 +72,15 @@ class RegistrationOperationDetailsStep extends StatelessWidget {
             ),
             const SizedBox(height: 14),
           ],
+        ],
+        if (isProducer) ...[
+          FarmerPhotoCaptureField(
+            labelText: 'Producer photo',
+            helpText: 'Optional photo of the producer for this registration.',
+            initialFile: producerPhoto,
+            onFileChanged: onProducerPhotoChanged,
+          ),
+          const SizedBox(height: 20),
         ],
         ...dynamicFields.expand(
           (field) => [
