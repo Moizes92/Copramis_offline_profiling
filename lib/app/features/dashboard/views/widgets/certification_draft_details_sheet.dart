@@ -1,5 +1,6 @@
-import 'package:copramis_tool/app/core/themes/app_colors.dart';
 import 'package:copramis_tool/app/core/themes/app_theme.dart';
+import 'package:copramis_tool/app/features/dashboard/views/widgets/certification_draft_detail_section.dart';
+import 'package:copramis_tool/app/features/dashboard/views/widgets/certification_draft_status_badge.dart';
 import 'package:flutter/material.dart';
 
 class CertificationDraftDetailsSheet extends StatelessWidget {
@@ -30,8 +31,8 @@ class CertificationDraftDetailsSheet extends StatelessWidget {
               .whereType<String>()
               .where((value) => value.trim().isNotEmpty)
               .join(' ');
-    final sections = <_DetailSection>[
-      _DetailSection('Application', [
+    final sections = <CertificationDraftDetailSection>[
+      CertificationDraftDetailSection('Application', [
         MapEntry('Status', status),
         MapEntry('Registration type', registrationType),
         ..._rows({
@@ -41,25 +42,40 @@ class CertificationDraftDetailsSheet extends StatelessWidget {
         }),
       ]),
       if (payload['account'] is Map)
-        _DetailSection('Account', _rows(payload['account'] as Map)),
+        CertificationDraftDetailSection(
+          'Account',
+          _rows(payload['account'] as Map),
+        ),
       if (payload['partyIdentifiers'] is Map)
-        _DetailSection(
+        CertificationDraftDetailSection(
           'Existing profile lookup',
           _rows(payload['partyIdentifiers'] as Map),
         ),
       if (payload['party'] is Map)
-        _DetailSection('Profile', _rows(payload['party'] as Map)),
+        CertificationDraftDetailSection(
+          'Profile',
+          _rows(payload['party'] as Map),
+        ),
       if (payload['producer'] is Map)
-        _DetailSection('Producer and farms', _rows(payload['producer'] as Map)),
+        CertificationDraftDetailSection(
+          'Producer and farms',
+          _rows(payload['producer'] as Map),
+        ),
       if (payload['warehouse'] is Map)
-        _DetailSection('Warehouse', _rows(payload['warehouse'] as Map)),
+        CertificationDraftDetailSection(
+          'Warehouse',
+          _rows(payload['warehouse'] as Map),
+        ),
       if (payload['attributes'] is List)
-        _DetailSection(
+        CertificationDraftDetailSection(
           'Additional details',
           _rows({'attributes': payload['attributes']}),
         ),
       if (payload['operationDetails']?.toString().trim().isNotEmpty == true)
-        _DetailSection('Notes', _rows({'notes': payload['operationDetails']})),
+        CertificationDraftDetailSection(
+          'Notes',
+          _rows({'notes': payload['operationDetails']}),
+        ),
     ].where((section) => section.rows.isNotEmpty).toList();
     return SafeArea(
       child: Padding(
@@ -79,8 +95,9 @@ class CertificationDraftDetailsSheet extends StatelessWidget {
                 shrinkWrap: true,
                 itemCount: sections.length,
                 separatorBuilder: (_, _) => const SizedBox(height: 20),
-                itemBuilder: (_, index) =>
-                    _DetailSectionView(section: sections[index]),
+                itemBuilder: (_, index) => CertificationDraftDetailSectionView(
+                  section: sections[index],
+                ),
               ),
             ),
           ],
@@ -182,7 +199,7 @@ class _Header extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 4),
-            _StatusBadge(status: status),
+            CertificationDraftStatusBadge(status: status, compact: false),
           ],
         ),
       ),
@@ -204,98 +221,4 @@ class _Header extends StatelessWidget {
       .map((word) => word[0].toUpperCase())
       .join()
       .padRight(1, '?');
-}
-
-class _StatusBadge extends StatelessWidget {
-  const _StatusBadge({required this.status});
-  final String status;
-  @override
-  Widget build(BuildContext context) {
-    final (color, icon, label) = switch (status) {
-      'APPLIED' => (AppColors.success, Icons.check_circle, 'Synced'),
-      'PENDING' => (AppTheme.primary, Icons.sync, 'Syncing'),
-      'REJECTED' ||
-      'FAILED' => (AppColors.destructive, Icons.error_outline, 'Failed'),
-      'READY TO SYNC' => (
-        AppTheme.warning,
-        Icons.cloud_upload_outlined,
-        'Ready',
-      ),
-      _ => (AppTheme.warning, Icons.cloud_upload_outlined, 'Draft'),
-    };
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: .1),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 14, color: color),
-          const SizedBox(width: 4),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: color,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _DetailSection {
-  const _DetailSection(this.title, this.rows);
-  final String title;
-  final List<MapEntry<String, String>> rows;
-}
-
-class _DetailSectionView extends StatelessWidget {
-  const _DetailSectionView({required this.section});
-  final _DetailSection section;
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(
-        section.title,
-        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-      ),
-      const SizedBox(height: 10),
-      ...section.rows.map(
-        (detail) => Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Text(
-                  detail.key,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: AppTheme.textSecondary,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Text(
-                  detail.value,
-                  textAlign: TextAlign.end,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    ],
-  );
 }

@@ -2,7 +2,7 @@ import 'package:copramis_tool/app/core/config/environment_config.dart';
 import 'package:copramis_tool/app/core/services/auth/session_expiration_service.dart';
 import 'package:copramis_tool/app/core/views/pages/splash_page.dart';
 import 'package:copramis_tool/app/features/auth/views/pages/login_page.dart';
-import 'package:copramis_tool/app/features/dashboard/views/pages/dashboard_page.dart';
+import 'package:copramis_tool/app/features/dashboard/views/pages/dashboard_home_page.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/views/pages/certification_registration_setup_page.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/models/offline_operation.dart';
 import 'package:copramis_tool/app/features/grower_registration/views/pages/grower_registration_page.dart';
@@ -90,7 +90,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: Routes.dashboard,
         name: 'dashboard',
-        builder: (context, state) => const DashboardPage(),
+        builder: (context, state) => const DashboardHomePage(),
       ),
       GoRoute(
         path: Routes.certificationRegistrationSetup,

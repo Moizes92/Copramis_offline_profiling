@@ -7,29 +7,37 @@ class DashboardOperationSelector extends StatelessWidget {
   const DashboardOperationSelector({
     required this.operation,
     required this.onTap,
+    this.loading = false,
     super.key,
   });
 
   final OfflineOperation? operation;
   final VoidCallback onTap;
+  final bool loading;
 
   @override
   Widget build(BuildContext context) => InkWell(
     borderRadius: BorderRadius.circular(20),
-    onTap: onTap,
+    onTap: loading ? null : onTap,
     child: Padding(
       padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
-            width: 9,
-            height: 9,
-            decoration: const BoxDecoration(
-              color: AppColors.success,
-              shape: BoxShape.circle,
-            ),
-          ),
+          loading
+              ? const SizedBox(
+                  width: 14,
+                  height: 14,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : Container(
+                  width: 9,
+                  height: 9,
+                  decoration: const BoxDecoration(
+                    color: AppColors.success,
+                    shape: BoxShape.circle,
+                  ),
+                ),
           const SizedBox(width: 7),
           const Icon(
             Icons.assignment_outlined,
@@ -39,7 +47,9 @@ class DashboardOperationSelector extends StatelessWidget {
           const SizedBox(width: 5),
           Flexible(
             child: Text(
-              operation?.name ?? 'Sync operation',
+              loading
+                  ? 'Preparing operation…'
+                  : operation?.name ?? 'Sync operation',
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
                 fontSize: 15,

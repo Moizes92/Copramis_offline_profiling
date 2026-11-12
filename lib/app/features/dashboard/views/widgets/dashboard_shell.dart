@@ -1,23 +1,22 @@
 import 'package:copramis_tool/app/core/config/environment_config.dart';
 import 'package:copramis_tool/app/core/providers/data_providers.dart';
 import 'package:copramis_tool/app/core/providers/internet_status_stream_provider.dart';
-import 'package:copramis_tool/app/core/services/navigation/app_router.dart';
 import 'package:copramis_tool/app/core/services/navigation/error_lock_guard.dart';
 import 'package:copramis_tool/app/core/themes/app_theme.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/models/offline_operation.dart';
 import 'package:copramis_tool/app/features/dashboard/providers/dashboard_providers.dart';
 import 'package:copramis_tool/app/features/dashboard/views/widgets/certification_draft_list.dart';
 import 'package:copramis_tool/app/features/dashboard/views/widgets/dashboard_error_lock_banner.dart';
+import 'package:copramis_tool/app/features/dashboard/views/widgets/dashboard_fab.dart';
 import 'package:copramis_tool/app/features/dashboard/views/widgets/dashboard_legacy_registration_list.dart';
+import 'package:copramis_tool/app/features/dashboard/views/widgets/dashboard_list_header.dart';
 import 'package:copramis_tool/app/features/dashboard/views/widgets/dashboard_operation_selector.dart';
 import 'package:copramis_tool/app/features/dashboard/views/widgets/dashboard_stats_row.dart';
 import 'package:copramis_tool/app/features/dashboard/views/widgets/dashboard_sync_section.dart';
 import 'package:copramis_tool/app/shared/widgets/app_drawer.dart';
-import 'package:copramis_tool/app/shared/widgets/modals/failed_sync_bottom_sheet.dart';
 import 'package:copramis_tool/app/shared/widgets/workspace_switch_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
 class DashboardShell extends ConsumerWidget {
   const DashboardShell({
@@ -25,8 +24,10 @@ class DashboardShell extends ConsumerWidget {
     required this.certificationReady,
     required this.openingRegistration,
     required this.loadingDrafts,
+    required this.switchingOperation,
     required this.drafts,
     required this.onShowOperationSync,
+    required this.onPullCertificationData,
     required this.onOpenRegistration,
     required this.onRefreshDrafts,
     required this.onViewDraft,
@@ -39,8 +40,10 @@ class DashboardShell extends ConsumerWidget {
   final bool certificationReady;
   final bool openingRegistration;
   final bool loadingDrafts;
+  final bool switchingOperation;
   final List<Map<String, dynamic>> drafts;
   final Future<void> Function() onShowOperationSync;
+  final Future<void> Function() onPullCertificationData;
   final Future<void> Function(OfflineOperation) onOpenRegistration;
   final Future<void> Function() onRefreshDrafts;
   final ValueChanged<Map<String, dynamic>> onViewDraft;
@@ -75,15 +78,27 @@ class DashboardShell extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const DashboardStatsRow(),
+              DashboardStatsRow(operationId: operation?.id),
               const SizedBox(height: 24),
-              DashboardSyncSection(hasInternet: hasInternet),
+              DashboardSyncSection(
+                hasInternet: hasInternet,
+                onPullCertificationData: EnvironmentConfig.isPortalRealm
+                    ? onPullCertificationData
+                    : null,
+              ),
               const SizedBox(height: 24),
               if (isLocked) ...[
                 DashboardErrorLockBanner(errorCount: errorCount),
                 const SizedBox(height: 16),
               ],
-              _listHeader(growers, hasService, targetPlural),
+              DashboardListHeader(
+                operation: operation,
+                loadingDrafts: loadingDrafts,
+                draftCount: drafts.length,
+                hasService: hasService,
+                subjectPlural: targetPlural,
+                legacyCount: growers.asData?.value.length,
+              ),
               Expanded(
                 child: EnvironmentConfig.isPortalRealm
                     ? CertificationDraftList(
@@ -105,13 +120,17 @@ class DashboardShell extends ConsumerWidget {
           ),
         ),
       ),
-      floatingActionButton: _fab(
-        context: context,
+      floatingActionButton: DashboardFab(
+        operation: operation,
+        certificationReady: certificationReady,
+        openingRegistration: openingRegistration,
         isLocked: isLocked,
         errorCount: errorCount,
         errorMessages: lockAsync.value?.errorMessages ?? [],
         hasService: hasService,
         registrationLabel: registrationLabel,
+        onShowOperationSync: onShowOperationSync,
+        onOpenRegistration: onOpenRegistration,
       ),
     );
   }
@@ -131,6 +150,7 @@ class DashboardShell extends ConsumerWidget {
             ? DashboardOperationSelector(
                 operation: operation,
                 onTap: onShowOperationSync,
+                loading: switchingOperation,
               )
             : const Text(
                 'COPRA MIS Profiling',
@@ -165,109 +185,4 @@ class DashboardShell extends ConsumerWidget {
             ),
         ],
       );
-
-  Widget _listHeader(
-    AsyncValue<List<GrowerSummary>> growers,
-    bool hasService,
-    String? targetPlural,
-  ) {
-    if (EnvironmentConfig.isPortalRealm) {
-      final isWarehouse =
-          operation?.registrationType == OfflineRegistrationType.warehouseOwner;
-      return _header(
-        isWarehouse ? 'Registered Warehouse Owners' : 'Registered Producers',
-        loadingDrafts ? null : '${drafts.length} total',
-      );
-    }
-    if (!hasService) return const SizedBox.shrink();
-    final items = growers.asData?.value;
-    return _header(
-      'Registered $targetPlural',
-      items == null ? null : '${items.length} total',
-    );
-  }
-
-  Widget _header(String title, String? total) => Padding(
-    padding: const EdgeInsets.only(bottom: 16),
-    child: Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Text(
-          title,
-          style: const TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.w700,
-            color: AppTheme.textPrimary,
-          ),
-        ),
-        if (total != null) Text(total, style: const TextStyle(fontSize: 14)),
-      ],
-    ),
-  );
-
-  Widget _fab({
-    required BuildContext context,
-    required bool isLocked,
-    required int errorCount,
-    required List<String> errorMessages,
-    required bool hasService,
-    required String registrationLabel,
-  }) => FloatingActionButton.extended(
-    onPressed: EnvironmentConfig.isPortalRealm
-        ? certificationReady
-              ? openingRegistration
-                    ? null
-                    : () => onOpenRegistration(operation!)
-              : onShowOperationSync
-        : isLocked
-        ? () => showFailedSyncBottomSheetFromMessages(
-            context,
-            failedCount: errorCount,
-            rawMessages: errorMessages,
-            onFixPressed: () => context.push(Routes.failedGrowers),
-          )
-        : hasService
-        ? () => context.push(Routes.growerRegistration)
-        : null,
-    backgroundColor:
-        EnvironmentConfig.isPortalRealm || (!isLocked && hasService)
-        ? AppTheme.primary
-        : Colors.grey.shade400,
-    icon: openingRegistration && EnvironmentConfig.isPortalRealm
-        ? const SizedBox(
-            width: 20,
-            height: 20,
-            child: CircularProgressIndicator(
-              color: Colors.white,
-              strokeWidth: 2,
-            ),
-          )
-        : Icon(
-            EnvironmentConfig.isPortalRealm
-                ? certificationReady
-                      ? Icons.person_add_alt_1_outlined
-                      : Icons.sync_rounded
-                : isLocked
-                ? Icons.lock_outline_rounded
-                : hasService
-                ? Icons.person_add
-                : Icons.sync_problem_rounded,
-            color: Colors.white,
-          ),
-    label: Text(
-      EnvironmentConfig.isPortalRealm
-          ? openingRegistration
-                ? 'Opening…'
-                : certificationReady
-                ? (operation?.registrationType ==
-                          OfflineRegistrationType.warehouseOwner
-                      ? 'Register Warehouse Owner'
-                      : 'Register Producer')
-                : 'Sync operation'
-          : isLocked
-          ? 'Registration Locked'
-          : registrationLabel,
-      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
-    ),
-  );
 }

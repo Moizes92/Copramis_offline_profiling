@@ -1,6 +1,4 @@
-import 'package:copramis_tool/app/core/providers/data_providers.dart';
 import 'package:copramis_tool/app/core/providers/sync_providers.dart';
-import 'package:copramis_tool/app/core/themes/app_theme.dart';
 import 'package:copramis_tool/app/features/dashboard/providers/dashboard_providers.dart';
 import 'package:copramis_tool/app/features/dashboard/views/widgets/dashboard_empty_state.dart';
 import 'package:copramis_tool/app/features/dashboard/views/widgets/grower_card.dart';

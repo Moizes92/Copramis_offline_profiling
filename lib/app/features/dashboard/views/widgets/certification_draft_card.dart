@@ -1,5 +1,5 @@
-import 'package:copramis_tool/app/core/themes/app_colors.dart';
 import 'package:copramis_tool/app/core/themes/app_theme.dart';
+import 'package:copramis_tool/app/features/dashboard/views/widgets/certification_draft_status_badge.dart';
 import 'package:copramis_tool/app/features/stock_traceability/views/widgets/stock_context_menu.dart';
 import 'package:flutter/material.dart';
 
@@ -75,7 +75,7 @@ class CertificationDraftCard extends StatelessWidget {
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              DraftStatusBadge(status: status),
+              CertificationDraftStatusBadge(status: status),
               const SizedBox(height: 8),
               StockContextMenu(
                 actions: [
@@ -229,47 +229,4 @@ class _MetaRow extends StatelessWidget {
       ),
     ],
   );
-}
-
-class DraftStatusBadge extends StatelessWidget {
-  const DraftStatusBadge({required this.status, super.key});
-  final String status;
-
-  @override
-  Widget build(BuildContext context) {
-    final (color, icon, label) = switch (status) {
-      'APPLIED' => (AppColors.success, Icons.check_circle, 'Synced'),
-      'PENDING' => (AppTheme.primary, Icons.sync, 'Syncing'),
-      'REJECTED' ||
-      'FAILED' => (AppColors.destructive, Icons.error_outline, 'Failed'),
-      'READY TO SYNC' => (
-        AppTheme.warning,
-        Icons.cloud_upload_outlined,
-        'Ready',
-      ),
-      _ => (AppTheme.warning, Icons.cloud_upload_outlined, 'Draft'),
-    };
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: .1),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 14, color: color),
-          const SizedBox(width: 4),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-              color: color,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }
