@@ -219,6 +219,17 @@ class CertificationV2LocalRepository {
     };
   }
 
+  /// Removes only records that have already reached the server. Draft, pending,
+  /// rejected, and system-failed records are always retained on the device.
+  Future<int> purgeSyncedDrafts() async {
+    final database = await _database.database;
+    return database.delete(
+      DbConstants.certificationV2Drafts,
+      where: 'status IN (?, ?)',
+      whereArgs: const ['APPLIED', 'NEEDS_REVIEW'],
+    );
+  }
+
   /// All locally saved certification applications, including drafts that have
   /// not been submitted for sync yet. These are separate from legacy grower
   /// registrations and must be shown from the active account workspace.

@@ -9,6 +9,8 @@ import '../../../../core/themes/app_colors.dart';
 import '../../../../core/themes/app_theme.dart';
 import '../../../../shared/widgets/modals/confirmation_dialog.dart';
 import '../../../stock_traceability/providers/stock_traceability_providers.dart';
+import '../../../certification_offline_v2/providers/certification_v2_state.dart';
+import '../../../certification_offline_v2/providers/certification_v2_upload_providers.dart';
 import '../../../certification_offline_v2/repositories/certification_v2_local_repository.dart';
 
 final stockDataManagementStatsProvider = FutureProvider<StorageStats>((
@@ -42,9 +44,15 @@ final certificationDataManagementStatsProvider = FutureProvider<StorageStats>((
       ...legacyCounts,
       SyncStatus.pending: add(
         SyncStatus.pending,
-        (v2Counts['READY_TO_SYNC'] ?? 0) + (v2Counts['RETRY'] ?? 0),
+        (v2Counts['READY_TO_SYNC'] ?? 0) +
+            (v2Counts['RETRY'] ?? 0) +
+            (v2Counts['PENDING'] ?? 0) +
+            (v2Counts['CLASSIFIED'] ?? 0),
       ),
-      SyncStatus.synced: add(SyncStatus.synced, v2Counts['APPLIED'] ?? 0),
+      SyncStatus.synced: add(
+        SyncStatus.synced,
+        (v2Counts['APPLIED'] ?? 0) + (v2Counts['NEEDS_REVIEW'] ?? 0),
+      ),
       SyncStatus.error: add(
         SyncStatus.error,
         (v2Counts['REJECTED'] ?? 0) + (v2Counts['FAILED'] ?? 0),
@@ -54,11 +62,33 @@ final certificationDataManagementStatsProvider = FutureProvider<StorageStats>((
   );
 });
 
-class SettingsPage extends ConsumerWidget {
+class SettingsPage extends ConsumerStatefulWidget {
   const SettingsPage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<SettingsPage> createState() => _SettingsPageState();
+}
+
+class _SettingsPageState extends ConsumerState<SettingsPage> {
+  @override
+  void initState() {
+    super.initState();
+    certificationDraftStatusChanged.addListener(_refreshCertificationStats);
+  }
+
+  @override
+  void dispose() {
+    certificationDraftStatusChanged.removeListener(_refreshCertificationStats);
+    super.dispose();
+  }
+
+  void _refreshCertificationStats() {
+    ref.invalidate(certificationDataManagementStatsProvider);
+    if (mounted) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final modeAsync = ref.watch(appModeProvider);
 
     return Scaffold(
@@ -211,8 +241,13 @@ class SettingsPage extends ConsumerWidget {
           ref.invalidate(stockDataManagementStatsProvider);
           invalidateStockDashboard(ref);
         } else {
-          await DatabaseService().purgeSyncedRecords();
+          await Future.wait([
+            DatabaseService().purgeSyncedRecords(),
+            CertificationV2LocalRepository().purgeSyncedDrafts(),
+          ]);
           ref.invalidate(certificationDataManagementStatsProvider);
+          ref.invalidate(certificationV2DashboardCountsProvider);
+          notifyCertificationDraftStatusChanged();
         }
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
