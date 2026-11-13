@@ -12,11 +12,16 @@ class CertificationV2DashboardCounts {
   final int failed;
 }
 
-/// Counts registrations ready to upload and records accepted by the backend
-/// but still being processed there.
-final certificationV2ReadyDraftCountProvider = FutureProvider<int>((ref) {
-  return CertificationV2LocalRepository().activeSyncCount();
-});
+/// Counts records the agent can push for one active operation. Server-side
+/// processing records are deliberately excluded: they are polled globally but
+/// cannot be uploaded again.
+final certificationV2ReadyDraftCountProvider =
+    FutureProvider.family<int, String?>((ref, operationId) {
+      if (operationId == null || operationId.isEmpty) return 0;
+      return CertificationV2LocalRepository().readyDraftCount(
+        operationId: operationId,
+      );
+    });
 
 final certificationV2DashboardCountsProvider =
     FutureProvider.family<CertificationV2DashboardCounts, String?>((

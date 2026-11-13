@@ -18,9 +18,13 @@ class CertificationV2UploadQueue {
   static const _initialPollAttempts = 15;
   static const _initialPollInterval = Duration(seconds: 2);
 
-  Future<CertificationV2QueueResult> pushReadyDrafts() async {
+  /// Uploads eligible records for one explicitly selected operation only.
+  /// Polling remains global so batches from other operations can still settle.
+  Future<CertificationV2QueueResult> pushReadyDrafts({
+    required String operationId,
+  }) async {
     await _pollExistingBatches();
-    final drafts = await _local.readyDrafts();
+    final drafts = await _local.readyDrafts(operationId: operationId);
     if (drafts.isEmpty) return const CertificationV2QueueResult();
     final groups = <String, List<Map<String, dynamic>>>{};
     for (final draft in drafts) {
@@ -44,6 +48,7 @@ class CertificationV2UploadQueue {
         }
       }
     }
+    if (failed > 0) notifyCertificationDraftStatusChanged();
     return CertificationV2QueueResult(submitted: submitted, failed: failed);
   }
 
@@ -173,7 +178,7 @@ class CertificationV2UploadQueue {
         errorDetail:
             item?['errorDetail']?.toString() ??
             (batchFailed
-                ? 'The server could not process this upload. Edit and submit it again.'
+                ? 'The server could not process this upload. It is being handled as a processing issue.'
                 : null),
       );
     }
@@ -205,7 +210,7 @@ class CertificationV2UploadQueue {
         errorDetail:
             item['errorDetail']?.toString() ??
             (batchFailed
-                ? 'The server could not process this upload. Edit and submit it again.'
+                ? 'The server could not process this upload. It is being handled as a processing issue.'
                 : null),
       );
     }

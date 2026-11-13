@@ -36,6 +36,7 @@ class CertificationDraftCard extends StatelessWidget {
     );
     final isDraft = draft['status'] == 'DRAFT';
     final isReady = draft['status'] == 'READY_TO_SYNC';
+    final isRejected = draft['status'] == 'REJECTED';
     final phone =
         party?['phoneNumber']?.toString() ??
         account?['phone']?.toString() ??
@@ -84,9 +85,13 @@ class CertificationDraftCard extends StatelessWidget {
                     icon: Icons.visibility_outlined,
                     onTap: onView,
                   ),
-                  if (isDraft || isReady)
+                  if (isDraft || isReady || isRejected)
                     StockMenuAction(
-                      label: isDraft ? 'Continue editing' : 'Edit',
+                      label: isDraft
+                          ? 'Continue editing'
+                          : isRejected
+                          ? 'Edit and correct'
+                          : 'Edit',
                       icon: Icons.edit_outlined,
                       onTap: onEdit,
                     ),

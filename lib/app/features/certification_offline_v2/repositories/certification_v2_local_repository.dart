@@ -166,12 +166,16 @@ class CertificationV2LocalRepository {
     return draftId;
   }
 
-  Future<List<Map<String, dynamic>>> readyDrafts() async {
+  /// Returns only records that may safely be submitted by the active
+  /// operation. Drafts belonging to another operation always remain local.
+  Future<List<Map<String, dynamic>>> readyDrafts({
+    required String operationId,
+  }) async {
     final database = await _database.database;
     final rows = await database.query(
       DbConstants.certificationV2Drafts,
-      where: 'status IN (?, ?)',
-      whereArgs: const ['READY_TO_SYNC', 'RETRY'],
+      where: 'operation_id = ? AND status IN (?, ?)',
+      whereArgs: [operationId, 'READY_TO_SYNC', 'RETRY'],
       orderBy: 'created_at ASC',
     );
     return rows
@@ -184,7 +188,8 @@ class CertificationV2LocalRepository {
         .toList();
   }
 
-  Future<int> readyDraftCount() async => (await readyDrafts()).length;
+  Future<int> readyDraftCount({required String operationId}) async =>
+      (await readyDrafts(operationId: operationId)).length;
 
   /// Includes records waiting for a server worker after their batch was accepted.
   Future<int> activeSyncCount() async {

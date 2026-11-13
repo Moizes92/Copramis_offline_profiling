@@ -41,6 +41,11 @@ class CertificationDraftDetailsSheet extends StatelessWidget {
           'wardId': payload['wardId'],
         }),
       ]),
+      if (draft['error_detail']?.toString().trim().isNotEmpty == true)
+        CertificationDraftDetailSection(
+          'Processing message',
+          _rows({'message': draft['error_detail']}),
+        ),
       if (payload['account'] is Map)
         CertificationDraftDetailSection(
           'Account',
@@ -207,7 +212,7 @@ class _Header extends StatelessWidget {
         IconButton(
           icon: const Icon(Icons.edit_outlined),
           color: AppTheme.primary,
-          tooltip: 'Edit registration',
+          tooltip: 'Edit and correct',
           onPressed: () => Navigator.pop(context, true),
         ),
     ],

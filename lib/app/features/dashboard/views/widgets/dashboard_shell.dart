@@ -82,6 +82,7 @@ class DashboardShell extends ConsumerWidget {
               const SizedBox(height: 24),
               DashboardSyncSection(
                 hasInternet: hasInternet,
+                operationId: operation?.id,
                 onPullCertificationData: EnvironmentConfig.isPortalRealm
                     ? onPullCertificationData
                     : null,

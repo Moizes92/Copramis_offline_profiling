@@ -3,6 +3,7 @@ import 'package:copramis_tool/app/core/utils/validators/certification_v2_phone.d
 import 'package:copramis_tool/app/features/certification_offline_v2/models/offline_operation.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/models/party_document_requirement.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/models/producer_farm_draft.dart';
+import 'package:copramis_tool/app/features/certification_offline_v2/providers/certification_v2_state.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/repositories/certification_v2_local_repository.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/views/widgets/registration_stepper/account_step.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/views/widgets/certification_registration_success_dialog.dart';
@@ -592,6 +593,7 @@ class _CertificationRegistrationSetupPageState
       clientItemId: _draftId,
       status: status,
     );
+    notifyCertificationDraftStatusChanged();
     if (!mounted) return;
     setState(() => _saving = false);
     if (closeAfterSave) {

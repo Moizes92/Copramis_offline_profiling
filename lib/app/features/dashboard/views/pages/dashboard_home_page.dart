@@ -3,6 +3,7 @@ import 'package:copramis_tool/app/core/services/navigation/app_router.dart';
 import 'package:copramis_tool/app/features/auth/providers/auth_provider.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/models/offline_operation.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/providers/certification_v2_state.dart';
+import 'package:copramis_tool/app/features/certification_offline_v2/providers/certification_v2_upload_providers.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/repositories/certification_v2_sync_repository.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/views/pages/certification_registration_setup_page.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/views/widgets/certification_operation_sync_sheet.dart';
@@ -53,7 +54,12 @@ class _DashboardHomePageState extends ConsumerState<DashboardHomePage> {
   }
 
   void _restoreOperation() => _controller.restoreOperation();
-  void _refreshDrafts() => _controller.loadDrafts();
+  void _refreshDrafts() {
+    final operationId = _controller.state.operation?.id;
+    ref.invalidate(certificationV2DashboardCountsProvider(operationId));
+    ref.invalidate(certificationV2ReadyDraftCountProvider(operationId));
+    _controller.loadDrafts();
+  }
 
   Future<void> _openInitialSheet() async {
     await _controller.restoreOperation();
@@ -142,7 +148,10 @@ class _DashboardHomePageState extends ConsumerState<DashboardHomePage> {
       context: context,
       child: CertificationDraftDetailsSheet(
         draft: draft,
-        canEdit: status == 'DRAFT' || status == 'READY_TO_SYNC',
+        canEdit:
+            status == 'DRAFT' ||
+            status == 'READY_TO_SYNC' ||
+            status == 'REJECTED',
       ),
     );
     if (edit == true && mounted) await _continueDraft(draft);

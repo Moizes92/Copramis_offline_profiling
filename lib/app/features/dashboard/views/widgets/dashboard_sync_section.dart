@@ -27,11 +27,13 @@ import 'package:go_router/go_router.dart';
 /// Dashboard Sync Section - Connected to sync functionality
 class DashboardSyncSection extends ConsumerStatefulWidget {
   final bool hasInternet;
+  final String? operationId;
   final Future<void> Function()? onPullCertificationData;
 
   const DashboardSyncSection({
     super.key,
     required this.hasInternet,
+    this.operationId,
     this.onPullCertificationData,
   });
 
@@ -82,7 +84,9 @@ class _DashboardSyncSectionState extends ConsumerState<DashboardSyncSection>
     _checkingProcessing = true;
     try {
       await CertificationV2UploadQueue().pollProcessingBatches();
-      ref.invalidate(certificationV2ReadyDraftCountProvider);
+      ref.invalidate(
+        certificationV2ReadyDraftCountProvider(widget.operationId),
+      );
     } finally {
       _checkingProcessing = false;
     }
@@ -93,8 +97,12 @@ class _DashboardSyncSectionState extends ConsumerState<DashboardSyncSection>
     final hasInternet = widget.hasInternet;
     final syncState = ref.watch(syncStateProvider);
     final pendingAsync = ref.watch(pendingCountProvider);
-    final v2ReadyAsync = ref.watch(certificationV2ReadyDraftCountProvider);
-    final pendingCount = (pendingAsync.value ?? 0) + (v2ReadyAsync.value ?? 0);
+    final v2ReadyAsync = ref.watch(
+      certificationV2ReadyDraftCountProvider(widget.operationId),
+    );
+    final pendingCount = EnvironmentConfig.isPortalRealm
+        ? v2ReadyAsync.value ?? 0
+        : (pendingAsync.value ?? 0) + (v2ReadyAsync.value ?? 0);
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -369,13 +377,29 @@ class _DashboardSyncSectionState extends ConsumerState<DashboardSyncSection>
     try {
       String? agentId;
       final readyV2 = await ref.read(
-        certificationV2ReadyDraftCountProvider.future,
+        certificationV2ReadyDraftCountProvider(widget.operationId).future,
       );
       CertificationV2QueueResult? v2Result;
       if (readyV2 > 0) {
+        final operationId = widget.operationId;
+        if (operationId == null || operationId.isEmpty) {
+          throw Exception('Select an operation before pushing data');
+        }
         notifier.updateProgress('Uploading ready offline registrations...', 20);
-        v2Result = await CertificationV2UploadQueue().pushReadyDrafts();
-        ref.invalidate(certificationV2ReadyDraftCountProvider);
+        v2Result = await CertificationV2UploadQueue().pushReadyDrafts(
+          operationId: operationId,
+        );
+        ref.invalidate(certificationV2ReadyDraftCountProvider(operationId));
+      }
+      if (EnvironmentConfig.isPortalRealm) {
+        final message = v2Result == null
+            ? 'Nothing ready to push for this operation.'
+            : v2Result.failed == 0
+            ? '${v2Result.submitted} registration(s) submitted for processing.'
+            : '${v2Result.submitted} submitted; ${v2Result.failed} kept for retry.';
+        notifier.endSync(message: message);
+        pushNotifier.endSync(message: message);
+        return;
       }
       final legacyReady = await ref.read(pendingCountProvider.future);
       if (legacyReady == 0) {

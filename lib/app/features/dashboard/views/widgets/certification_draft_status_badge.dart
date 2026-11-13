@@ -16,9 +16,19 @@ class CertificationDraftStatusBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final (color, icon, label) = switch (status) {
       'APPLIED' => (AppColors.success, Icons.check_circle, 'Synced'),
-      'PENDING' => (AppTheme.primary, Icons.sync, 'Syncing'),
-      'REJECTED' ||
-      'FAILED' => (AppColors.destructive, Icons.error_outline, 'Failed'),
+      'PENDING' || 'CLASSIFIED' => (AppTheme.primary, Icons.sync, 'Processing'),
+      'REJECTED' => (AppColors.destructive, Icons.error_outline, 'Rejected'),
+      'NEEDS REVIEW' => (
+        AppTheme.warning,
+        Icons.manage_search_outlined,
+        'Under review',
+      ),
+      'FAILED' => (
+        AppColors.destructive,
+        Icons.error_outline,
+        'Processing issue',
+      ),
+      'RETRY' => (AppTheme.warning, Icons.refresh_outlined, 'Waiting to retry'),
       'READY TO SYNC' => (
         AppTheme.warning,
         Icons.cloud_upload_outlined,
