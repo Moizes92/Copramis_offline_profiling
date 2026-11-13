@@ -192,10 +192,10 @@ class AppDrawer extends ConsumerWidget {
     Navigator.pop(context);
     showConfirmationDialog(
       context: rootContext,
-      title: 'COPRAMIS Profiling',
+      title: 'COPRA MIS Profiling',
       message:
           'Version $appVersion\n\n'
-          'COPRAMIS Offline-first profiling and registration tool for field agents.',
+          'COPRA MIS Offline-first profiling and registration tool for field agents.',
       confirmLabel: 'OK',
       cancelLabel: null,
       icon: Icons.info_outline_rounded,

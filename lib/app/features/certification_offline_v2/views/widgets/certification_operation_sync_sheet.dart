@@ -32,6 +32,7 @@ class _CertificationOperationSyncSheetState
   final _storage = SecureStorageService();
   List<OfflineOperation> _operations = const [];
   String? _selectedId;
+  String? _savedOperationId;
   String? _error;
   bool _loading = true;
 
@@ -52,6 +53,7 @@ class _CertificationOperationSyncSheetState
       if (!mounted) return;
       setState(() {
         _operations = cached;
+        _savedOperationId = savedId;
         _selectedId = _selectedFor(cached, savedId);
       });
 
@@ -88,6 +90,7 @@ class _CertificationOperationSyncSheetState
         ..sort((left, right) => left.name.compareTo(right.name));
       setState(() {
         _operations = merged;
+        _savedOperationId = savedId;
         _selectedId = _selectedFor(merged, savedId) ?? _selectedId;
       });
     } on CertificationV2SyncException catch (error) {
@@ -102,8 +105,15 @@ class _CertificationOperationSyncSheetState
   }
 
   Future<void> _select(OfflineOperation operation) async {
+    // Re-selecting the active operation should only dismiss the sheet. It must
+    // not clear the dashboard and reload the exact same local records.
+    if (operation.id == _savedOperationId) {
+      if (mounted) Navigator.pop(context);
+      return;
+    }
     setState(() => _selectedId = operation.id);
     await _storage.saveSelectedCertificationOperationId(operation.id);
+    _savedOperationId = operation.id;
     certificationOperationChanged.value++;
     if (mounted) Navigator.pop(context, operation.name);
   }

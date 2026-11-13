@@ -101,15 +101,7 @@ class CertificationV2SyncRepository {
     debugPrint('🌐 [CertificationV2] GET $url');
     debugPrint('👤 [CertificationV2] Caller: ${userId ?? 'unavailable'}');
     try {
-      final response = await _client
-          .get(
-            Uri.parse(url),
-            headers: {
-              'Authorization': 'Bearer $token',
-              if (userId != null && userId.isNotEmpty) 'X-User-Id': userId,
-            },
-          )
-          .timeout(const Duration(seconds: 20));
+      final response = await _getWithSessionRetry(url, token, userId);
       final successful = response.statusCode == 200;
       debugPrint(
         '${successful ? '✅' : '❌'} [CertificationV2] ${response.statusCode} ${response.reasonPhrase ?? ''}',
@@ -129,6 +121,30 @@ class CertificationV2SyncRepository {
       debugPrint('❌ [CertificationV2] Request failed: $error');
       rethrow;
     }
+  }
+
+  Future<http.Response> _getWithSessionRetry(
+    String url,
+    String? token,
+    String? userId,
+  ) async {
+    Future<http.Response> request(String? accessToken) => _client
+        .get(
+          Uri.parse(url),
+          headers: {
+            'Authorization': 'Bearer $accessToken',
+            if (userId != null && userId.isNotEmpty) 'X-User-Id': userId,
+          },
+        )
+        .timeout(const Duration(seconds: 20));
+
+    final response = await request(token);
+    if (response.statusCode != 401) return response;
+
+    debugPrint('🔐 [CertificationV2] 401 received; refreshing session');
+    final refreshedToken = await _storage.forceRefreshToken();
+    if (refreshedToken == null) return response;
+    return request(refreshedToken);
   }
 }
 

@@ -29,12 +29,10 @@ class CertificationV2UploadRepository {
     final url = '$_base/uploads/$batchId';
     debugPrint('🔁 [CertificationV2] Poll GET $url');
     debugPrint('👤 [CertificationV2] Caller: ${userId ?? 'unavailable'}');
-    final response = await _client.get(
-      Uri.parse(url),
-      headers: {
-        'Authorization': 'Bearer $token',
-        if (userId != null && userId.isNotEmpty) 'X-User-Id': userId,
-      },
+    final response = await _withSessionRetry(
+      token: token,
+      userId: userId,
+      request: (headers) => _client.get(Uri.parse(url), headers: headers),
     );
     return _decode(response, const [200], url);
   }
@@ -50,16 +48,44 @@ class CertificationV2UploadRepository {
     debugPrint(
       '📤 [CertificationV2] Batch: ${body['clientBatchId'] ?? 'unknown'} · ${((body['items'] as List?)?.length ?? 0)} item(s)',
     );
-    final response = await _client.post(
-      Uri.parse(url),
-      headers: {
-        'Authorization': 'Bearer $token',
-        'Content-Type': 'application/json',
-        if (userId != null && userId.isNotEmpty) 'X-User-Id': userId,
-      },
-      body: jsonEncode(body),
+    final response = await _withSessionRetry(
+      token: token,
+      userId: userId,
+      contentType: 'application/json',
+      request: (headers) => _client.post(
+        Uri.parse(url),
+        headers: headers,
+        body: jsonEncode(body),
+      ),
     );
     return _decode(response, const [200, 202], url);
+  }
+
+  Future<http.Response> _withSessionRetry({
+    required String? token,
+    required String? userId,
+    required Future<http.Response> Function(Map<String, String> headers)
+    request,
+    String? contentType,
+  }) async {
+    Map<String, String> headers(String? accessToken) {
+      final requestHeaders = <String, String>{
+        'Authorization': 'Bearer $accessToken',
+      };
+      if (contentType != null) requestHeaders['Content-Type'] = contentType;
+      if (userId != null && userId.isNotEmpty) {
+        requestHeaders['X-User-Id'] = userId;
+      }
+      return requestHeaders;
+    }
+
+    final response = await request(headers(token));
+    if (response.statusCode != 401) return response;
+
+    debugPrint('🔐 [CertificationV2] 401 received; refreshing session');
+    final refreshedToken = await _storage.forceRefreshToken();
+    if (refreshedToken == null) return response;
+    return request(headers(refreshedToken));
   }
 
   Map<String, dynamic> _decode(

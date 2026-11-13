@@ -71,7 +71,6 @@ class _DashboardHomePageState extends ConsumerState<DashboardHomePage> {
 
   Future<void> _showOperationSync() async {
     final name = await showCertificationOperationSyncSheet(context);
-    await _controller.restoreOperation();
     if (name != null && mounted) {
       _showMessage('Now working in $name.', success: true);
     }
