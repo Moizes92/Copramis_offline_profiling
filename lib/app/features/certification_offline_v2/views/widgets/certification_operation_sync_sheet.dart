@@ -46,15 +46,26 @@ class _CertificationOperationSyncSheetState
       _loading = true;
       _error = null;
     });
-    final savedId = await _storage.getSelectedCertificationOperationId();
-    final cached = await _localRepository.loadOperations();
-    if (!mounted) return;
-    setState(() {
-      _operations = cached;
-      _selectedId = _selectedFor(cached, savedId);
-      _loading = false;
-    });
-    _refreshAssignments();
+    try {
+      final savedId = await _storage.getSelectedCertificationOperationId();
+      final cached = await _localRepository.loadOperations();
+      if (!mounted) return;
+      setState(() {
+        _operations = cached;
+        _selectedId = _selectedFor(cached, savedId);
+      });
+
+      // Keep the sheet in its loading state while the initial server lookup is
+      // happening. This prevents a first-time user from seeing a misleading
+      // empty state before assigned operations arrive.
+      await _refreshAssignments();
+    } catch (_) {
+      if (mounted && _operations.isEmpty) {
+        setState(() => _error = 'Unable to load your operations.');
+      }
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
   }
 
   String? _selectedFor(List<OfflineOperation> operations, String? savedId) =>
@@ -142,98 +153,104 @@ class _CertificationOperationSyncSheetState
           else ...[
             const SizedBox(height: 10),
             Flexible(
-              child: ListView.separated(
-                shrinkWrap: true,
-                itemCount: _operations.length,
-                separatorBuilder: (_, index) => const SizedBox(height: 12),
-                itemBuilder: (_, index) {
-                  final operation = _operations[index];
-                  final selected = operation.id == _selectedId;
-                  return Material(
-                    color: Colors.transparent,
-                    child: InkWell(
-                      onTap: () => _select(operation),
-                      borderRadius: BorderRadius.circular(18),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 15,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.background,
-                          borderRadius: BorderRadius.circular(18),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: .05),
-                              blurRadius: 14,
-                              offset: const Offset(0, 5),
-                            ),
-                          ],
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Container(
-                                  width: 25,
-                                  height: 25,
-                                  alignment: Alignment.center,
-                                  decoration: BoxDecoration(
-                                    color: AppColors.primary.withValues(
-                                      alpha: .12,
-                                    ),
-                                    shape: BoxShape.circle,
-                                  ),
-                                  child: Text(
-                                    '${index + 1}',
-                                    style: const TextStyle(
-                                      color: AppColors.primaryDark,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        operation.name,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          fontSize: 16,
-                                          fontWeight: FontWeight.w700,
-                                          color: AppTheme.textPrimary,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 4),
-                                      Text(
-                                        '${_typeLabel(operation)} • ${operation.wardIds.length} wards',
-                                        style: const TextStyle(
-                                          fontSize: 12,
-                                          color: AppTheme.textSecondary,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                if (selected)
-                                  const Icon(
-                                    Icons.check_circle_rounded,
-                                    color: AppColors.primary,
-                                  ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
+              child: RadioGroup<String>(
+                groupValue: _selectedId,
+                onChanged: (operationId) {
+                  if (operationId == null) return;
+                  _select(
+                    _operations.firstWhere(
+                      (operation) => operation.id == operationId,
                     ),
                   );
                 },
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  itemCount: _operations.length,
+                  separatorBuilder: (_, index) => const SizedBox(height: 12),
+                  itemBuilder: (_, index) {
+                    final operation = _operations[index];
+                    return Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        onTap: () => _select(operation),
+                        borderRadius: BorderRadius.circular(18),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 15,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.background,
+                            borderRadius: BorderRadius.circular(18),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: .05),
+                                blurRadius: 14,
+                                offset: const Offset(0, 5),
+                              ),
+                            ],
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Container(
+                                    width: 25,
+                                    height: 25,
+                                    alignment: Alignment.center,
+                                    decoration: BoxDecoration(
+                                      color: AppColors.primary.withValues(
+                                        alpha: .12,
+                                      ),
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: Text(
+                                      '${index + 1}',
+                                      style: const TextStyle(
+                                        color: AppColors.primaryDark,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          operation.name,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontSize: 16,
+                                            fontWeight: FontWeight.w700,
+                                            color: AppTheme.textPrimary,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 4),
+                                        Text(
+                                          '${_typeLabel(operation)} • ${operation.wardIds.length} wards',
+                                          style: const TextStyle(
+                                            fontSize: 12,
+                                            color: AppTheme.textSecondary,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  Radio<String>(value: operation.id),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
               ),
             ),
           ],
