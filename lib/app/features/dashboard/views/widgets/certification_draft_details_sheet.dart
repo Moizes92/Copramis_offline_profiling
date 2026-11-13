@@ -1,5 +1,8 @@
 import 'package:copramis_tool/app/core/themes/app_theme.dart';
+import 'package:copramis_tool/app/features/dashboard/views/widgets/certification_draft_detail_data.dart';
 import 'package:copramis_tool/app/features/dashboard/views/widgets/certification_draft_detail_section.dart';
+import 'package:copramis_tool/app/features/dashboard/views/widgets/certification_draft_media_viewer.dart';
+import 'package:copramis_tool/app/features/dashboard/views/widgets/certification_draft_reference_names.dart';
 import 'package:copramis_tool/app/features/dashboard/views/widgets/certification_draft_status_badge.dart';
 import 'package:flutter/material.dart';
 
@@ -15,73 +18,92 @@ class CertificationDraftDetailsSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final payload = draft['payload'] as Map<String, dynamic>? ?? const {};
-    final registrationType = draft['registration_type'] == 'WAREHOUSE_OWNER'
-        ? 'Warehouse owner'
-        : 'Producer';
-    final status = (draft['status']?.toString() ?? 'DRAFT').replaceAll(
-      '_',
-      ' ',
+    final payload = CertificationDraftDetailData.map(draft['payload']);
+    return FutureBuilder<CertificationDraftReferenceNames>(
+      future: CertificationDraftReferenceNames.load(
+        payload['operationId']?.toString(),
+      ),
+      builder: (context, snapshot) => _DraftDetails(
+        draft: draft,
+        canEdit: canEdit,
+        references: snapshot.data ?? const CertificationDraftReferenceNames(),
+      ),
     );
-    final party = payload['party'] as Map<String, dynamic>? ?? const {};
-    final account = payload['account'] as Map<String, dynamic>? ?? const {};
-    final name = party['legalName']?.toString().trim().isNotEmpty == true
-        ? party['legalName'].toString()
-        : [account['firstName'], account['lastName']]
-              .whereType<String>()
-              .where((value) => value.trim().isNotEmpty)
-              .join(' ');
+  }
+}
+
+class _DraftDetails extends StatelessWidget {
+  const _DraftDetails({
+    required this.draft,
+    required this.canEdit,
+    required this.references,
+  });
+
+  final Map<String, dynamic> draft;
+  final bool canEdit;
+  final CertificationDraftReferenceNames references;
+
+  @override
+  Widget build(BuildContext context) {
+    final payload = CertificationDraftDetailData.map(draft['payload']);
+    final party = CertificationDraftDetailData.map(payload['party']);
+    final account = CertificationDraftDetailData.map(payload['account']);
+    final producer = CertificationDraftDetailData.map(payload['producer']);
+    final warehouse = CertificationDraftDetailData.map(payload['warehouse']);
+    final status = '${draft['status'] ?? 'DRAFT'}'.replaceAll('_', ' ');
+    final name = CertificationDraftDetailData.name(party, account);
     final sections = <CertificationDraftDetailSection>[
       CertificationDraftDetailSection('Application', [
         MapEntry('Status', status),
-        MapEntry('Registration type', registrationType),
-        ..._rows({
-          'accountStatus': payload['accountStatus'],
-          'operationId': payload['operationId'],
-          'wardId': payload['wardId'],
-        }),
-      ]),
-      if (draft['error_detail']?.toString().trim().isNotEmpty == true)
-        CertificationDraftDetailSection(
-          'Processing message',
-          _rows({'message': draft['error_detail']}),
+        MapEntry(
+          'Registration type',
+          CertificationDraftDetailData.registrationType(draft),
         ),
-      if (payload['account'] is Map)
+        if (references.operationName != null)
+          MapEntry('Operation', references.operationName!),
+      ]),
+      if (CertificationDraftDetailData.hasValue(draft['error_detail']))
+        CertificationDraftDetailSection('Processing message', [
+          MapEntry('Message', '${draft['error_detail']}'),
+        ]),
+      if (account.isNotEmpty)
         CertificationDraftDetailSection(
           'Account',
-          _rows(payload['account'] as Map),
+          CertificationDraftDetailData.rowsFor(account),
         ),
       if (payload['partyIdentifiers'] is Map)
         CertificationDraftDetailSection(
           'Existing profile lookup',
-          _rows(payload['partyIdentifiers'] as Map),
+          CertificationDraftDetailData.rowsFor(
+            CertificationDraftDetailData.map(payload['partyIdentifiers']),
+          ),
         ),
-      if (payload['party'] is Map)
+      if (party.isNotEmpty)
         CertificationDraftDetailSection(
           'Profile',
-          _rows(payload['party'] as Map),
+          CertificationDraftDetailData.rowsFor(party),
         ),
-      if (payload['producer'] is Map)
+      if (producer.isNotEmpty)
         CertificationDraftDetailSection(
           'Producer and farms',
-          _rows(payload['producer'] as Map),
+          CertificationDraftDetailData.producerRows(producer, references),
         ),
-      if (payload['warehouse'] is Map)
+      if (warehouse.isNotEmpty)
         CertificationDraftDetailSection(
           'Warehouse',
-          _rows(payload['warehouse'] as Map),
+          CertificationDraftDetailData.rowsFor(warehouse),
         ),
-      if (payload['attributes'] is List)
-        CertificationDraftDetailSection(
-          'Additional details',
-          _rows({'attributes': payload['attributes']}),
-        ),
-      if (payload['operationDetails']?.toString().trim().isNotEmpty == true)
-        CertificationDraftDetailSection(
-          'Notes',
-          _rows({'notes': payload['operationDetails']}),
-        ),
+      if (CertificationDraftDetailData.hasValue(payload['operationDetails']))
+        CertificationDraftDetailSection('Notes', [
+          MapEntry('Notes', '${payload['operationDetails']}'),
+        ]),
     ].where((section) => section.rows.isNotEmpty).toList();
+    final media = CertificationDraftDetailData.media(
+      party,
+      producer,
+      payload['attributes'],
+    );
+
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(24, 8, 24, 28),
@@ -89,20 +111,18 @@ class CertificationDraftDetailsSheet extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _Header(
-              name: name.isEmpty ? 'New application' : name,
-              status: status,
-              canEdit: canEdit,
-            ),
+            _Header(name: name, status: status, canEdit: canEdit),
             const SizedBox(height: 20),
             Flexible(
               child: ListView.separated(
                 shrinkWrap: true,
-                itemCount: sections.length,
+                itemCount: sections.length + (media.isEmpty ? 0 : 1),
                 separatorBuilder: (_, _) => const SizedBox(height: 20),
-                itemBuilder: (_, index) => CertificationDraftDetailSectionView(
-                  section: sections[index],
-                ),
+                itemBuilder: (_, index) => index == sections.length
+                    ? CertificationDraftMediaList(media: media)
+                    : CertificationDraftDetailSectionView(
+                        section: sections[index],
+                      ),
               ),
             ),
           ],
@@ -110,52 +130,6 @@ class CertificationDraftDetailsSheet extends StatelessWidget {
       ),
     );
   }
-
-  static List<MapEntry<String, String>> _rows(
-    Map<dynamic, dynamic> source, {
-    String prefix = '',
-  }) {
-    final rows = <MapEntry<String, String>>[];
-    source.forEach((rawKey, value) {
-      final key = rawKey.toString();
-      if (value == null ||
-          value.toString().trim().isEmpty ||
-          key.toLowerCase().contains('base64') ||
-          key == 'fileContent') {
-        return;
-      }
-      final label = prefix.isEmpty ? _label(key) : '$prefix · ${_label(key)}';
-      if (value is Map) {
-        rows.addAll(_rows(Map<dynamic, dynamic>.from(value), prefix: label));
-      } else if (value is List) {
-        for (var index = 0; index < value.length; index++) {
-          final item = value[index];
-          final itemLabel = '$label ${index + 1}';
-          if (item is Map) {
-            rows.addAll(
-              _rows(Map<dynamic, dynamic>.from(item), prefix: itemLabel),
-            );
-          }
-          if (item is! Map &&
-              item != null &&
-              item.toString().trim().isNotEmpty) {
-            rows.add(MapEntry(itemLabel, item.toString()));
-          }
-        }
-      } else {
-        rows.add(MapEntry(label, value.toString()));
-      }
-    });
-    return rows;
-  }
-
-  static String _label(String value) => value
-      .replaceAllMapped(
-        RegExp(r'([a-z])([A-Z])'),
-        (match) => '${match[1]} ${match[2]}',
-      )
-      .replaceAll('_', ' ')
-      .replaceFirstMapped(RegExp(r'^.'), (match) => match[0]!.toUpperCase());
 }
 
 class _Header extends StatelessWidget {
