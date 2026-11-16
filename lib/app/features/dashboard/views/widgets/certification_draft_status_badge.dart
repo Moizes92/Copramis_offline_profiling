@@ -18,11 +18,7 @@ class CertificationDraftStatusBadge extends StatelessWidget {
       'APPLIED' => (AppColors.success, Icons.check_circle, 'Synced'),
       'PENDING' || 'CLASSIFIED' => (AppTheme.primary, Icons.sync, 'Processing'),
       'REJECTED' => (AppColors.destructive, Icons.error_outline, 'Rejected'),
-      'NEEDS REVIEW' => (
-        AppTheme.warning,
-        Icons.manage_search_outlined,
-        'Under review',
-      ),
+      'NEEDS REVIEW' => (AppColors.success, Icons.check_circle, 'Synced'),
       'FAILED' => (
         AppColors.destructive,
         Icons.error_outline,

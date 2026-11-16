@@ -108,13 +108,16 @@ class _DashboardHomePageState extends ConsumerState<DashboardHomePage> {
     try {
       final references = await _controller.references(operation.id);
       if (!mounted) return;
-      await context.push(
+      final savedDraft = await context.push<bool>(
         Routes.certificationRegistrationSetup,
         extra: CertificationRegistrationLaunch(
           operation: operation,
           references: references,
         ),
       );
+      if (savedDraft == true && mounted) {
+        _showMessage('Draft saved on this device.', success: true);
+      }
     } finally {
       if (mounted) setState(() => _openingRegistration = false);
       await _controller.loadDrafts();
@@ -131,13 +134,16 @@ class _DashboardHomePageState extends ConsumerState<DashboardHomePage> {
       _showMessage('Sync this operation again before continuing the draft.');
       return;
     }
-    await context.push(
+    final savedDraft = await context.push<bool>(
       Routes.certificationRegistrationSetup,
       extra: CertificationRegistrationLaunch(
         operation: matches.first,
         draft: draft,
       ),
     );
+    if (savedDraft == true && mounted) {
+      _showMessage('Draft saved on this device.', success: true);
+    }
     await _controller.loadDrafts();
   }
 

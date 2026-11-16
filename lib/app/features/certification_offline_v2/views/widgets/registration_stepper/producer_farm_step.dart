@@ -1,6 +1,8 @@
 import 'package:copramis_tool/app/features/certification_offline_v2/models/offline_operation.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/models/producer_farm_draft.dart';
+import 'package:copramis_tool/app/core/services/file/file_upload_service.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/views/widgets/registration_stepper/reference_option.dart';
+import 'package:copramis_tool/app/features/certification_offline_v2/views/widgets/registration_stepper/farm_boundary_capture_field.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/views/widgets/registration_stepper/step_layout.dart';
 import 'package:copramis_tool/app/features/grower_registration/views/widgets/farm_boundary_card.dart';
 import 'package:copramis_tool/app/shared/widgets/buttons/shared_button.dart';
@@ -45,10 +47,12 @@ class _ProducerFarmStepState extends State<ProducerFarmStep>
   final _landTenureOther = TextEditingController();
   String? _wardId;
   String? _villageId;
-  String _landTenure = 'OWN';
+  String? _landTenure;
   String? _farmingPractice;
   List<String> _cropIds = [];
   List<BoundaryPoint> _boundary = [];
+  String? _boundaryCaptureMethod;
+  FileUploadResult? _surveyDocument;
   bool _showErrors = false;
   int _farmValidationTrigger = 0;
 
@@ -78,8 +82,9 @@ class _ProducerFarmStepState extends State<ProducerFarmStep>
         area == null ||
         area <= 0 ||
         _cropIds.isEmpty ||
+        _landTenure == null ||
         _farmingPractice == null ||
-        _boundary.isEmpty ||
+        (_boundaryCaptureMethod == 'MANUAL_ENTRY' && _surveyDocument == null) ||
         (cultivated != null && cultivated > area) ||
         (_landTenure == 'OTHER' && _landTenureOther.text.trim().isEmpty);
     if (invalid) {
@@ -96,7 +101,7 @@ class _ProducerFarmStepState extends State<ProducerFarmStep>
       areaValue: area,
       areaUnit: 'ACRES',
       cultivatedAreaValue: cultivated,
-      landTenureCode: _landTenure,
+      landTenureCode: _landTenure!,
       landTenureOther: _landTenure == 'OTHER'
           ? _landTenureOther.text.trim()
           : null,
@@ -107,6 +112,8 @@ class _ProducerFarmStepState extends State<ProducerFarmStep>
         for (final point in _boundary)
           {'latitude': point.latitude, 'longitude': point.longitude},
       ],
+      boundaryCaptureMethod: _boundaryCaptureMethod,
+      surveyDocument: _surveyDocument,
     );
     widget.onChanged([...widget.farms, farm]);
     _reset();
@@ -130,10 +137,12 @@ class _ProducerFarmStepState extends State<ProducerFarmStep>
     _landTenureOther.clear();
     _wardId = null;
     _villageId = null;
-    _landTenure = 'OWN';
+    _landTenure = null;
     _farmingPractice = null;
     _cropIds = [];
     _boundary = [];
+    _boundaryCaptureMethod = null;
+    _surveyDocument = null;
     _showErrors = false;
   });
 
@@ -226,8 +235,8 @@ class _ProducerFarmStepState extends State<ProducerFarmStep>
           ),
           const SizedBox(height: 14),
           StandardDropdownMenu(
-            label: 'Land tenure',
-            hintText: 'Select tenure',
+            label: 'Land ownership',
+            hintText: 'Select ownership',
             initialSelection: _landTenure,
             options: const [
               DropdownOption(value: 'OWN', label: 'Own'),
@@ -235,15 +244,18 @@ class _ProducerFarmStepState extends State<ProducerFarmStep>
               DropdownOption(value: 'COMMUNAL', label: 'Communal'),
               DropdownOption(value: 'OTHER', label: 'Other'),
             ],
-            onSelected: (value) => setState(() => _landTenure = value ?? 'OWN'),
+            onSelected: (value) => setState(() => _landTenure = value),
+            errorText: _shouldShowErrors && _landTenure == null
+                ? 'Select land ownership.'
+                : null,
           ),
           if (_landTenure == 'OTHER') ...[
             const SizedBox(height: 14),
             CustomTextField(
               controller: _landTenureOther,
-              labelText: 'Describe land tenure',
+              labelText: 'Describe land ownership',
               validator: (value) => value == null || value.trim().isEmpty
-                  ? 'Describe the land tenure.'
+                  ? 'Describe the land ownership.'
                   : null,
               validationTrigger: _validationTrigger,
             ),
@@ -288,22 +300,25 @@ class _ProducerFarmStepState extends State<ProducerFarmStep>
           ),
           const SizedBox(height: 18),
           ShakeWidget(
-            errorText: _shouldShowErrors && _boundary.isEmpty
-                ? 'Capture the farm boundary.'
+            errorText:
+                _shouldShowErrors &&
+                    _boundaryCaptureMethod == 'MANUAL_ENTRY' &&
+                    _surveyDocument == null
+                ? 'Attach evidence for the manual boundary.'
                 : null,
-            child: FarmBoundaryCard(
-              points: _boundary,
-              onBoundaryChanged: (points) => setState(() => _boundary = points),
+            child: FarmBoundaryCaptureField(
+              value: FarmBoundaryCaptureValue(
+                points: _boundary,
+                method: _boundaryCaptureMethod,
+                surveyDocument: _surveyDocument,
+              ),
+              onChanged: (value) => setState(() {
+                _boundary = value.points;
+                _boundaryCaptureMethod = value.method;
+                _surveyDocument = value.surveyDocument;
+              }),
             ),
           ),
-          if (_shouldShowErrors && _boundary.isEmpty)
-            const Padding(
-              padding: EdgeInsets.only(top: 6, left: 16),
-              child: Text(
-                'Capture the farm boundary.',
-                style: TextStyle(color: Colors.red, fontSize: 12),
-              ),
-            ),
           const SizedBox(height: 12),
           SharedButton(
             onPressed: _addFarm,

@@ -50,11 +50,15 @@ class _DraftDetails extends StatelessWidget {
     final account = CertificationDraftDetailData.map(payload['account']);
     final producer = CertificationDraftDetailData.map(payload['producer']);
     final warehouse = CertificationDraftDetailData.map(payload['warehouse']);
-    final status = '${draft['status'] ?? 'DRAFT'}'.replaceAll('_', ' ');
+    final storedStatus = '${draft['status'] ?? 'DRAFT'}'.replaceAll('_', ' ');
+    final underReview = storedStatus == 'NEEDS REVIEW';
+    final status = underReview ? 'Synced' : storedStatus;
     final name = CertificationDraftDetailData.name(party, account);
     final sections = <CertificationDraftDetailSection>[
       CertificationDraftDetailSection('Application', [
         MapEntry('Status', status),
+        if (underReview)
+          MapEntry('Submission status', 'Submitted to COPRA — under review'),
         MapEntry(
           'Registration type',
           CertificationDraftDetailData.registrationType(draft),
@@ -80,7 +84,7 @@ class _DraftDetails extends StatelessWidget {
         ),
       if (party.isNotEmpty)
         CertificationDraftDetailSection(
-          'Profile',
+          'Business profile',
           CertificationDraftDetailData.rowsFor(party),
         ),
       if (producer.isNotEmpty)

@@ -1,3 +1,5 @@
+import 'package:copramis_tool/app/core/services/file/file_upload_service.dart';
+
 /// A locally captured v2 farm. The map matches `ProducerPatch.farms` on sync.
 class ProducerFarmDraft {
   const ProducerFarmDraft({
@@ -13,6 +15,8 @@ class ProducerFarmDraft {
     this.landTenureOther,
     this.farmingPractice,
     this.boundaryPoints = const [],
+    this.boundaryCaptureMethod,
+    this.surveyDocument,
   });
 
   final String name;
@@ -27,6 +31,8 @@ class ProducerFarmDraft {
   final List<String> cropIds;
   final Map<String, dynamic> locationIds;
   final List<Map<String, double>> boundaryPoints;
+  final String? boundaryCaptureMethod;
+  final FileUploadResult? surveyDocument;
 
   Map<String, dynamic> toPayload() => {
     'changeAction': 'ADD',
@@ -52,7 +58,14 @@ class ProducerFarmDraft {
           ],
         },
     },
-    if (boundaryPoints.isNotEmpty) 'boundaryCaptureMethod': 'GPS_TRACE',
+    if (boundaryPoints.isNotEmpty && boundaryCaptureMethod != null)
+      'boundaryCaptureMethod': boundaryCaptureMethod,
+    if (surveyDocument != null)
+      'surveyDocument': {
+        'documentName': surveyDocument!.fileName,
+        'documentMimeType': surveyDocument!.mimeType,
+        'documentBase64': surveyDocument!.base64String,
+      },
     'landTenureCode': landTenureCode,
     if (landTenureCode == 'OTHER' && landTenureOther != null)
       'landTenureOther': landTenureOther,

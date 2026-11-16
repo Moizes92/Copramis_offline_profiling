@@ -124,7 +124,7 @@ class _CertificationRegistrationSetupPageState
       if (!mounted) return;
       ref.read(stepperProvider.notifier).initializeSteps([
         const StepData(label: 'Account', stepNumber: 1),
-        const StepData(label: 'Profile', stepNumber: 2),
+        const StepData(label: 'Business profile', stepNumber: 2),
         StepData(label: _isProducer ? 'Farm' : 'Warehouse', stepNumber: 3),
         const StepData(label: 'Details', stepNumber: 4),
       ]);
@@ -291,7 +291,20 @@ class _CertificationRegistrationSetupPageState
           if (location[key] != null) key: location[key],
       },
       boundaryPoints: _boundaryPoints(location),
+      boundaryCaptureMethod: farm['boundaryCaptureMethod']?.toString(),
+      surveyDocument: _fileFromDocument(farm['surveyDocument']),
     );
+  }
+
+  FileUploadResult? _fileFromDocument(Object? value) {
+    if (value is! Map) return null;
+    return FileUploadResult.fromJson({
+      'fileName': value['documentName'],
+      'base64': value['documentBase64'],
+      'mimeType': value['documentMimeType'],
+      'fileSize': value['documentSizeBytes'] ?? 0,
+      'filePath': value['filePath'] ?? '',
+    });
   }
 
   List<Map<String, double>> _boundaryPoints(Map<String, dynamic> location) {
@@ -606,9 +619,7 @@ class _CertificationRegistrationSetupPageState
       if (mounted) Navigator.pop(context);
       return;
     }
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Draft saved on this device.')),
-    );
+    Navigator.pop(context, true);
   }
 
   Map<String, dynamic> _payload() => {

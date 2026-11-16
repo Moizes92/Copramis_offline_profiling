@@ -203,8 +203,17 @@ class _FarmBoundaryCardState extends State<FarmBoundaryCard> {
 /// Map-based boundary capture sheet
 class BoundaryMapCaptureSheet extends StatefulWidget {
   final List<BoundaryPoint> existingPoints;
+  final ValueChanged<List<BoundaryPoint>>? onSaved;
+  final bool closeOnSave;
+  final bool showHeader;
 
-  const BoundaryMapCaptureSheet({required this.existingPoints, super.key});
+  const BoundaryMapCaptureSheet({
+    required this.existingPoints,
+    this.onSaved,
+    this.closeOnSave = true,
+    this.showHeader = true,
+    super.key,
+  });
 
   @override
   State<BoundaryMapCaptureSheet> createState() =>
@@ -442,7 +451,7 @@ class _BoundaryMapCaptureSheetState extends State<BoundaryMapCaptureSheet> {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        _buildHeader(),
+        if (widget.showHeader) _buildHeader(),
         Expanded(child: _buildMapSection()),
       ],
     );
@@ -803,9 +812,7 @@ class _BoundaryMapCaptureSheetState extends State<BoundaryMapCaptureSheet> {
                 const SizedBox(width: 12),
                 // Done
                 FilledButton(
-                  onPressed: _isValid
-                      ? () => Navigator.of(context).pop(_points)
-                      : null,
+                  onPressed: _isValid ? _saveBoundary : null,
                   style: FilledButton.styleFrom(
                     backgroundColor: Colors.green,
                     disabledBackgroundColor: Colors.grey.shade300,
@@ -828,6 +835,11 @@ class _BoundaryMapCaptureSheetState extends State<BoundaryMapCaptureSheet> {
         ],
       ),
     );
+  }
+
+  void _saveBoundary() {
+    widget.onSaved?.call(_points);
+    if (widget.closeOnSave) Navigator.of(context).pop(_points);
   }
 
   // ── permission error ──────────────────────────────────────────────────────

@@ -87,15 +87,15 @@ class RegistrationProfileStep extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => RegistrationStepBody(
-    title: 'Profile',
-    subtitle: 'Does this $subject already have a COPRA profile?',
+    title: 'Business profile',
+    subtitle: 'Does this $subject already have a COPRA business profile?',
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         BinaryRegistrationChoice(
           value: hasProfile,
           yes: 'Yes, find existing profile',
-          no: 'Leave unchecked to capture a new profile for this registration.',
+          no: 'Leave unchecked to capture a new business profile for this registration.',
           onChanged: onChoiceChanged,
         ),
         const SizedBox(height: 20),
@@ -103,7 +103,7 @@ class RegistrationProfileStep extends StatelessWidget {
           BinaryRegistrationChoice(
             value: hasProfileIdentifier,
             yes: 'I have a NIDA, TIN, or BRELA number',
-            no: 'Leave unchecked to capture the profile details for review.',
+            no: 'Leave unchecked to capture the business profile details for review.',
             onChanged: onProfileIdentifierChanged,
           ),
           const SizedBox(height: 20),
@@ -148,8 +148,8 @@ class RegistrationProfileStep extends StatelessWidget {
     return Column(
       children: [
         StandardDropdownMenu(
-          label: 'Profile type',
-          hintText: 'Select profile type',
+          label: 'Business profile type',
+          hintText: 'Select business profile type',
           initialSelection: partyType,
           options: const [
             DropdownOption(value: 'INDIVIDUAL', label: 'Individual'),
@@ -189,15 +189,15 @@ class RegistrationProfileStep extends StatelessWidget {
         ] else ...[
           CustomTextField(
             controller: firstName,
-            labelText: 'First name',
-            validator: _required('First name'),
+            labelText: 'Business first name',
+            validator: _required('Business first name'),
             validationTrigger: validationTrigger,
           ),
           const SizedBox(height: 14),
           CustomTextField(
             controller: lastName,
-            labelText: 'Last name',
-            validator: _required('Last name'),
+            labelText: 'Business last name',
+            validator: _required('Business last name'),
             validationTrigger: validationTrigger,
           ),
           const SizedBox(height: 14),
