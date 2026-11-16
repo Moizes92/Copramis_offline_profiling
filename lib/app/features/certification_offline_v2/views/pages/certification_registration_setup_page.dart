@@ -818,6 +818,10 @@ class _CertificationRegistrationSetupPageState
             busy: _saving || _transitioning,
             onSaveDraft: _saveDraft,
             onContinue: _next,
+            continueEnabled: !_isProducer || _step != 2 || _farms.isNotEmpty,
+            continueHint: _isProducer && _step == 2 && _farms.isEmpty
+                ? 'Add at least one farm before continuing.'
+                : null,
           ),
         ],
       ),

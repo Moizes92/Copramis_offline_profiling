@@ -86,35 +86,55 @@ class RegistrationNavigationBar extends StatelessWidget {
     required this.busy,
     required this.onSaveDraft,
     required this.onContinue,
+    this.continueEnabled = true,
+    this.continueHint,
   });
   final int step;
   final bool busy;
   final VoidCallback onSaveDraft;
   final VoidCallback onContinue;
+  final bool continueEnabled;
+  final String? continueHint;
 
   @override
   Widget build(BuildContext context) => SafeArea(
     child: Padding(
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
-      child: Row(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Expanded(
-            child: SharedButton(
-              onPressed: busy ? null : onSaveDraft,
-              label: const Text('Save as draft'),
-              type: ButtonType.outlined,
-              borderColor: Colors.grey,
-              height: 52,
+          if (continueHint != null) ...[
+            Text(
+              continueHint!,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 12,
+                color: AppTheme.textSecondary,
+              ),
             ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: SharedButton(
-              onPressed: busy ? null : onContinue,
-              isLoading: busy,
-              label: Text(step == 3 ? 'Submit Application' : 'Continue'),
-              height: 52,
-            ),
+            const SizedBox(height: 8),
+          ],
+          Row(
+            children: [
+              Expanded(
+                child: SharedButton(
+                  onPressed: busy ? null : onSaveDraft,
+                  label: const Text('Save as draft'),
+                  type: ButtonType.outlined,
+                  borderColor: Colors.grey,
+                  height: 52,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: SharedButton(
+                  onPressed: busy || !continueEnabled ? null : onContinue,
+                  isLoading: busy,
+                  label: Text(step == 3 ? 'Submit Application' : 'Continue'),
+                  height: 52,
+                ),
+              ),
+            ],
           ),
         ],
       ),

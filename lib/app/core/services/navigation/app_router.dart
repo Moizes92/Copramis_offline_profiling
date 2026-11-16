@@ -1,6 +1,8 @@
 import 'package:copramis_tool/app/core/config/environment_config.dart';
 import 'package:copramis_tool/app/core/services/auth/session_expiration_service.dart';
 import 'package:copramis_tool/app/core/views/pages/splash_page.dart';
+import 'package:copramis_tool/app/core/views/pages/app_update_blocked_page.dart';
+import 'package:copramis_tool/app/core/services/remote_config/app_update_config.dart';
 import 'package:copramis_tool/app/features/auth/views/pages/login_page.dart';
 import 'package:copramis_tool/app/features/dashboard/views/pages/dashboard_home_page.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/views/pages/certification_registration_setup_page.dart';
@@ -41,6 +43,8 @@ abstract class Routes {
   static const String growerRegistration = '/grower-registration';
   static const String settings = '/settings';
   static const String errorResolution = '/error-resolution';
+  static const String updateRequired = '/update-required';
+  static const String maintenance = '/maintenance';
 
   /// List of all ERROR-status grower registrations.
   static const String failedGrowers = '/failed-growers';
@@ -80,6 +84,16 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           showSessionExpiredMessage:
               state.uri.queryParameters['reason'] == 'session_expired',
         ),
+      ),
+      GoRoute(
+        path: Routes.updateRequired,
+        builder: (context, state) =>
+            AppUpdateBlockedPage(config: state.extra! as AppUpdateConfig),
+      ),
+      GoRoute(
+        path: Routes.maintenance,
+        builder: (context, state) =>
+            AppUpdateBlockedPage(config: state.extra! as AppUpdateConfig),
       ),
       GoRoute(
         path: Routes.workspaceSelection,

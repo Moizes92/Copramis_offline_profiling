@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -8,6 +7,10 @@ import 'package:copramis_tool/app/core/services/device_security/device_security_
 import 'package:copramis_tool/app/core/services/storage/secure_storage_service.dart';
 import 'package:copramis_tool/app/core/services/database/local_account_workspace_service.dart';
 import 'package:copramis_tool/app/core/providers/app_mode_provider.dart';
+import 'package:copramis_tool/app/core/services/remote_config/app_update_config.dart';
+import 'package:copramis_tool/app/core/services/remote_config/remote_config_service.dart';
+import 'package:copramis_tool/app/core/views/widgets/app_update_sheet.dart';
+import 'package:copramis_tool/app/shared/widgets/modals/modal_sheet.dart';
 
 class SplashPage extends ConsumerStatefulWidget {
   const SplashPage({super.key});
@@ -19,7 +22,6 @@ class SplashPage extends ConsumerStatefulWidget {
 class _SplashPageState extends ConsumerState<SplashPage>
     with SingleTickerProviderStateMixin {
   late AnimationController _controller;
-  Timer? _navTimer;
 
   @override
   void initState() {
@@ -29,11 +31,35 @@ class _SplashPageState extends ConsumerState<SplashPage>
       vsync: this,
     );
     _controller.forward();
-    _navTimer = Timer(const Duration(seconds: 5), _navigate);
+    _navigate();
   }
 
   Future<void> _navigate() async {
+    final results = await Future.wait<Object?>([
+      Future<void>.delayed(const Duration(seconds: 5)),
+      ProfilingRemoteConfigService.getAppUpdateConfig(),
+    ]);
     if (!mounted) return;
+    final updateConfig = results[1] as AppUpdateConfig;
+    if (updateConfig.isInMaintenance) {
+      debugPrint('[UpdateFlow] Maintenance enabled; opening maintenance page');
+      context.go(Routes.maintenance, extra: updateConfig);
+      return;
+    }
+    if (updateConfig.requiresUpdate) {
+      debugPrint('[UpdateFlow] Required update; opening blocking update page');
+      context.go(Routes.updateRequired, extra: updateConfig);
+      return;
+    }
+    if (updateConfig.hasOptionalUpdate) {
+      debugPrint('[UpdateFlow] Optional update; opening update sheet');
+      await showCustomBottomSheet<void>(
+        context: context,
+        child: AppUpdateSheet(config: updateConfig),
+      );
+      if (!mounted) return;
+    }
+    debugPrint('[UpdateFlow] No blocking update; continuing startup');
     ref.read(deviceSecurityStartupProvider.notifier).completeSplash();
 
     try {
@@ -87,7 +113,6 @@ class _SplashPageState extends ConsumerState<SplashPage>
 
   @override
   void dispose() {
-    _navTimer?.cancel();
     _controller.dispose();
     super.dispose();
   }

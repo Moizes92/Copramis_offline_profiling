@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "56231240374",
+    "project_id": "copra-mis-offline",
+    "storage_bucket": "copra-mis-offline.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:56231240374:android:e83340b4ba8ed2530d3c17",
+        "android_client_info": {
+          "package_name": "tz.go.copramis_offline"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB9KIcmZbmkQMbTbcpEoTc2QUB1xyYhcyU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

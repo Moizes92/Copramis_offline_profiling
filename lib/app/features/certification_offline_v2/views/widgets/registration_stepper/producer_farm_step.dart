@@ -322,9 +322,21 @@ class _ProducerFarmStepState extends State<ProducerFarmStep>
           const SizedBox(height: 12),
           SharedButton(
             onPressed: _addFarm,
-            label: const Text('Add farm'),
+            leadingIcon: const Icon(Icons.add),
+            label: Text(widget.farms.isEmpty ? 'Add farm' : 'Add another farm'),
             type: ButtonType.outlined,
+            borderColor: Theme.of(context).colorScheme.primary,
+            height: 52,
           ),
+          if (widget.farms.isEmpty)
+            const Padding(
+              padding: EdgeInsets.only(top: 10),
+              child: Text(
+                'Add at least one farm to continue.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 12, color: Colors.black54),
+              ),
+            ),
           if (widget.farms.isNotEmpty) ...[
             const SizedBox(height: 24),
             Text(
