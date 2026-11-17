@@ -179,15 +179,11 @@ class _CertificationRegistrationSetupPageState
                 '')
             .toString();
     _partyType = party['partyType']?.toString() ?? 'INDIVIDUAL';
-    final legalName = party['legalName']?.toString().trim() ?? '';
-    final nameParts = legalName
-        .split(RegExp(r'\s+'))
-        .where((part) => part.isNotEmpty)
-        .toList();
-    _fullName.text = nameParts.length > 1
-        ? nameParts.sublist(0, nameParts.length - 1).join(' ')
-        : legalName;
-    _lastName.text = nameParts.length > 1 ? nameParts.last : '';
+    // The profile form deliberately uses user-facing Full name and Business
+    // name labels. They map directly to the party contract; never split a
+    // legal name into synthetic first/last-name values here.
+    _fullName.text = party['legalName']?.toString() ?? '';
+    _lastName.text = party['tradingName']?.toString() ?? '';
     _businessName.text = party['legalName']?.toString() ?? '';
     _tradingName.text = party['tradingName']?.toString() ?? '';
     _tinNumber.text = party['tinNumber']?.toString() ?? '';
@@ -599,12 +595,19 @@ class _CertificationRegistrationSetupPageState
     bool closeAfterSave = false,
   }) async {
     setState(() => _saving = true);
+    final payload = _payload();
     _draftId = await _repository.saveDraft(
       operationId: widget.operation.id,
       registrationType: _isProducer ? 'PRODUCER' : 'WAREHOUSE_OWNER',
-      payload: _payload(),
+      payload: payload,
       clientItemId: _draftId,
       status: status,
+    );
+    final party = payload['party'] as Map<String, dynamic>?;
+    debugPrint(
+      '💾 [CertificationV2] Local draft ${_draftId ?? 'unknown'} saved '
+      '(${party?['legalName'] ?? 'no legal name'} → '
+      '${party?['tradingName'] ?? 'no business name'})',
     );
     notifyCertificationDraftStatusChanged();
     if (!mounted) return;
@@ -693,10 +696,10 @@ class _CertificationRegistrationSetupPageState
     'partyType': _partyType,
     'legalName': _partyType == 'COMPANY'
         ? _businessName.text.trim()
-        : '${_fullName.text.trim()} ${_lastName.text.trim()}'.trim(),
+        : _fullName.text.trim(),
     'tradingName': _partyType == 'COMPANY'
         ? _tradingName.text.trim()
-        : '${_fullName.text.trim()} ${_lastName.text.trim()}'.trim(),
+        : _lastName.text.trim(),
     if (_partyType == 'COMPANY')
       'businessRegistrationNumber': _brelaNumber.text.trim(),
     if (_profileEmail.text.trim().isNotEmpty)

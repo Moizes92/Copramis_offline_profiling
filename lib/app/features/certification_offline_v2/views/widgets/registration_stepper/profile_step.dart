@@ -189,15 +189,15 @@ class RegistrationProfileStep extends StatelessWidget {
         ] else ...[
           CustomTextField(
             controller: firstName,
-            labelText: 'Business first name',
-            validator: _required('Business first name'),
+            labelText: 'Full name',
+            validator: _required('Full name'),
             validationTrigger: validationTrigger,
           ),
           const SizedBox(height: 14),
           CustomTextField(
             controller: lastName,
-            labelText: 'Business last name',
-            validator: _required('Business last name'),
+            labelText: 'Business name',
+            validator: _required('Business name'),
             validationTrigger: validationTrigger,
           ),
           const SizedBox(height: 14),
