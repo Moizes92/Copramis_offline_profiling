@@ -3,6 +3,7 @@ import 'package:copramis_tool/app/core/utils/validators/certification_v2_phone.d
 import 'package:copramis_tool/app/features/certification_offline_v2/models/offline_operation.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/models/party_document_requirement.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/models/producer_farm_draft.dart';
+import 'package:copramis_tool/app/features/certification_offline_v2/models/warehouse_draft.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/providers/certification_v2_state.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/repositories/certification_v2_local_repository.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/views/widgets/registration_stepper/account_step.dart';
@@ -69,8 +70,6 @@ class _CertificationRegistrationSetupPageState
   final _profileEmail = TextEditingController();
   final _alternatePhone = TextEditingController();
   final _profileAddress = TextEditingController();
-  final _siteName = TextEditingController();
-  final _cropsOrActivities = TextEditingController();
   final _dynamicControllers = <String, TextEditingController>{};
 
   int _step = 0;
@@ -92,7 +91,6 @@ class _CertificationRegistrationSetupPageState
   String _partyType = 'INDIVIDUAL';
   String? _accountSex;
   String? _accountAgeGroup;
-  String? _wardId;
   String? _profileWardId;
   String? _profileVillageId;
   String? _amcosId;
@@ -103,7 +101,9 @@ class _CertificationRegistrationSetupPageState
   List<RegistrationReferenceOption> _crops = const [];
   List<RegistrationReferenceOption> _villages = const [];
   List<RegistrationReferenceOption> _wards = const [];
+  List<RegistrationReferenceOption> _warehouseActivities = const [];
   List<ProducerFarmDraft> _farms = const [];
+  List<WarehouseDraft> _warehouses = const [];
   List<PartyDocumentRequirement> _documents = const [];
   Map<String, FileUploadResult?> _documentFiles = const {};
   Map<String, FileUploadResult?> _applicationDocumentFiles = const {};
@@ -178,6 +178,13 @@ class _CertificationRegistrationSetupPageState
                 identifiers['businessRegistrationNumber'] ??
                 '')
             .toString();
+    // Warehouse-owner uploads require a TIN. Old drafts that used NIDA or
+    // BRELA must be corrected rather than accidentally submitting that value
+    // as a TIN on their next edit.
+    if (!_isProducer && _identityType != 'TIN') {
+      _identityType = 'TIN';
+      _identityNumber.clear();
+    }
     _partyType = party['partyType']?.toString() ?? 'INDIVIDUAL';
     // The profile form deliberately uses user-facing Full name and Business
     // name labels. They map directly to the party contract; never split a
@@ -199,13 +206,16 @@ class _CertificationRegistrationSetupPageState
     _profileAddress.text = party['physicalAddress']?.toString() ?? '';
     _profileWardId = party['wardId']?.toString();
     _profileVillageId = party['villageId']?.toString();
-    _wardId = payload['wardId']?.toString();
     final producer = payload['producer'] as Map<String, dynamic>?;
     _belongsToAmcos = producer?['belongsToAmcos'] == true;
     _amcosId = producer?['primaryAmcosId']?.toString();
     final warehouse = payload['warehouse'] as Map<String, dynamic>?;
-    _siteName.text = warehouse?['name']?.toString() ?? '';
-    _cropsOrActivities.text = warehouse?['activities']?.toString() ?? '';
+    _warehouses = (warehouse?['rows'] as List? ?? const [])
+        .whereType<Map>()
+        .map(
+          (row) => WarehouseDraft.fromPayload(Map<String, dynamic>.from(row)),
+        )
+        .toList();
     _farms = (producer?['farms'] as List? ?? const [])
         .whereType<Map>()
         .map((farm) => _farmFromPayload(Map<String, dynamic>.from(farm)))
@@ -351,6 +361,10 @@ class _CertificationRegistrationSetupPageState
           operationId: widget.operation.id,
           kind: 'documents',
         ),
+        _repository.loadReferenceData(
+          operationId: widget.operation.id,
+          kind: 'warehouse-activities',
+        ),
       ]);
       _applyOperationReferences({
         'amcos': payloads[0],
@@ -358,6 +372,7 @@ class _CertificationRegistrationSetupPageState
         'crops': payloads[2],
         'locations': payloads[3],
         'documents': payloads[4],
+        'warehouse-activities': payloads[5],
       });
     } catch (_) {
       // Direct navigation can still render a form while cached references load.
@@ -394,6 +409,9 @@ class _CertificationRegistrationSetupPageState
             'hierarchy',
           ]).where((location) => location.data['level'] == 'WARD').toList();
     final documents = _toDocuments(references['documents']);
+    final warehouseActivities = _toWarehouseActivities(
+      references['warehouse-activities'],
+    );
     if (!mounted) return;
     setState(() {
       _amcos = amcos;
@@ -402,6 +420,7 @@ class _CertificationRegistrationSetupPageState
       _crops = crops;
       _villages = villages;
       _wards = wards;
+      _warehouseActivities = warehouseActivities;
       _documents = documents;
       for (final field in attributeFields) {
         _dynamicControllers.putIfAbsent(
@@ -447,6 +466,29 @@ class _CertificationRegistrationSetupPageState
       if (payload[key] is List) return payload[key] as List;
     }
     return null;
+  }
+
+  List<RegistrationReferenceOption> _toWarehouseActivities(dynamic payload) {
+    final rows = payload is List
+        ? payload
+        : payload is Map<String, dynamic>
+        ? payload['content'] ?? payload['data'] ?? const []
+        : const [];
+    if (rows is! List) return const [];
+    return rows.whereType<Map>().expand((rawDomain) {
+      final domain = Map<String, dynamic>.from(rawDomain);
+      final domainName = domain['domainName']?.toString() ?? 'Warehouse';
+      final activities = domain['activities'];
+      if (activities is! List) return const <RegistrationReferenceOption>[];
+      return activities.whereType<Map>().map((rawActivity) {
+        final activity = Map<String, dynamic>.from(rawActivity);
+        return RegistrationReferenceOption(
+          id: activity['id'].toString(),
+          label: '$domainName · ${activity['name'] ?? 'Activity'}',
+          data: {'domainId': domain['domainId']},
+        );
+      });
+    }).toList();
   }
 
   List<PartyDocumentRequirement> _toDocuments(dynamic payload) {
@@ -512,13 +554,14 @@ class _CertificationRegistrationSetupPageState
                   _accountAgeGroup == null,
       1 =>
         _hasProfile && _hasProfileIdentifier
-            ? _identityNumber.text.trim().isEmpty
+            ? _identityNumber.text.trim().isEmpty ||
+                  (!_isProducer && _identityType != 'TIN')
             : _newProfileMissing,
       2 =>
         _isProducer
             ? _farms.isEmpty ||
                   _farms.any((farm) => farm.farmingPractice == null)
-            : _wardId == null || _siteName.text.trim().isEmpty,
+            : _warehouses.isEmpty,
       3 =>
         (_isProducer && _belongsToAmcos && _amcosId == null) ||
             _hasRequiredDynamicFieldMissing ||
@@ -587,6 +630,7 @@ class _CertificationRegistrationSetupPageState
     return commonMissing ||
         _fullName.text.trim().isEmpty ||
         _lastName.text.trim().isEmpty ||
+        (!_isProducer && _tinNumber.text.trim().isEmpty) ||
         documentsMissing;
   }
 
@@ -649,7 +693,6 @@ class _CertificationRegistrationSetupPageState
       'partyIdentifiers': _partyIdentifiers,
     if (!_hasProfile || !_hasProfileIdentifier) 'party': _newPartyPayload,
     if (!_hasProfile || !_hasProfileIdentifier) 'partyExists': _hasProfile,
-    'wardId': _wardId,
     if (_isProducer)
       'producer': {
         'totalAreaAcres': _totalAreaAcres,
@@ -665,8 +708,7 @@ class _CertificationRegistrationSetupPageState
       }
     else
       'warehouse': {
-        'name': _siteName.text.trim(),
-        'activities': _cropsOrActivities.text.trim(),
+        'rows': _warehouses.map((warehouse) => warehouse.toPayload()).toList(),
       },
     'attributes': [
       for (final entry in _dynamicControllers.entries)
@@ -711,7 +753,8 @@ class _CertificationRegistrationSetupPageState
       ),
     'physicalAddress': _profileAddress.text.trim(),
     ..._profileLocation,
-    if (_partyType == 'COMPANY') 'tinNumber': _tinNumber.text.trim(),
+    if (_partyType == 'COMPANY' || !_isProducer)
+      'tinNumber': _tinNumber.text.trim(),
     if (_partyType == 'INDIVIDUAL' && _ninNumber.text.trim().isNotEmpty)
       'nin': _ninNumber.text.trim(),
     'documents': _partyDocuments,
@@ -777,8 +820,6 @@ class _CertificationRegistrationSetupPageState
       _profileEmail,
       _alternatePhone,
       _profileAddress,
-      _siteName,
-      _cropsOrActivities,
       ..._dynamicControllers.values,
     ]) {
       field.dispose();
@@ -821,9 +862,13 @@ class _CertificationRegistrationSetupPageState
             busy: _saving || _transitioning,
             onSaveDraft: _saveDraft,
             onContinue: _next,
-            continueEnabled: !_isProducer || _step != 2 || _farms.isNotEmpty,
-            continueHint: _isProducer && _step == 2 && _farms.isEmpty
-                ? 'Add at least one farm before continuing.'
+            continueEnabled:
+                _step != 2 ||
+                (_isProducer ? _farms.isNotEmpty : _warehouses.isNotEmpty),
+            continueHint:
+                _step == 2 &&
+                    (_isProducer ? _farms.isEmpty : _warehouses.isEmpty)
+                ? 'Add at least one ${_isProducer ? 'farm' : 'warehouse'} before continuing.'
                 : null,
           ),
         ],
@@ -880,10 +925,14 @@ class _CertificationRegistrationSetupPageState
     onChoiceChanged: (value) => setState(() {
       _hasProfile = value;
       _hasProfileIdentifier = value;
+      if (!_isProducer) _identityType = 'TIN';
     }),
-    onProfileIdentifierChanged: (value) =>
-        setState(() => _hasProfileIdentifier = value),
-    onIdentityTypeChanged: (value) => setState(() => _identityType = value),
+    onProfileIdentifierChanged: (value) => setState(() {
+      _hasProfileIdentifier = value;
+      if (!_isProducer) _identityType = 'TIN';
+    }),
+    onIdentityTypeChanged: (value) =>
+        setState(() => _identityType = !_isProducer ? 'TIN' : value),
     onPartyTypeChanged: (value) => setState(() => _partyType = value),
     onWardChanged: (value) => setState(() {
       _profileWardId = value;
@@ -893,14 +942,11 @@ class _CertificationRegistrationSetupPageState
     onDocumentsChanged: (files) => setState(() => _documentFiles = files),
     showErrors: _showProfileErrors,
     validationTrigger: _profileValidationTrigger,
+    requireTin: !_isProducer,
   );
   Widget _siteStep() => RegistrationSiteStep(
     operation: widget.operation,
     isProducer: _isProducer,
-    wardId: _wardId,
-    siteName: _siteName,
-    cropsOrActivities: _cropsOrActivities,
-    onWardChanged: (value) => setState(() => _wardId = value),
     crops: _crops,
     villages: _villages,
     wards: _wards,
@@ -908,6 +954,12 @@ class _CertificationRegistrationSetupPageState
     onFarmsChanged: (farms) => setState(() {
       _farms = farms;
       if (farms.isNotEmpty) _showSiteErrors = false;
+    }),
+    warehouses: _warehouses,
+    warehouseActivities: _warehouseActivities,
+    onWarehousesChanged: (warehouses) => setState(() {
+      _warehouses = warehouses;
+      if (warehouses.isNotEmpty) _showSiteErrors = false;
     }),
     showErrors: _showSiteErrors,
     validationTrigger: _siteValidationTrigger,
@@ -924,6 +976,9 @@ class _CertificationRegistrationSetupPageState
     isProducer: _isProducer,
     producerPhoto: _producerPhoto,
     belongsToAmcos: _belongsToAmcos,
+    warehouses: _warehouses,
+    wards: _wards,
+    warehouseActivities: _warehouseActivities,
     onAmcosChanged: (value) => setState(() => _amcosId = value),
     onBelongsToAmcosChanged: (value) => setState(() {
       _belongsToAmcos = value;

@@ -6,8 +6,13 @@ import 'package:copramis_tool/app/shared/services/location_service.dart';
 /// Widget for capturing GPS coordinates
 class LocationCaptureWidget extends StatefulWidget {
   final Function(double latitude, double longitude) onLocationCaptured;
+  final String label;
 
-  const LocationCaptureWidget({super.key, required this.onLocationCaptured});
+  const LocationCaptureWidget({
+    super.key,
+    required this.onLocationCaptured,
+    this.label = 'Farm Location',
+  });
 
   @override
   State<LocationCaptureWidget> createState() => _LocationCaptureWidgetState();
@@ -51,95 +56,80 @@ class _LocationCaptureWidgetState extends State<LocationCaptureWidget> {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.muted,
+    final hasLocation = _latitude != null && _longitude != null;
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: _isCapturing ? null : _captureLocation,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+        child: Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            border: Border.all(color: AppColors.border),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Row(
             children: [
-              const Icon(Icons.location_on, color: AppTheme.primary, size: 20),
-              const SizedBox(width: 8),
-              const Text(
-                'Farm Location',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.textPrimary,
+              Container(
+                width: 40,
+                height: 40,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: AppTheme.primary.withValues(alpha: 0.09),
+                  borderRadius: BorderRadius.circular(10),
                 ),
+                child: _isCapturing
+                    ? SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: AppTheme.primary,
+                        ),
+                      )
+                    : const Icon(
+                        Icons.my_location_outlined,
+                        color: AppTheme.primary,
+                      ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      widget.label,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      _isCapturing
+                          ? 'Capturing current coordinates…'
+                          : hasLocation
+                          ? '${_latitude!.toStringAsFixed(6)}, ${_longitude!.toStringAsFixed(6)}'
+                          : 'Capture current GPS coordinates',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(
+                hasLocation ? Icons.refresh_outlined : Icons.chevron_right,
+                color: AppColors.textSecondary,
               ),
             ],
           ),
-          if (_latitude != null && _longitude != null) ...[
-            const SizedBox(height: 12),
-            _buildCoordinateRow('Latitude', _latitude!),
-            const SizedBox(height: 8),
-            _buildCoordinateRow('Longitude', _longitude!),
-          ],
-          const SizedBox(height: 12),
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton.icon(
-              onPressed: _isCapturing ? null : _captureLocation,
-              icon: _isCapturing
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                      ),
-                    )
-                  : const Icon(Icons.my_location, size: 20),
-              label: Text(
-                _isCapturing
-                    ? 'Capturing...'
-                    : _latitude != null
-                    ? 'Recapture Location'
-                    : 'Capture Location',
-                style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppTheme.primary,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-              ),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
-
-  Widget _buildCoordinateRow(String label, double value) => Row(
-    children: [
-      Text(
-        '$label: ',
-        style: const TextStyle(
-          fontSize: 14,
-          fontWeight: FontWeight.w500,
-          color: AppColors.textSecondary,
-        ),
-      ),
-      Text(
-        value.toStringAsFixed(6),
-        style: const TextStyle(
-          fontSize: 14,
-          fontWeight: FontWeight.w600,
-          color: AppColors.textPrimary,
-        ),
-      ),
-    ],
-  );
 }

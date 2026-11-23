@@ -45,6 +45,7 @@ class RegistrationProfileStep extends StatelessWidget {
     required this.onDocumentsChanged,
     required this.showErrors,
     required this.validationTrigger,
+    this.requireTin = false,
   });
 
   final String subject;
@@ -80,6 +81,7 @@ class RegistrationProfileStep extends StatelessWidget {
   final ValueChanged<Map<String, FileUploadResult?>> onDocumentsChanged;
   final bool showErrors;
   final int validationTrigger;
+  final bool requireTin;
 
   List<RegistrationReferenceOption> get _villages => villages
       .where((village) => village.wardId == null || village.wardId == wardId)
@@ -102,7 +104,9 @@ class RegistrationProfileStep extends StatelessWidget {
         if (hasProfile) ...[
           BinaryRegistrationChoice(
             value: hasProfileIdentifier,
-            yes: 'I have a NIDA, TIN, or BRELA number',
+            yes: requireTin
+                ? 'I have the warehouse owner\'s TIN number'
+                : 'I have a NIDA, TIN, or BRELA number',
             no: 'Leave unchecked to capture the business profile details for review.',
             onChanged: onProfileIdentifierChanged,
           ),
@@ -120,12 +124,15 @@ class RegistrationProfileStep extends StatelessWidget {
         label: 'Identity type',
         hintText: 'Select identity type',
         initialSelection: identityType,
-        options: const [
-          DropdownOption(value: 'NIDA', label: 'NIDA number'),
-          DropdownOption(value: 'TIN', label: 'TIN number'),
-          DropdownOption(value: 'BRELA', label: 'BRELA number'),
-        ],
-        onSelected: (value) => onIdentityTypeChanged(value ?? 'NIDA'),
+        options: requireTin
+            ? const [DropdownOption(value: 'TIN', label: 'TIN number')]
+            : const [
+                DropdownOption(value: 'NIDA', label: 'NIDA number'),
+                DropdownOption(value: 'TIN', label: 'TIN number'),
+                DropdownOption(value: 'BRELA', label: 'BRELA number'),
+              ],
+        onSelected: (value) =>
+            onIdentityTypeChanged(value ?? (requireTin ? 'TIN' : 'NIDA')),
       ),
       const SizedBox(height: 14),
       CustomTextField(
@@ -206,6 +213,15 @@ class RegistrationProfileStep extends StatelessWidget {
             labelText: 'NIDA number (optional)',
             validationTrigger: validationTrigger,
           ),
+          if (requireTin) ...[
+            const SizedBox(height: 14),
+            CustomTextField(
+              controller: tinNumber,
+              labelText: 'TIN number',
+              validator: _required('TIN number'),
+              validationTrigger: validationTrigger,
+            ),
+          ],
         ],
         const SizedBox(height: 14),
         CustomTextField(

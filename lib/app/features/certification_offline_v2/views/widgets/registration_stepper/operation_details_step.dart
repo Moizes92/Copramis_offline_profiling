@@ -1,4 +1,5 @@
 import 'package:copramis_tool/app/core/services/file/file_upload_service.dart';
+import 'package:copramis_tool/app/features/certification_offline_v2/models/warehouse_draft.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/views/widgets/registration_stepper/application_field_documents_section.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/views/widgets/registration_stepper/local_amcos_picker.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/views/widgets/registration_stepper/operation_dynamic_attribute_field.dart';
@@ -21,6 +22,9 @@ class RegistrationOperationDetailsStep extends StatelessWidget {
     required this.isProducer,
     required this.producerPhoto,
     required this.belongsToAmcos,
+    this.warehouses = const [],
+    this.wards = const [],
+    this.warehouseActivities = const [],
     required this.onAmcosChanged,
     required this.onBelongsToAmcosChanged,
     required this.onDocumentsChanged,
@@ -39,6 +43,9 @@ class RegistrationOperationDetailsStep extends StatelessWidget {
   final bool isProducer;
   final FileUploadResult? producerPhoto;
   final bool belongsToAmcos;
+  final List<WarehouseDraft> warehouses;
+  final List<RegistrationReferenceOption> wards;
+  final List<RegistrationReferenceOption> warehouseActivities;
   final ValueChanged<String?> onAmcosChanged;
   final ValueChanged<bool> onBelongsToAmcosChanged;
   final ValueChanged<Map<String, FileUploadResult?>> onDocumentsChanged;
@@ -52,7 +59,7 @@ class RegistrationOperationDetailsStep extends StatelessWidget {
     subtitle: 'Complete the fields configured for $operationName.',
     child: Column(
       children: [
-        if (amcos.isNotEmpty) ...[
+        if (isProducer && amcos.isNotEmpty) ...[
           BinaryRegistrationChoice(
             value: belongsToAmcos,
             yes: 'This producer belongs to an AMCOS',
@@ -82,6 +89,14 @@ class RegistrationOperationDetailsStep extends StatelessWidget {
           ),
           const SizedBox(height: 20),
         ],
+        if (!isProducer && warehouses.isNotEmpty) ...[
+          _WarehouseReviewSection(
+            warehouses: warehouses,
+            wards: wards,
+            activities: warehouseActivities,
+          ),
+          const SizedBox(height: 20),
+        ],
         ...dynamicFields.expand(
           (field) => [
             OperationDynamicAttributeField(
@@ -104,6 +119,93 @@ class RegistrationOperationDetailsStep extends StatelessWidget {
         const RegistrationHelperText(
           'Use Back to review steps, then save this registration for sync.',
         ),
+      ],
+    ),
+  );
+}
+
+class _WarehouseReviewSection extends StatelessWidget {
+  const _WarehouseReviewSection({
+    required this.warehouses,
+    required this.wards,
+    required this.activities,
+  });
+
+  final List<WarehouseDraft> warehouses;
+  final List<RegistrationReferenceOption> wards;
+  final List<RegistrationReferenceOption> activities;
+
+  String _labelFor(List<RegistrationReferenceOption> options, String id) {
+    for (final option in options) {
+      if (option.id == id) return option.label;
+    }
+    return id;
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      const Text(
+        'Captured warehouses',
+        style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+      ),
+      const SizedBox(height: 8),
+      for (var index = 0; index < warehouses.length; index++)
+        Card(
+          margin: const EdgeInsets.only(bottom: 10),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Warehouse ${index + 1}: ${warehouses[index].warehouseName}',
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 10),
+                _row('Physical address', warehouses[index].physicalAddress),
+                _row('Ward', _labelFor(wards, warehouses[index].wardId)),
+                _row('Village / location', warehouses[index].locationSnapshot),
+                _row(
+                  'GPS coordinates',
+                  '${warehouses[index].latitude.toStringAsFixed(6)}, ${warehouses[index].longitude.toStringAsFixed(6)}',
+                ),
+                _row('Capacity', '${warehouses[index].capacityMt} MT'),
+                _row(
+                  'Ownership',
+                  warehouses[index].ownershipType == 'GOVERNMENT'
+                      ? 'Government'
+                      : 'Private',
+                ),
+                _row(
+                  'Warehouse activity',
+                  _labelFor(
+                    activities,
+                    warehouses[index].warehouseDomainActivityId,
+                  ),
+                ),
+                _row(
+                  'Registered with another authority',
+                  warehouses[index].registeredWithOtherAuthority ? 'Yes' : 'No',
+                ),
+              ],
+            ),
+          ),
+        ),
+    ],
+  );
+
+  Widget _row(String label, String value) => Padding(
+    padding: const EdgeInsets.only(top: 7),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: 142,
+          child: Text(label, style: const TextStyle(color: Colors.black54)),
+        ),
+        Expanded(child: Text(value)),
       ],
     ),
   );

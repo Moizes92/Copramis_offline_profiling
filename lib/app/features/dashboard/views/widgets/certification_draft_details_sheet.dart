@@ -94,8 +94,8 @@ class _DraftDetails extends StatelessWidget {
         ),
       if (warehouse.isNotEmpty)
         CertificationDraftDetailSection(
-          'Warehouse',
-          CertificationDraftDetailData.rowsFor(warehouse),
+          'Warehouses',
+          CertificationDraftDetailData.warehouseRows(warehouse, references),
         ),
       if (CertificationDraftDetailData.hasValue(payload['operationDetails']))
         CertificationDraftDetailSection('Notes', [

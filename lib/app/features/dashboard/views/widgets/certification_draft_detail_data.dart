@@ -47,6 +47,44 @@ class CertificationDraftDetailData {
     return rows;
   }
 
+  static List<MapEntry<String, String>> warehouseRows(
+    Map<String, dynamic> warehouse,
+    CertificationDraftReferenceNames references,
+  ) {
+    final rows = <MapEntry<String, String>>[];
+    final warehouses = warehouse['rows'] as List? ?? const [];
+    for (var index = 0; index < warehouses.length; index++) {
+      final item = map(warehouses[index]);
+      final prefix = 'Warehouse ${index + 1}';
+      rows.addAll(
+        rowsFor({
+          'warehouseName': item['warehouseName'],
+          'physicalAddress': item['physicalAddress'],
+          'locationSnapshot': item['locationSnapshot'],
+          'latitude': item['latitude'],
+          'longitude': item['longitude'],
+          'capacityMt': item['capacityMt'],
+          'ownershipType': item['ownershipType'],
+          'registeredWithOtherAuthority': item['registeredWithOtherAuthority'],
+        }, prefix: prefix),
+      );
+      final wardId = item['wardId']?.toString();
+      if (hasValue(wardId)) {
+        rows.add(MapEntry('$prefix · Ward', references.wardName(wardId!)));
+      }
+      final activityId = item['warehouseDomainActivityId']?.toString();
+      if (hasValue(activityId)) {
+        rows.add(
+          MapEntry(
+            '$prefix · Warehouse activity',
+            references.warehouseActivityName(activityId!),
+          ),
+        );
+      }
+    }
+    return rows;
+  }
+
   static List<CertificationDraftMedia> media(
     Map<String, dynamic> party,
     Map<String, dynamic> producer,
