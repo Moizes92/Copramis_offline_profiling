@@ -394,6 +394,9 @@ class _DashboardSyncSectionState extends ConsumerState<DashboardSyncSection>
       if (EnvironmentConfig.isPortalRealm) {
         final message = v2Result == null
             ? 'Nothing ready to push for this operation.'
+            : v2Result.blocked > 0
+            ? v2Result.message ??
+                  '${v2Result.blocked} registration(s) were kept locally.'
             : v2Result.failed == 0
             ? '${v2Result.submitted} registration(s) submitted for processing.'
             : '${v2Result.submitted} submitted; ${v2Result.failed} kept for retry.';
@@ -405,6 +408,9 @@ class _DashboardSyncSectionState extends ConsumerState<DashboardSyncSection>
       if (legacyReady == 0) {
         final message = v2Result == null
             ? 'Nothing to sync.'
+            : v2Result.blocked > 0
+            ? v2Result.message ??
+                  '${v2Result.blocked} registration(s) were kept locally.'
             : v2Result.failed == 0
             ? '${v2Result.submitted} registration(s) submitted for processing.'
             : '${v2Result.submitted} submitted; ${v2Result.failed} kept for retry.';

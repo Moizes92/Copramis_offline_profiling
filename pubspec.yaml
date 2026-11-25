@@ -59,6 +59,7 @@ dependencies:
   flutter_map: ^7.0.2
   latlong2: ^0.9.1
   flutter_map_tile_caching: ^9.1.2
+  webview_flutter: ^4.14.1
 
   # UI
   flutter_svg: ^2.0.15
@@ -104,6 +105,8 @@ flutter:
     - .env
     - assets/images/
     - assets/svg/
+    - assets/georoot/locator/
+    - assets/georoot/editor/
 
 flutter_launcher_icons:
   android: true

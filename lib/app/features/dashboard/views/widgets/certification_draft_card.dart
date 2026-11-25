@@ -173,13 +173,17 @@ class _DraftSummary extends StatelessWidget {
       const SizedBox(height: 3),
       Row(
         children: [
-          _MetaRow(
-            icon: isWarehouse ? Icons.warehouse_outlined : Icons.grass_outlined,
-            text: isWarehouse
-                ? 'Warehouse owner'
-                : '$farmCount farm${farmCount == 1 ? '' : 's'}',
+          Expanded(
+            child: _MetaRow(
+              icon: isWarehouse
+                  ? Icons.warehouse_outlined
+                  : Icons.grass_outlined,
+              text: isWarehouse
+                  ? 'Warehouse owner'
+                  : '$farmCount farm${farmCount == 1 ? '' : 's'}',
+            ),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 8),
           _MetaRow(
             icon: Icons.access_time,
             text: _formatTime(updatedAt),

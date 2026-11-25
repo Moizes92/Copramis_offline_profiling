@@ -73,9 +73,13 @@ class RegistrationOperationDetailsStep extends StatelessWidget {
               options: amcos,
               selectedId: amcosId,
               onSelected: onAmcosChanged,
-              errorText: showErrors && amcosId == null
-                  ? 'Select the primary AMCOS.'
-                  : null,
+              errorText: null,
+            ),
+            const Padding(
+              padding: EdgeInsets.only(top: 8),
+              child: Text(
+                'Optional: select the primary AMCOS when it is known.',
+              ),
             ),
             const SizedBox(height: 14),
           ],

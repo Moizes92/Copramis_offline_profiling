@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/repositories/certification_v2_local_repository.dart';
@@ -26,6 +27,10 @@ class CertificationV2UploadQueue {
     await _pollExistingBatches();
     final drafts = await _local.readyDrafts(operationId: operationId);
     if (drafts.isEmpty) return const CertificationV2QueueResult();
+    debugPrint(
+      '⬆️ [CertificationV2] Starting upload for operation $operationId '
+      'with ${drafts.length} ready draft(s)',
+    );
     final groups = <String, List<Map<String, dynamic>>>{};
     for (final draft in drafts) {
       final key = '${draft['operation_id']}|${draft['registration_type']}';
@@ -33,10 +38,38 @@ class CertificationV2UploadQueue {
     }
     var submitted = 0;
     var failed = 0;
+    var blocked = 0;
+    String? blockedMessage;
     for (final entries in groups.values) {
       try {
         final response = await _submitGroup(entries);
         submitted += await _applyResponse(entries, response);
+      } on CertificationV2UploadException catch (error) {
+        if (error.statusCode == 409) {
+          final message =
+              _safeMessage(error.body) ??
+              'The operation cannot accept this upload. Your drafts are still saved.';
+          for (final draft in entries) {
+            await _local.updateDraftStatus(
+              draft['client_item_id'] as String,
+              'READY_TO_SYNC',
+              errorDetail: message,
+            );
+          }
+          blocked += entries.length;
+          blockedMessage ??= message;
+          continue;
+        }
+        failed += entries.length;
+        for (final draft in entries) {
+          await _local.updateDraftStatus(
+            draft['client_item_id'] as String,
+            'RETRY',
+            errorDetail:
+                _safeMessage(error.body) ??
+                'The upload could not be completed. It will be retried.',
+          );
+        }
       } catch (error) {
         failed += entries.length;
         for (final draft in entries) {
@@ -48,8 +81,26 @@ class CertificationV2UploadQueue {
         }
       }
     }
-    if (failed > 0) notifyCertificationDraftStatusChanged();
-    return CertificationV2QueueResult(submitted: submitted, failed: failed);
+    if (failed > 0 || blocked > 0) {
+      notifyCertificationDraftStatusChanged();
+    }
+    return CertificationV2QueueResult(
+      submitted: submitted,
+      failed: failed,
+      blocked: blocked,
+      message: blockedMessage,
+    );
+  }
+
+  String? _safeMessage(String body) {
+    try {
+      final decoded = jsonDecode(body);
+      return decoded is Map<String, dynamic>
+          ? decoded['message']?.toString()
+          : null;
+    } catch (_) {
+      return null;
+    }
   }
 
   /// Re-checks persisted accepted batches without replaying any upload.
@@ -219,7 +270,14 @@ class CertificationV2UploadQueue {
 }
 
 class CertificationV2QueueResult {
-  const CertificationV2QueueResult({this.submitted = 0, this.failed = 0});
+  const CertificationV2QueueResult({
+    this.submitted = 0,
+    this.failed = 0,
+    this.blocked = 0,
+    this.message,
+  });
   final int submitted;
   final int failed;
+  final int blocked;
+  final String? message;
 }

@@ -48,15 +48,19 @@ class CertificationV2UploadRepository {
     debugPrint(
       '📤 [CertificationV2] Batch: ${body['clientBatchId'] ?? 'unknown'} · ${((body['items'] as List?)?.length ?? 0)} item(s)',
     );
+    final uploadType = url.endsWith('/uploads/warehouse')
+        ? 'Warehouse'
+        : 'Producer';
+    final encodedBody = jsonEncode(body);
+    debugPrint('📦 [CertificationV2] $uploadType upload payload:');
+    _debugPayload(encodedBody);
+
     final response = await _withSessionRetry(
       token: token,
       userId: userId,
       contentType: 'application/json',
-      request: (headers) => _client.post(
-        Uri.parse(url),
-        headers: headers,
-        body: jsonEncode(body),
-      ),
+      request: (headers) =>
+          _client.post(Uri.parse(url), headers: headers, body: encodedBody),
     );
     return _decode(response, const [200, 202], url);
   }
@@ -104,6 +108,25 @@ class CertificationV2UploadRepository {
     final decoded = jsonDecode(response.body);
     if (decoded is Map<String, dynamic>) return decoded;
     throw const FormatException('Expected certification v2 object response');
+  }
+
+  /// Android truncates a single log entry at a few kilobytes. Emit the encoded
+  /// JSON in numbered, compact chunks so a complete upload payload can be
+  /// copied from the device console during integration testing.
+  void _debugPayload(String payload) {
+    const chunkSize = 800;
+    final chunkCount = (payload.length / chunkSize).ceil();
+    for (
+      var start = 0, index = 1;
+      start < payload.length;
+      start += chunkSize, index++
+    ) {
+      final end = (start + chunkSize).clamp(0, payload.length);
+      debugPrint(
+        '📦 [CertificationV2] Payload chunk $index/$chunkCount: '
+        '${payload.substring(start, end)}',
+      );
+    }
   }
 }
 

@@ -16,8 +16,17 @@ class CertificationV2LocalRepository {
 
   Future<void> saveOperations(List<OfflineOperation> operations) async {
     final database = await _database.database;
+    final existing = await database.query(
+      DbConstants.certificationV2Operations,
+      columns: ['id', 'raw_json'],
+    );
+    final availableIds = operations.map((operation) => operation.id).toSet();
+    final verifiedAt = DateTime.now().toUtc().toIso8601String();
     final batch = database.batch();
     for (final operation in operations) {
+      final raw = operation.toJson()
+        ..['isAvailable'] = true
+        ..['lastVerifiedAt'] = verifiedAt;
       batch.insert(DbConstants.certificationV2Operations, {
         'id': operation.id,
         'code': operation.code,
@@ -25,8 +34,24 @@ class CertificationV2LocalRepository {
         'registration_type': operation.registrationType.name,
         'operation_type': operation.operationType.name,
         'ward_ids_json': jsonEncode(operation.wardIds),
-        'raw_json': jsonEncode(operation.toJson()),
+        'raw_json': jsonEncode(raw),
       }, conflictAlgorithm: ConflictAlgorithm.replace);
+    }
+    // A successful server pull is authoritative. Keep unavailable operations
+    // for their local drafts/history, but prevent them from being selected for
+    // a new registration or treated as uploadable.
+    for (final row in existing) {
+      final id = row['id']?.toString();
+      if (id == null || availableIds.contains(id)) continue;
+      final raw = jsonDecode(row['raw_json'] as String) as Map<String, dynamic>;
+      raw['isAvailable'] = false;
+      raw['lastVerifiedAt'] = verifiedAt;
+      batch.update(
+        DbConstants.certificationV2Operations,
+        {'raw_json': jsonEncode(raw)},
+        where: 'id = ?',
+        whereArgs: [id],
+      );
     }
     await batch.commit(noResult: true);
   }

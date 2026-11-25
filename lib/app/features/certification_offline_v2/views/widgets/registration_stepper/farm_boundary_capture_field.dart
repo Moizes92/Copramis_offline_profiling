@@ -1,5 +1,9 @@
+import 'package:copramis_tool/app/core/config/environment_config.dart';
 import 'package:copramis_tool/app/core/services/file/file_upload_service.dart';
 import 'package:copramis_tool/app/core/themes/app_theme.dart';
+import 'package:copramis_tool/app/features/certification_offline_v2/georoot/capture/georoot_locator_capture.dart';
+import 'package:copramis_tool/app/features/certification_offline_v2/georoot/domain/georoot_boundary_models.dart';
+import 'package:copramis_tool/app/features/certification_offline_v2/georoot/review/georoot_editor_review.dart';
 import 'package:copramis_tool/app/features/grower_registration/views/widgets/farm_boundary_card.dart';
 import 'package:copramis_tool/app/shared/widgets/buttons/shared_button.dart';
 import 'package:copramis_tool/app/shared/widgets/forms/custom_text_field.dart';
@@ -128,6 +132,14 @@ class _FarmBoundarySheetState extends State<_FarmBoundarySheet> {
     () => _manualPoints.add(const BoundaryPoint(latitude: 0, longitude: 0)),
   );
 
+  Future<GeoRootBoundaryCaptureResult?> _reviewGeoRootBoundary(
+    List<BoundaryPoint> points,
+  ) => Navigator.of(context).push<GeoRootBoundaryCaptureResult>(
+    MaterialPageRoute(
+      builder: (_) => GeoRootEditorReviewPage(existingPoints: points),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) => SafeArea(
     top: false,
@@ -180,18 +192,31 @@ class _FarmBoundarySheetState extends State<_FarmBoundarySheet> {
                     child: TabBarView(
                       physics: const NeverScrollableScrollPhysics(),
                       children: [
-                        BoundaryMapCaptureSheet(
-                          existingPoints: _gpsPoints,
-                          showHeader: false,
-                          closeOnSave: false,
-                          onSaved: (points) => Navigator.pop(
-                            context,
-                            FarmBoundaryCaptureValue(
-                              points: points,
-                              method: 'GPS_TRACE',
-                            ),
-                          ),
-                        ),
+                        EnvironmentConfig.farmBoundaryEditor ==
+                                FarmBoundaryEditor.georoot
+                            ? GeoRootLocatorCapture(
+                                existingPoints: _gpsPoints,
+                                onReview: _reviewGeoRootBoundary,
+                                onSaved: (result) => Navigator.pop(
+                                  context,
+                                  FarmBoundaryCaptureValue(
+                                    points: result.points,
+                                    method: 'GPS_TRACE',
+                                  ),
+                                ),
+                              )
+                            : BoundaryMapCaptureSheet(
+                                existingPoints: _gpsPoints,
+                                showHeader: false,
+                                closeOnSave: false,
+                                onSaved: (points) => Navigator.pop(
+                                  context,
+                                  FarmBoundaryCaptureValue(
+                                    points: points,
+                                    method: 'GPS_TRACE',
+                                  ),
+                                ),
+                              ),
                         _ManualContent(
                           points: _manualPoints,
                           document: _surveyDocument,

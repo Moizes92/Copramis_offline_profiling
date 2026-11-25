@@ -52,7 +52,9 @@ class _CertificationOperationSyncSheetState
       final cached = await _localRepository.loadOperations();
       if (!mounted) return;
       setState(() {
-        _operations = cached;
+        _operations = cached
+            .where((operation) => operation.isAvailable)
+            .toList();
         _savedOperationId = savedId;
         _selectedId = _selectedFor(cached, savedId);
       });
@@ -82,16 +84,13 @@ class _CertificationOperationSyncSheetState
       final operations = await _repository.loadOperations();
       final savedId = await _storage.getSelectedCertificationOperationId();
       if (!mounted) return;
-      final byId = {
-        for (final operation in _operations) operation.id: operation,
-        for (final operation in operations) operation.id: operation,
-      };
-      final merged = byId.values.toList()
-        ..sort((left, right) => left.name.compareTo(right.name));
+      final active =
+          operations.where((operation) => operation.isAvailable).toList()
+            ..sort((left, right) => left.name.compareTo(right.name));
       setState(() {
-        _operations = merged;
+        _operations = active;
         _savedOperationId = savedId;
-        _selectedId = _selectedFor(merged, savedId) ?? _selectedId;
+        _selectedId = _selectedFor(active, savedId);
       });
     } on CertificationV2SyncException catch (error) {
       if (mounted && _operations.isEmpty) {

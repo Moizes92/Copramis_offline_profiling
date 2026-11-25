@@ -153,7 +153,9 @@ class _CertificationRegistrationSetupPageState
         payload['partyIdentifiers'] as Map<String, dynamic>? ?? const {};
     _draftId = draft['client_item_id']?.toString();
     _hasAccount = payload['accountStatus'] == 'EXISTS';
-    _hasProfile = payload['partyExists'] == true || identifiers.isNotEmpty;
+    _hasProfile = payload['partyExists'] is bool
+        ? payload['partyExists'] as bool
+        : identifiers.isNotEmpty;
     _hasProfileIdentifier = identifiers.isNotEmpty;
     _username.text = account['username']?.toString() ?? '';
     _accountIdentityType = account['identityType']?.toString() ?? 'NIN';
@@ -563,8 +565,7 @@ class _CertificationRegistrationSetupPageState
                   _farms.any((farm) => farm.farmingPractice == null)
             : _warehouses.isEmpty,
       3 =>
-        (_isProducer && _belongsToAmcos && _amcosId == null) ||
-            _hasRequiredDynamicFieldMissing ||
+        _hasRequiredDynamicFieldMissing ||
             _requiredDocumentFields.any(
               (field) =>
                   field.data['isRequired'] == true &&
@@ -692,7 +693,7 @@ class _CertificationRegistrationSetupPageState
     if (_hasProfile && _hasProfileIdentifier)
       'partyIdentifiers': _partyIdentifiers,
     if (!_hasProfile || !_hasProfileIdentifier) 'party': _newPartyPayload,
-    if (!_hasProfile || !_hasProfileIdentifier) 'partyExists': _hasProfile,
+    'partyExists': _hasProfile,
     if (_isProducer)
       'producer': {
         'totalAreaAcres': _totalAreaAcres,
@@ -704,7 +705,7 @@ class _CertificationRegistrationSetupPageState
           },
         'farms': _farms.map((farm) => farm.toPayload()).toList(),
         'belongsToAmcos': _belongsToAmcos,
-        if (_belongsToAmcos) 'primaryAmcosId': _amcosId,
+        if (_belongsToAmcos && _amcosId != null) 'primaryAmcosId': _amcosId,
       }
     else
       'warehouse': {
