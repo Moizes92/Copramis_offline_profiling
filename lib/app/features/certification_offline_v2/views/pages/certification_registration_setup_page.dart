@@ -637,6 +637,7 @@ class _CertificationRegistrationSetupPageState
     return commonMissing ||
         _fullName.text.trim().isEmpty ||
         _lastName.text.trim().isEmpty ||
+        (!_isProducer && _tinNumber.text.trim().isEmpty) ||
         documentsMissing;
   }
 
@@ -850,6 +851,23 @@ class _CertificationRegistrationSetupPageState
     body: SafeArea(
       child: Column(
         children: [
+          if (widget.draft?['status'] == 'NEEDS_CORRECTION' &&
+              (widget.draft?['error_detail']?.toString().trim().isNotEmpty ?? false))
+            Container(
+              width: double.infinity,
+              margin: const EdgeInsets.fromLTRB(16, 0, 16, 0),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: Colors.red.shade50,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Icon(Icons.info_outline, size: 18, color: Colors.red.shade700),
+                const SizedBox(width: 8),
+                Expanded(child: Text(widget.draft!['error_detail'].toString(),
+                  style: TextStyle(color: Colors.red.shade900, fontSize: 12, height: 1.35))),
+              ]),
+            ),
           const HorizontalStepperWidget(),
           Expanded(
             child: PageView(

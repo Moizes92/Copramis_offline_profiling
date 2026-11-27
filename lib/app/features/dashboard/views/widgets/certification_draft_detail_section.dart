@@ -14,7 +14,26 @@ class CertificationDraftDetailSectionView extends StatelessWidget {
   final CertificationDraftDetailSection section;
 
   @override
-  Widget build(BuildContext context) => Column(
+  Widget build(BuildContext context) {
+    if (section.title == 'Processing message') {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: Colors.red.shade50,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(section.title, style: TextStyle(
+            color: Colors.red.shade800, fontWeight: FontWeight.w700,
+          )),
+          const SizedBox(height: 6),
+          for (final row in section.rows)
+            Text(row.value, style: const TextStyle(fontSize: 13, height: 1.4)),
+        ]),
+      );
+    }
+    return Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       Text(
@@ -54,4 +73,5 @@ class CertificationDraftDetailSectionView extends StatelessWidget {
       ),
     ],
   );
+  }
 }

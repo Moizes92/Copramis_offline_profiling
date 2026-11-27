@@ -32,7 +32,20 @@ class CertificationV2UploadQueue {
       'with ${drafts.length} ready draft(s)',
     );
     final groups = <String, List<Map<String, dynamic>>>{};
+    var corrections = 0;
     for (final draft in drafts) {
+      final payload = draft['payload'] as Map<String, dynamic>;
+      final party = payload['party'];
+      if (draft['registration_type'] == 'WAREHOUSE_OWNER' && party is Map &&
+          (party['tinNumber']?.toString().trim() ?? '').isEmpty) {
+        await _local.updateDraftStatus(
+          draft['client_item_id'] as String,
+          'NEEDS_CORRECTION',
+          errorDetail: 'Add the TIN number to the warehouse owner profile.',
+        );
+        corrections++;
+        continue;
+      }
       final key = '${draft['operation_id']}|${draft['registration_type']}';
       groups.putIfAbsent(key, () => []).add(draft);
     }
@@ -45,6 +58,18 @@ class CertificationV2UploadQueue {
         final response = await _submitGroup(entries);
         submitted += await _applyResponse(entries, response);
       } on CertificationV2UploadException catch (error) {
+        if (error.statusCode == 400) {
+          final message = _safeMessage(error.body) ?? 'Review the registration details and correct any errors.';
+          for (final draft in entries) {
+            await _local.updateDraftStatus(
+              draft['client_item_id'] as String,
+              'NEEDS_CORRECTION',
+              errorDetail: 'The batch was rejected; check which registration needs correction. $message',
+            );
+          }
+          corrections += entries.length;
+          continue;
+        }
         if (error.statusCode == 409) {
           final message =
               _safeMessage(error.body) ??
@@ -81,13 +106,14 @@ class CertificationV2UploadQueue {
         }
       }
     }
-    if (failed > 0 || blocked > 0) {
+    if (failed > 0 || blocked > 0 || corrections > 0) {
       notifyCertificationDraftStatusChanged();
     }
     return CertificationV2QueueResult(
       submitted: submitted,
       failed: failed,
       blocked: blocked,
+      corrections: corrections,
       message: blockedMessage,
     );
   }
@@ -274,10 +300,12 @@ class CertificationV2QueueResult {
     this.submitted = 0,
     this.failed = 0,
     this.blocked = 0,
+    this.corrections = 0,
     this.message,
   });
   final int submitted;
   final int failed;
   final int blocked;
+  final int corrections;
   final String? message;
 }

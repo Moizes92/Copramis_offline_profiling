@@ -216,7 +216,8 @@ class RegistrationProfileStep extends StatelessWidget {
           const SizedBox(height: 14),
           CustomTextField(
             controller: tinNumber,
-            labelText: 'TIN number (optional)',
+            labelText: requireTin ? 'TIN number' : 'TIN number (optional)',
+            validator: requireTin ? _required('TIN number') : null,
             validationTrigger: validationTrigger,
           ),
         ],

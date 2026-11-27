@@ -36,7 +36,8 @@ class CertificationDraftCard extends StatelessWidget {
     );
     final isDraft = draft['status'] == 'DRAFT';
     final isReady = draft['status'] == 'READY_TO_SYNC';
-    final isRejected = draft['status'] == 'REJECTED';
+    final isRejected = draft['status'] == 'REJECTED' ||
+        draft['status'] == 'NEEDS_CORRECTION';
     final phone =
         party?['phoneNumber']?.toString() ??
         account?['phone']?.toString() ??
@@ -85,6 +86,55 @@ class CertificationDraftCard extends StatelessWidget {
                     icon: Icons.visibility_outlined,
                     onTap: onView,
                   ),
+                  if (draft['status'] == 'NEEDS_CORRECTION' &&
+                      (draft['error_detail']?.toString().trim().isNotEmpty ?? false))
+                    StockMenuAction(
+                      label: 'View correction message',
+                      icon: Icons.info_outline,
+                      onTap: () {
+                        final box = context.findRenderObject() as RenderBox;
+                        final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
+                        final origin = box.localToGlobal(Offset.zero, ancestor: overlay);
+                        showMenu<void>(
+                          context: context,
+                          position: RelativeRect.fromRect(
+                            Rect.fromLTWH(origin.dx, origin.dy + box.size.height, box.size.width, 0),
+                            Offset.zero & overlay.size,
+                          ),
+                          color: Colors.red.shade50,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          items: [
+                            PopupMenuItem<void>(
+                              enabled: false,
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(maxWidth: 280, maxHeight: 180),
+                                child: SingleChildScrollView(
+                                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                    Row(children: [
+                                      Expanded(child: Text('Correction message', style: TextStyle(
+                                        color: Colors.red.shade800, fontWeight: FontWeight.w700,
+                                      ))),
+                                      IconButton(
+                                        icon: const Icon(Icons.close, size: 18),
+                                        tooltip: 'Close',
+                                        visualDensity: VisualDensity.compact,
+                                        padding: EdgeInsets.zero,
+                                        constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                                        onPressed: () => Navigator.of(context).pop(),
+                                      ),
+                                    ]),
+                                    const SizedBox(height: 6),
+                                    Text(draft['error_detail'].toString(), style: const TextStyle(
+                                      color: Colors.black87, fontSize: 13, height: 1.4,
+                                    )),
+                                  ]),
+                                ),
+                              ),
+                            ),
+                          ],
+                        );
+                      },
+                    ),
                   if (isDraft || isReady || isRejected)
                     StockMenuAction(
                       label: isDraft

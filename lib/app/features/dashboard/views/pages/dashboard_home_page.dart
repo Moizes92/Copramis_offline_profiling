@@ -156,7 +156,8 @@ class _DashboardHomePageState extends ConsumerState<DashboardHomePage> {
         canEdit:
             status == 'DRAFT' ||
             status == 'READY_TO_SYNC' ||
-            status == 'REJECTED',
+            status == 'REJECTED' ||
+            status == 'NEEDS_CORRECTION',
       ),
     );
     if (edit == true && mounted) await _continueDraft(draft);
