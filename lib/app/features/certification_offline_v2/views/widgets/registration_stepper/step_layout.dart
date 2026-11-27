@@ -32,12 +32,14 @@ class RegistrationStepBody extends StatelessWidget {
     required this.child,
     this.titleAlignment = TextAlign.center,
     this.titleFontSize = 24,
+    this.showHeading = true,
   });
   final String title;
   final String subtitle;
   final Widget child;
   final TextAlign titleAlignment;
   final double titleFontSize;
+  final bool showHeading;
 
   @override
   Widget build(BuildContext context) => Listener(
@@ -52,6 +54,7 @@ class RegistrationStepBody extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(28, 20, 28, 28),
           sliver: SliverList(
             delegate: SliverChildListDelegate.fixed([
+              if (showHeading) ...[
               Text(
                 title,
                 textAlign: titleAlignment,
@@ -70,6 +73,7 @@ class RegistrationStepBody extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 24),
+              ],
               child,
             ]),
           ),

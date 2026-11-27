@@ -87,7 +87,7 @@ class _CertificationRegistrationSetupPageState
   bool _showDetailsErrors = false;
   int _detailsValidationTrigger = 0;
   String _identityType = 'NIDA';
-  String _accountIdentityType = 'NIN';
+  String? _accountIdentityType;
   String _partyType = 'INDIVIDUAL';
   String? _accountSex;
   String? _accountAgeGroup;
@@ -126,7 +126,7 @@ class _CertificationRegistrationSetupPageState
         const StepData(label: 'Account', stepNumber: 1),
         const StepData(label: 'Business profile', stepNumber: 2),
         StepData(label: _isProducer ? 'Farm' : 'Warehouse', stepNumber: 3),
-        const StepData(label: 'Details', stepNumber: 4),
+        StepData(label: _isProducer ? 'Details' : 'Review', stepNumber: 4),
       ]);
     });
     final references = widget.references;
@@ -158,7 +158,7 @@ class _CertificationRegistrationSetupPageState
         : identifiers.isNotEmpty;
     _hasProfileIdentifier = identifiers.isNotEmpty;
     _username.text = account['username']?.toString() ?? '';
-    _accountIdentityType = account['identityType']?.toString() ?? 'NIN';
+    _accountIdentityType = account['identityType']?.toString();
     _accountIdentityValue.text = account['identityValue']?.toString() ?? '';
     _accountFirstName.text = account['firstName']?.toString() ?? '';
     _accountMiddleName.text = account['middleName']?.toString() ?? '';
@@ -487,7 +487,11 @@ class _CertificationRegistrationSetupPageState
         return RegistrationReferenceOption(
           id: activity['id'].toString(),
           label: '$domainName · ${activity['name'] ?? 'Activity'}',
-          data: {'domainId': domain['domainId']},
+          data: {
+            'domainId': domain['domainId'],
+            'domainName': domainName,
+            'activityName': activity['name']?.toString() ?? 'Activity',
+          },
         );
       });
     }).toList();
@@ -552,6 +556,8 @@ class _CertificationRegistrationSetupPageState
             : _accountFirstName.text.trim().isEmpty ||
                   _accountLastName.text.trim().isEmpty ||
                   CertificationV2Phone.validate(_accountPhone.text) != null ||
+                  (_accountIdentityValue.text.trim().isNotEmpty &&
+                      _accountIdentityType == null) ||
                   _accountSex == null ||
                   _accountAgeGroup == null,
       1 =>
@@ -631,7 +637,6 @@ class _CertificationRegistrationSetupPageState
     return commonMissing ||
         _fullName.text.trim().isEmpty ||
         _lastName.text.trim().isEmpty ||
-        (!_isProducer && _tinNumber.text.trim().isEmpty) ||
         documentsMissing;
   }
 
@@ -754,7 +759,7 @@ class _CertificationRegistrationSetupPageState
       ),
     'physicalAddress': _profileAddress.text.trim(),
     ..._profileLocation,
-    if (_partyType == 'COMPANY' || !_isProducer)
+    if (_tinNumber.text.trim().isNotEmpty)
       'tinNumber': _tinNumber.text.trim(),
     if (_partyType == 'INDIVIDUAL' && _ninNumber.text.trim().isNotEmpty)
       'nin': _ninNumber.text.trim(),

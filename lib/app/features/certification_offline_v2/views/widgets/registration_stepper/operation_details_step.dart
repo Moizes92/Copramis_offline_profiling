@@ -57,6 +57,7 @@ class RegistrationOperationDetailsStep extends StatelessWidget {
   Widget build(BuildContext context) => RegistrationStepBody(
     title: 'Operation details',
     subtitle: 'Complete the fields configured for $operationName.',
+    showHeading: isProducer,
     child: Column(
       children: [
         if (isProducer && amcos.isNotEmpty) ...[
@@ -150,11 +151,13 @@ class _WarehouseReviewSection extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      const Text(
-        'Captured warehouses',
-        style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+      const Center(
+        child: Text(
+          'Captured warehouses',
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+        ),
       ),
-      const SizedBox(height: 8),
+      const SizedBox(height: 12),
       for (var index = 0; index < warehouses.length; index++)
         Card(
           margin: const EdgeInsets.only(bottom: 10),

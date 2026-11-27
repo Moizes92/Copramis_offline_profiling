@@ -86,6 +86,14 @@ class CertificationV2LocalRepository {
 
   Future<bool> isOperationReady(String operationId) async {
     final database = await _database.database;
+    final operations = await database.query(
+      DbConstants.certificationV2Operations,
+      columns: ['registration_type'],
+      where: 'id = ?',
+      whereArgs: [operationId],
+      limit: 1,
+    );
+    if (operations.isEmpty) return false;
     final rows = await database.query(
       DbConstants.certificationV2ReferenceData,
       columns: ['kind'],
@@ -93,13 +101,17 @@ class CertificationV2LocalRepository {
       whereArgs: [operationId],
     );
     final kinds = rows.map((row) => row['kind']).toSet();
-    return const {
+    final requiredKinds = <String>{
       'field-specs',
       'crops',
       'locations',
       'amcos',
       'documents',
-    }.every(kinds.contains);
+      if (operations.single['registration_type'] ==
+          OfflineRegistrationType.warehouseOwner.name)
+        'warehouse-activities',
+    };
+    return requiredKinds.every(kinds.contains);
   }
 
   Future<dynamic> loadReferenceData({

@@ -40,6 +40,7 @@ class _WarehouseStepState extends State<WarehouseStep>
   String? _wardId;
   String? _villageId;
   String? _ownershipType;
+  String? _domainId;
   String? _activityId;
   bool _registeredWithOtherAuthority = false;
   double? _latitude;
@@ -124,6 +125,7 @@ class _WarehouseStepState extends State<WarehouseStep>
     _wardId = null;
     _villageId = null;
     _ownershipType = null;
+    _domainId = null;
     _activityId = null;
     _registeredWithOtherAuthority = false;
     _latitude = null;
@@ -237,14 +239,41 @@ class _WarehouseStepState extends State<WarehouseStep>
           ),
           const SizedBox(height: 14),
           StandardDropdownMenu(
-            key: ValueKey('warehouse_activity_$_activityId'),
+            key: ValueKey('warehouse_domain_$_domainId'),
+            initialSelection: _domainId,
+            label: 'Domain',
+            hintText: 'Select domain',
+            options: {
+              for (final activity in widget.activities)
+                if (activity.data['domainId'] != null)
+                  activity.data['domainId'].toString():
+                      activity.data['domainName']?.toString() ?? 'Warehouse',
+            }.entries.map((domain) => DropdownOption(
+              value: domain.key,
+              label: domain.value,
+            )).toList(),
+            onSelected: (value) => setState(() {
+              _domainId = value;
+              _activityId = null;
+            }),
+            errorText: _shouldShowErrors && _domainId == null
+                ? 'Select the domain.'
+                : null,
+          ),
+          const SizedBox(height: 14),
+          StandardDropdownMenu(
+            key: ValueKey('warehouse_activity_${_domainId}_$_activityId'),
             initialSelection: _activityId,
             label: 'Warehouse activity',
             hintText: 'Select activity',
+            enabled: _domainId != null,
             options: widget.activities
+                .where((activity) => activity.data['domainId']?.toString() == _domainId)
                 .map(
-                  (activity) =>
-                      DropdownOption(value: activity.id, label: activity.label),
+                  (activity) => DropdownOption(
+                    value: activity.id,
+                    label: activity.data['activityName']?.toString() ?? activity.label,
+                  ),
                 )
                 .toList(),
             onSelected: (value) => setState(() => _activityId = value),

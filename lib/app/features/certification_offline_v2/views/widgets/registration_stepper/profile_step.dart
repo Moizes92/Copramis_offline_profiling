@@ -213,15 +213,12 @@ class RegistrationProfileStep extends StatelessWidget {
             labelText: 'NIDA number (optional)',
             validationTrigger: validationTrigger,
           ),
-          if (requireTin) ...[
-            const SizedBox(height: 14),
-            CustomTextField(
-              controller: tinNumber,
-              labelText: 'TIN number',
-              validator: _required('TIN number'),
-              validationTrigger: validationTrigger,
-            ),
-          ],
+          const SizedBox(height: 14),
+          CustomTextField(
+            controller: tinNumber,
+            labelText: 'TIN number (optional)',
+            validationTrigger: validationTrigger,
+          ),
         ],
         const SizedBox(height: 14),
         CustomTextField(
