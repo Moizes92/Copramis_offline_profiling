@@ -73,11 +73,7 @@ class _CertificationOperationSyncSheetState
   }
 
   String? _selectedFor(List<OfflineOperation> operations, String? savedId) =>
-      operations.any((item) => item.id == savedId)
-      ? savedId
-      : operations.length == 1
-      ? operations.single.id
-      : null;
+      operations.any((item) => item.id == savedId) ? savedId : null;
 
   Future<void> _refreshAssignments() async {
     try {
