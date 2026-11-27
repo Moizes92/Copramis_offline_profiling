@@ -287,13 +287,14 @@ class RegistrationProfileStep extends StatelessWidget {
               .toList(),
           onSelected: onVillageChanged,
         ),
-        if (isCompany && requirements.isNotEmpty) ...[
+        if (requirements.isNotEmpty) ...[
           const SizedBox(height: 24),
           PartyDocumentsSection(
             requirements: requirements,
             files: documentFiles,
             onChanged: onDocumentsChanged,
             showErrors: showErrors,
+            validationTrigger: validationTrigger,
           ),
         ],
       ],

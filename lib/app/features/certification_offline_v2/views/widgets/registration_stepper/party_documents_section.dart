@@ -11,12 +11,14 @@ class PartyDocumentsSection extends StatelessWidget {
     required this.files,
     required this.onChanged,
     this.showErrors = false,
+    this.validationTrigger = 0,
   });
 
   final List<PartyDocumentRequirement> requirements;
   final Map<String, FileUploadResult?> files;
   final ValueChanged<Map<String, FileUploadResult?>> onChanged;
   final bool showErrors;
+  final int validationTrigger;
 
   @override
   Widget build(BuildContext context) {
@@ -32,13 +34,15 @@ class PartyDocumentsSection extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         const Text(
-          'Attach the documents required for this  company profile.',
+          'Attach the documents required for this profile.',
           style: TextStyle(fontSize: 13, color: Colors.black54),
           textAlign: TextAlign.center,
         ),
         const SizedBox(height: 16),
         for (final requirement in requirements) ...[
           ShakeWidget(
+            key: ValueKey(requirement.code),
+            shakeTrigger: validationTrigger,
             errorText:
                 showErrors &&
                     requirement.required &&
