@@ -6,6 +6,7 @@ import 'dart:io';
 import 'dart:convert';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
+import 'package:copramis_tool/app/core/utils/validators/file_size_validator.dart';
 
 /// Result of file upload operation
 class FileUploadResult {
@@ -98,14 +99,13 @@ class FileUploadService {
       // Get file size
       final fileSize = await file.length();
 
-      // Check file size limit
-      if (maxFileSizeBytes != null && fileSize > maxFileSizeBytes) {
-        final maxSizeMb = (maxFileSizeBytes / (1024 * 1024)).toStringAsFixed(1);
-        final actualSizeMb = (fileSize / (1024 * 1024)).toStringAsFixed(1);
-        throw Exception(
-          'File size ($actualSizeMb MB) exceeds maximum allowed size ($maxSizeMb MB)',
-        );
-      }
+      // Apply the global limit even when the caller does not specify one.
+      final effectiveMax =
+          maxFileSizeBytes != null && maxFileSizeBytes < kMaxFileSizeBytes
+          ? maxFileSizeBytes
+          : kMaxFileSizeBytes;
+      final sizeError = validateFileSize(fileSize, maxBytes: effectiveMax);
+      if (sizeError != null) throw Exception(sizeError);
 
       // Read file bytes
       final bytes = await file.readAsBytes();

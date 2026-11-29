@@ -17,6 +17,7 @@ class ProducerFarmDraft {
     this.boundaryPoints = const [],
     this.boundaryCaptureMethod,
     this.surveyDocument,
+    this.farmPhoto,
   });
 
   final String name;
@@ -33,6 +34,7 @@ class ProducerFarmDraft {
   final List<Map<String, double>> boundaryPoints;
   final String? boundaryCaptureMethod;
   final FileUploadResult? surveyDocument;
+  final FileUploadResult? farmPhoto;
 
   Map<String, dynamic> toPayload() => {
     'changeAction': 'ADD',
@@ -65,6 +67,12 @@ class ProducerFarmDraft {
         'documentName': surveyDocument!.fileName,
         'documentMimeType': surveyDocument!.mimeType,
         'documentBase64': surveyDocument!.base64String,
+      },
+    if (farmPhoto != null)
+      'farmPhoto': {
+        'documentName': farmPhoto!.fileName,
+        'documentMimeType': farmPhoto!.mimeType,
+        'documentBase64': farmPhoto!.base64String,
       },
     'landTenureCode': landTenureCode,
     if (landTenureCode == 'OTHER' && landTenureOther != null)

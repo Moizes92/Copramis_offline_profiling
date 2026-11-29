@@ -6,6 +6,7 @@ import 'package:copramis_tool/app/features/certification_offline_v2/views/widget
 import 'package:copramis_tool/app/features/certification_offline_v2/views/widgets/registration_stepper/reference_option.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/views/widgets/registration_stepper/step_layout.dart';
 import 'package:copramis_tool/app/shared/widgets/forms/farmer_photo_capture_field.dart';
+import 'package:copramis_tool/app/shared/widgets/forms/shake_widget.dart';
 import 'package:flutter/material.dart';
 
 class RegistrationOperationDetailsStep extends StatelessWidget {
@@ -86,12 +87,24 @@ class RegistrationOperationDetailsStep extends StatelessWidget {
           ],
         ],
         if (isProducer) ...[
-          FarmerPhotoCaptureField(
-            labelText: 'Producer photo',
-            helpText: 'Optional photo of the producer for this registration.',
-            initialFile: producerPhoto,
-            onFileChanged: onProducerPhotoChanged,
+          ShakeWidget(
+            shakeTrigger: validationTrigger,
+            errorText: showErrors && producerPhoto == null
+                ? 'Add a producer photo.'
+                : null,
+            child: FarmerPhotoCaptureField(
+              labelText: 'Producer photo',
+              required: true,
+              initialFile: producerPhoto,
+              onFileChanged: onProducerPhotoChanged,
+            ),
           ),
+          if (showErrors && producerPhoto == null)
+            const Padding(
+              padding: EdgeInsets.only(top: 6),
+              child: Text('Add a producer photo.',
+                  style: TextStyle(color: Colors.red, fontSize: 12)),
+            ),
           const SizedBox(height: 20),
         ],
         if (!isProducer && warehouses.isNotEmpty) ...[

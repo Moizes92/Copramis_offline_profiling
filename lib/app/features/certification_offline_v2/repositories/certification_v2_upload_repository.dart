@@ -53,7 +53,7 @@ class CertificationV2UploadRepository {
         : 'Producer';
     final encodedBody = jsonEncode(body);
     debugPrint('📦 [CertificationV2] $uploadType upload payload:');
-    _debugPayload(encodedBody);
+    _debugPayload(jsonEncode(_shortenFileContent(body)));
 
     final response = await _withSessionRetry(
       token: token,
@@ -110,9 +110,23 @@ class CertificationV2UploadRepository {
     throw const FormatException('Expected certification v2 object response');
   }
 
-  /// Android truncates a single log entry at a few kilobytes. Emit the encoded
-  /// JSON in numbered, compact chunks so a complete upload payload can be
-  /// copied from the device console during integration testing.
+  /// Shorten encoded file content in a separate logging copy, including files
+  /// nested inside farms, attributes and documents. The request stays intact.
+  Object? _shortenFileContent(Object? value, [String? key]) {
+    if (value is String && key != null &&
+        key.toLowerCase().contains('base64')) {
+      return value.length > 5 ? '${value.substring(0, 5)}… [truncated]' : value;
+    }
+    if (value is Map) {
+      return value.map((k, v) => MapEntry(k, _shortenFileContent(v, k.toString())));
+    }
+    if (value is List) {
+      return value.map((item) => _shortenFileContent(item)).toList();
+    }
+    return value;
+  }
+
+  /// Keep each log entry small enough to avoid platform truncation.
   void _debugPayload(String payload) {
     const chunkSize = 800;
     final chunkCount = (payload.length / chunkSize).ceil();

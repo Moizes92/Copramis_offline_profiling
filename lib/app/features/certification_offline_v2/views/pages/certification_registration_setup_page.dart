@@ -301,6 +301,7 @@ class _CertificationRegistrationSetupPageState
       boundaryPoints: _boundaryPoints(location),
       boundaryCaptureMethod: farm['boundaryCaptureMethod']?.toString(),
       surveyDocument: _fileFromDocument(farm['surveyDocument']),
+      farmPhoto: _fileFromDocument(farm['farmPhoto']),
     );
   }
 
@@ -571,7 +572,8 @@ class _CertificationRegistrationSetupPageState
                   _farms.any((farm) => farm.farmingPractice == null)
             : _warehouses.isEmpty,
       3 =>
-        _hasRequiredDynamicFieldMissing ||
+        (_isProducer && _producerPhoto == null) ||
+            _hasRequiredDynamicFieldMissing ||
             _requiredDocumentFields.any(
               (field) =>
                   field.data['isRequired'] == true &&

@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:copramis_tool/app/core/utils/validators/file_size_validator.dart';
 import 'package:copramis_tool/app/shared/widgets/forms/standard_dropdown_menu.dart';
 import '../../../../core/themes/app_theme.dart';
 import '../../models/farm_dropdown_options.dart';
@@ -44,6 +45,15 @@ class _FarmAttachmentFieldState extends State<FarmAttachmentField> {
       );
       if (result != null && result.files.isNotEmpty && mounted) {
         final file = File(result.files.first.path!);
+        final sizeError = validateFileSize(await file.length());
+        if (sizeError != null) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text(sizeError), backgroundColor: Colors.red),
+            );
+          }
+          return;
+        }
         final bytes = await file.readAsBytes();
         final base64Content = base64Encode(bytes);
         setState(() => _pickedFile = file);

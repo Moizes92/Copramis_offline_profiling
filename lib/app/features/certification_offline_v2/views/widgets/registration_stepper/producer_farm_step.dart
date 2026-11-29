@@ -7,6 +7,7 @@ import 'package:copramis_tool/app/features/certification_offline_v2/views/widget
 import 'package:copramis_tool/app/features/grower_registration/views/widgets/farm_boundary_card.dart';
 import 'package:copramis_tool/app/shared/widgets/buttons/shared_button.dart';
 import 'package:copramis_tool/app/shared/widgets/forms/custom_text_field.dart';
+import 'package:copramis_tool/app/shared/widgets/forms/farmer_photo_capture_field.dart';
 import 'package:copramis_tool/app/shared/widgets/forms/multi_select_dropdown_field.dart';
 import 'package:copramis_tool/app/shared/widgets/forms/shake_widget.dart';
 import 'package:copramis_tool/app/shared/widgets/forms/standard_dropdown_menu.dart';
@@ -53,6 +54,8 @@ class _ProducerFarmStepState extends State<ProducerFarmStep>
   List<BoundaryPoint> _boundary = [];
   String? _boundaryCaptureMethod;
   FileUploadResult? _surveyDocument;
+  FileUploadResult? _farmPhoto;
+  int _photoFieldVersion = 0;
   bool _showErrors = false;
   int _farmValidationTrigger = 0;
 
@@ -84,6 +87,8 @@ class _ProducerFarmStepState extends State<ProducerFarmStep>
         _cropIds.isEmpty ||
         _landTenure == null ||
         _farmingPractice == null ||
+        _farmPhoto == null ||
+        _boundary.length < 3 ||
         (_boundaryCaptureMethod == 'MANUAL_ENTRY' && _surveyDocument == null) ||
         (cultivated != null && cultivated > area) ||
         (_landTenure == 'OTHER' && _landTenureOther.text.trim().isEmpty);
@@ -114,6 +119,7 @@ class _ProducerFarmStepState extends State<ProducerFarmStep>
       ],
       boundaryCaptureMethod: _boundaryCaptureMethod,
       surveyDocument: _surveyDocument,
+      farmPhoto: _farmPhoto,
     );
     widget.onChanged([...widget.farms, farm]);
     _reset();
@@ -143,6 +149,8 @@ class _ProducerFarmStepState extends State<ProducerFarmStep>
     _boundary = [];
     _boundaryCaptureMethod = null;
     _surveyDocument = null;
+    _farmPhoto = null;
+    _photoFieldVersion++;
     _showErrors = false;
   });
 
@@ -300,12 +308,14 @@ class _ProducerFarmStepState extends State<ProducerFarmStep>
           ),
           const SizedBox(height: 18),
           ShakeWidget(
-            errorText:
-                _shouldShowErrors &&
-                    _boundaryCaptureMethod == 'MANUAL_ENTRY' &&
-                    _surveyDocument == null
-                ? 'Attach evidence for the manual boundary.'
-                : null,
+            shakeTrigger: _validationTrigger,
+            errorText: _shouldShowErrors && _boundary.length < 3
+                ? 'Capture at least three farm boundary corners.'
+                : _shouldShowErrors &&
+                        _boundaryCaptureMethod == 'MANUAL_ENTRY' &&
+                        _surveyDocument == null
+                    ? 'Attach evidence for the manual boundary.'
+                    : null,
             child: FarmBoundaryCaptureField(
               value: FarmBoundaryCaptureValue(
                 points: _boundary,
@@ -319,6 +329,39 @@ class _ProducerFarmStepState extends State<ProducerFarmStep>
               }),
             ),
           ),
+          if (_shouldShowErrors && _boundary.length < 3)
+            const Padding(
+              padding: EdgeInsets.only(top: 6),
+              child: Text('Capture at least three farm boundary corners.',
+                  style: TextStyle(color: Colors.red, fontSize: 12)),
+            )
+          else if (_shouldShowErrors &&
+              _boundaryCaptureMethod == 'MANUAL_ENTRY' &&
+              _surveyDocument == null)
+            const Padding(
+              padding: EdgeInsets.only(top: 6),
+              child: Text('Attach evidence for the manual boundary.',
+                  style: TextStyle(color: Colors.red, fontSize: 12)),
+            ),
+          const SizedBox(height: 12),
+          ShakeWidget(
+            shakeTrigger: _validationTrigger,
+            errorText: _shouldShowErrors && _farmPhoto == null
+                ? 'Add a farm photo.' : null,
+            child: FarmerPhotoCaptureField(
+              key: ValueKey('farm-photo-$_photoFieldVersion'),
+              labelText: 'Farm photo',
+              required: true,
+              initialFile: _farmPhoto,
+              onFileChanged: (photo) => setState(() => _farmPhoto = photo),
+            ),
+          ),
+          if (_shouldShowErrors && _farmPhoto == null)
+            const Padding(
+              padding: EdgeInsets.only(top: 6),
+              child: Text('Add a farm photo.',
+                  style: TextStyle(color: Colors.red, fontSize: 12)),
+            ),
           const SizedBox(height: 12),
           SharedButton(
             onPressed: _addFarm,
