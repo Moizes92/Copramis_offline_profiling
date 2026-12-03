@@ -115,7 +115,7 @@ class _DraftDetails extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _Header(name: name, status: status, canEdit: canEdit),
+            _Header(name: name, status: storedStatus, canEdit: canEdit),
             const SizedBox(height: 20),
             Flexible(
               child: ListView.separated(
