@@ -1,4 +1,3 @@
-import 'package:copramis_tool/app/core/config/environment_config.dart';
 import 'package:copramis_tool/app/core/themes/app_theme.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/models/offline_operation.dart';
 import 'package:flutter/material.dart';
@@ -8,35 +7,22 @@ class DashboardListHeader extends StatelessWidget {
     required this.operation,
     required this.loadingDrafts,
     required this.draftCount,
-    required this.hasService,
-    required this.subjectPlural,
-    required this.legacyCount,
     super.key,
   });
 
   final OfflineOperation? operation;
   final bool loadingDrafts;
   final int draftCount;
-  final bool hasService;
-  final String? subjectPlural;
-  final int? legacyCount;
 
   @override
   Widget build(BuildContext context) {
-    if (EnvironmentConfig.isPortalRealm) {
-      final isWarehouse =
-          operation?.registrationType == OfflineRegistrationType.warehouseOwner;
-      return _Header(
-        title: isWarehouse
-            ? 'Registered Warehouse Owners'
-            : 'Registered Producers',
-        total: loadingDrafts ? null : '$draftCount total',
-      );
-    }
-    if (!hasService) return const SizedBox.shrink();
+    final isWarehouse =
+        operation?.registrationType == OfflineRegistrationType.warehouseOwner;
     return _Header(
-      title: 'Registered $subjectPlural',
-      total: legacyCount == null ? null : '$legacyCount total',
+      title: isWarehouse
+          ? 'Registered Warehouse Owners'
+          : 'Registered Producers',
+      total: loadingDrafts ? null : '$draftCount total',
     );
   }
 }

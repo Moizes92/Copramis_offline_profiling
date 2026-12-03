@@ -42,8 +42,9 @@ class StockSyncManager {
       );
       return StockSyncResult(
         success: true,
-        message:
-            'Pulled $eventCount stock event(s) and ${bbtGrowers.length} BBT grower(s)',
+        message: bbtGrowers.isEmpty
+            ? 'Pulled $eventCount stock event(s), but no growers were returned. Ask your administrator to check your ward assignments in User Management and confirm growers are available in those wards, then pull data again.'
+            : 'Pulled $eventCount stock event(s) and ${bbtGrowers.length} BBT grower(s)',
         successCount: eventCount,
       );
     } catch (e) {

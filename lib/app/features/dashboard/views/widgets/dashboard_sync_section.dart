@@ -1,7 +1,5 @@
 import 'dart:async';
 import 'dart:ui';
-import 'package:copramis_tool/app/core/config/environment_config.dart';
-import 'package:copramis_tool/app/core/services/storage/secure_storage_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:copramis_tool/app/core/services/sync/push_sync_manager.dart'
@@ -9,20 +7,9 @@ import 'package:copramis_tool/app/core/services/sync/push_sync_manager.dart'
 import 'package:copramis_tool/app/core/themes/app_theme.dart';
 import 'package:copramis_tool/app/core/themes/app_colors.dart';
 import 'package:copramis_tool/app/core/providers/sync_providers.dart';
-import 'package:copramis_tool/app/core/providers/data_providers.dart'
-    as core_data;
-import 'package:copramis_tool/app/features/dashboard/providers/dashboard_providers.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/providers/certification_v2_upload_providers.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/repositories/certification_v2_upload_queue.dart';
-import 'package:copramis_tool/app/features/grower_registration/providers/registration_data_providers.dart';
-import 'package:copramis_tool/app/core/services/navigation/error_lock_guard.dart';
-import 'package:copramis_tool/app/features/error_resolution/providers/error_resolution_providers.dart';
 import 'package:copramis_tool/app/shared/widgets/buttons/shared_button.dart';
-import 'package:copramis_tool/app/shared/widgets/modals/failed_sync_bottom_sheet.dart';
-import 'package:copramis_tool/app/shared/widgets/modals/success_sync_bottom_sheet.dart';
-import 'package:copramis_tool/app/shared/widgets/modals/access_denied_bottom_sheet.dart';
-import 'package:copramis_tool/app/core/services/navigation/app_router.dart';
-import 'package:go_router/go_router.dart';
 
 /// Dashboard Sync Section - Connected to sync functionality
 class DashboardSyncSection extends ConsumerStatefulWidget {
@@ -96,13 +83,10 @@ class _DashboardSyncSectionState extends ConsumerState<DashboardSyncSection>
   Widget build(BuildContext context) {
     final hasInternet = widget.hasInternet;
     final syncState = ref.watch(syncStateProvider);
-    final pendingAsync = ref.watch(pendingCountProvider);
     final v2ReadyAsync = ref.watch(
       certificationV2ReadyDraftCountProvider(widget.operationId),
     );
-    final pendingCount = EnvironmentConfig.isPortalRealm
-        ? v2ReadyAsync.value ?? 0
-        : (pendingAsync.value ?? 0) + (v2ReadyAsync.value ?? 0);
+    final pendingCount = v2ReadyAsync.value ?? 0;
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -220,8 +204,15 @@ class _DashboardSyncSectionState extends ConsumerState<DashboardSyncSection>
     int pendingCount,
   ) {
     final canPull =
-        hasInternet && !syncState.isSyncing && !_pullingCertificationData;
-    final canPush = hasInternet && !syncState.isSyncing && pendingCount > 0;
+        hasInternet &&
+        !syncState.isSyncing &&
+        !_pullingCertificationData &&
+        widget.onPullCertificationData != null;
+    final canPush =
+        hasInternet &&
+        !syncState.isSyncing &&
+        !_pullingCertificationData &&
+        pendingCount > 0;
 
     return Row(
       children: [
@@ -279,76 +270,13 @@ class _DashboardSyncSectionState extends ConsumerState<DashboardSyncSection>
   }
 
   Future<void> _handlePullData(BuildContext context, WidgetRef ref) async {
-    if (EnvironmentConfig.isPortalRealm &&
-        widget.onPullCertificationData != null) {
-      setState(() => _pullingCertificationData = true);
-      try {
-        await widget.onPullCertificationData!();
-      } finally {
-        if (mounted) setState(() => _pullingCertificationData = false);
-      }
-      return;
-    }
-    final syncManager = ref.read(syncManagerProvider);
-    final notifier = ref.read(syncStateProvider.notifier);
-
-    notifier.startSync('Starting sync...');
-
-    syncManager.progressStream.listen((progress) {
-      notifier.updateProgress(progress.message, progress.percent);
-    });
-
-    final result = await syncManager.pullData();
-    notifier.endSync(message: result.message, error: result.error);
-    ref.invalidate(pendingCountProvider);
-    ref.invalidate(registeredGrowersProvider);
-    ref.invalidate(totalGrowersCountProvider);
-    ref.invalidate(syncedGrowersCountProvider);
-
-    // Invalidate registration form data so freshly-synced data is visible
-    // without requiring a hot restart
-    ref.invalidate(wardsProvider);
-    ref.invalidate(villagesByWardProvider); // â† was missing: villages by ward
-    ref.invalidate(
-      locationByIdProvider,
-    ); // â† was missing: cached location lookups
-    ref.invalidate(serviceFieldsProvider);
-    ref.invalidate(requiredDocumentsProvider);
-    ref.invalidate(core_data.wardsProvider);
-    ref.invalidate(core_data.villagesByWardProvider); // â† was missing (core)
-    ref.invalidate(core_data.serviceFieldsProvider);
-    ref.invalidate(core_data.activeServiceProvider);
-    ref.invalidate(core_data.requiredDocumentsProvider);
-    ref.invalidate(core_data.allVillagesProvider);
-    ref.invalidate(core_data.allRequiredDocumentsProvider);
-    ref.invalidate(core_data.cropsProvider); // â† was missing: crops list
-
-    if (context.mounted) {
-      if (result.isEligibilityDenied) {
-        await showAccessDeniedBottomSheet(
-          context,
-          message:
-              result.error ??
-              'You are not eligible to sync Grower / Premise data.',
-        );
-        return;
-      }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            result.success
-                ? result.message ?? 'Sync complete'
-                : result.error ?? 'Sync failed',
-          ),
-          backgroundColor: result.success
-              ? AppColors.success
-              : AppColors.destructive,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-        ),
-      );
+    final pull = widget.onPullCertificationData;
+    if (pull == null) return;
+    setState(() => _pullingCertificationData = true);
+    try {
+      await pull();
+    } finally {
+      if (mounted) setState(() => _pullingCertificationData = false);
     }
   }
 
@@ -375,7 +303,6 @@ class _DashboardSyncSectionState extends ConsumerState<DashboardSyncSection>
     notifier.startSync('Uploading registrations...');
 
     try {
-      String? agentId;
       final readyV2 = await ref.read(
         certificationV2ReadyDraftCountProvider(widget.operationId).future,
       );
@@ -391,168 +318,21 @@ class _DashboardSyncSectionState extends ConsumerState<DashboardSyncSection>
         );
         ref.invalidate(certificationV2ReadyDraftCountProvider(operationId));
       }
-      if (EnvironmentConfig.isPortalRealm) {
-        final message = v2Result == null
-            ? 'Nothing ready to push for this operation.'
-            : v2Result.corrections > 0
-            ? '${v2Result.submitted} submitted; ${v2Result.corrections} need correction. Open the registration details.'
-            : v2Result.blocked > 0
-            ? v2Result.message ??
-                  '${v2Result.blocked} registration(s) were kept locally.'
-            : v2Result.failed == 0
-            ? '${v2Result.submitted} registration(s) submitted for processing.'
-            : '${v2Result.submitted} submitted; ${v2Result.failed} kept for retry.';
-        notifier.endSync(message: message);
-        pushNotifier.endSync(message: message);
-        return;
-      }
-      final legacyReady = await ref.read(pendingCountProvider.future);
-      if (legacyReady == 0) {
-        final message = v2Result == null
-            ? 'Nothing to sync.'
-            : v2Result.corrections > 0
-            ? '${v2Result.submitted} submitted; ${v2Result.corrections} need correction. Open the registration details.'
-            : v2Result.blocked > 0
-            ? v2Result.message ??
-                  '${v2Result.blocked} registration(s) were kept locally.'
-            : v2Result.failed == 0
-            ? '${v2Result.submitted} registration(s) submitted for processing.'
-            : '${v2Result.submitted} submitted; ${v2Result.failed} kept for retry.';
-        notifier.endSync(message: message);
-        pushNotifier.endSync(message: message);
-        return;
-      }
-      if (EnvironmentConfig.isPortalRealm) {
-        final userId = await SecureStorageService().getUserId();
-        if (userId == null || userId.isEmpty) {
-          throw Exception('Could not identify the logged-in portal user');
-        }
-        final agent = await ref.read(syncRepoProvider).getAgentInfo(userId);
-        if (!agent.eligibleForSync) {
-          throw Exception(agent.message ?? 'Agent is not eligible for sync');
-        }
-        agentId = agent.agentId;
-      }
-
-      final result = await executePushSync(ref, agentId: agentId);
-
-      // Sync state already updated by executePushSync â€” just sync the old notifier
-      notifier.endSync(
-        message: result.success
-            ? (result.failedCount == 0
-                  ? 'Upload complete! ${result.successCount} records synced.'
-                  : 'Upload done: ${result.successCount} synced, ${result.failedCount} failed.')
-            : null,
-        error: result.success ? null : result.error,
-      );
-
-      ref.invalidate(pendingCountProvider);
-      ref.invalidate(registeredGrowersProvider);
-      ref.invalidate(totalGrowersCountProvider);
-      ref.invalidate(syncedGrowersCountProvider);
-      ref.invalidate(
-        errorRegistrationsProvider,
-      ); // refresh Failed card in real-time
-
-      // Re-evaluate lock state â€” if no more errors, unlock automatically.
-      await ref.read(errorLockProvider.notifier).refresh();
-      final lockState = ref.read(errorLockProvider).value;
-      final hasRemainingErrors = lockState?.isLocked ?? false;
-
-      if (!context.mounted) return;
-
-      // â”€â”€ Decide which sheet to show based purely on THIS session's result â”€â”€
-      //
-      // result.failedCount / result.successCount come from the session-status
-      // API for this specific push, so they are always accurate for what just
-      // happened â€” even when there are pre-existing ERROR growers that were
-      // not part of this push.
-
-      if (result.serverUnavailable) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Row(
-              children: [
-                const Icon(Icons.error_outline, color: Colors.white, size: 20),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    result.userFriendlyError ??
-                        'Unable to connect to server. Please try again.',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            backgroundColor: AppColors.destructive,
-            duration: const Duration(seconds: 6),
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-          ),
-        );
-        return;
-      }
-
-      if (result.failedCount > 0) {
-        // One or more records failed in THIS session â€” show failed/partial sheet.
-        // Use session error messages (from session-status API) so the user
-        // sees errors specific to what they just pushed, not old history.
-        notifier.endSync(
-          error:
-              '${lockState?.errorCount ?? result.failedCount} record(s) need correction',
-        );
-        final sessionErrors = result.failedRecords
-            .map((f) => f.errorMessage ?? '')
-            .where((m) => m.isNotEmpty)
-            .toList();
-        showFailedSyncBottomSheetFromMessages(
-          context,
-          failedCount: lockState?.errorCount ?? result.failedCount,
-          successCount: result.successCount, // >0 triggers partial-success UI
-          rawMessages: sessionErrors.isNotEmpty
-              ? sessionErrors
-              : (lockState?.errorMessages ?? []),
-          onFixPressed: () => context.push(Routes.failedGrowers),
-        );
-        return;
-      }
-
-      if (result.successCount > 0) {
-        // This session was fully successful.
-        // If pre-existing errors remain (growers not part of this push),
-        // surface them AFTER the user dismisses the success sheet.
-        showSuccessSyncBottomSheet(
-          context,
-          successCount: result.successCount,
-          serverMessage: result.serverMessage,
-          remainingErrorCount: hasRemainingErrors
-              ? (lockState?.errorCount ?? 0)
-              : 0,
-          onDone: hasRemainingErrors
-              ? () => context.push(Routes.failedGrowers)
-              : null,
-        );
-        return;
-      }
-
-      // Edge case: 0 processed (nothing was pending)
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text('Nothing to sync.'),
-          backgroundColor: AppColors.success,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-        ),
-      );
+      final message = v2Result == null
+          ? 'Nothing ready to push for this operation.'
+          : v2Result.corrections > 0
+          ? '${v2Result.submitted} submitted; ${v2Result.corrections} need correction. Open the registration details.'
+          : v2Result.blocked > 0
+          ? v2Result.message ??
+                '${v2Result.blocked} registration(s) were kept locally.'
+          : v2Result.failed == 0
+          ? '${v2Result.submitted} registration(s) submitted for processing.'
+          : '${v2Result.submitted} submitted; ${v2Result.failed} kept for retry.';
+      notifier.endSync(message: message);
+      pushNotifier.endSync(message: message);
     } catch (e) {
       notifier.endSync(error: e.toString());
+      pushNotifier.endSync(error: e.toString());
       if (context.mounted) {
         final errorMessage = (e is Exception)
             ? e.toString().replaceFirst('Exception: ', '')

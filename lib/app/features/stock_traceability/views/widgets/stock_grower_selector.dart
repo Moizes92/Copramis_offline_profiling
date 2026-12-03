@@ -67,6 +67,12 @@ class _StockGrowerSelectorState extends State<StockGrowerSelector> {
     final crops = _maps(farm?['crops']);
     return Column(
       children: [
+        if (widget.growers.isEmpty) ...[
+          const Text(
+            'No growers are available on this device. Tap Pull Data on the Crop Traceability dashboard. If the list is still empty, ask your administrator to check your ward assignments in User Management and confirm growers are available in those wards.',
+          ),
+          const SizedBox(height: 12),
+        ],
         _dropdown(
           context: context,
           label: 'Grower',

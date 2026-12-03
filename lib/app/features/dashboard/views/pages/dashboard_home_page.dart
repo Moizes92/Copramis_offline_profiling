@@ -1,4 +1,3 @@
-import 'package:copramis_tool/app/core/config/environment_config.dart';
 import 'package:copramis_tool/app/core/services/navigation/app_router.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/models/offline_operation.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/providers/certification_v2_state.dart';
@@ -32,9 +31,7 @@ class _DashboardHomePageState extends ConsumerState<DashboardHomePage> {
     _controller.addListener(_refresh);
     certificationOperationChanged.addListener(_restoreOperation);
     certificationDraftStatusChanged.addListener(_refreshDrafts);
-    if (EnvironmentConfig.isPortalRealm) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _openInitialSheet());
-    }
+    WidgetsBinding.instance.addPostFrameCallback((_) => _openInitialSheet());
   }
 
   @override

@@ -33,6 +33,16 @@ class CertificationDraftList extends StatelessWidget {
             ? 'Warehouse Owners'
             : 'Producers',
         canRegister: isReady,
+        title: isReady
+            ? null
+            : operation == null
+            ? 'Select an operation'
+            : 'Operation data needs syncing',
+        message: isReady
+            ? null
+            : operation == null
+            ? 'Tap Sync operation to choose an assigned operation. If none are available, ask your administrator to check your operation assignments in backoffice.'
+            : 'Tap Pull Data to download reference data for this operation before starting registrations.',
       );
     }
     return RefreshIndicator(

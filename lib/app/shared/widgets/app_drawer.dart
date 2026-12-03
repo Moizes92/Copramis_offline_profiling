@@ -44,55 +44,49 @@ class AppDrawer extends ConsumerWidget {
                     title: 'Dashboard',
                     onTap: () => Navigator.pop(context),
                   ),
-                  if (EnvironmentConfig.isPortalRealm)
-                    _DrawerItem(
-                      icon: Icons.sync_rounded,
-                      title: 'Sync operations',
-                      onTap: () async {
-                        final rootContext = Navigator.of(
-                          context,
-                          rootNavigator: true,
-                        ).context;
-                        Navigator.pop(context);
-                        final operationName =
-                            await showCertificationOperationSyncSheet(
-                              rootContext,
-                            );
-                        if (operationName != null && rootContext.mounted) {
-                          ScaffoldMessenger.of(rootContext)
-                            ..hideCurrentSnackBar()
-                            ..showSnackBar(
-                              SnackBar(
-                                content: Row(
-                                  children: [
-                                    const Icon(
-                                      Icons.check_circle_rounded,
-                                      color: Colors.white,
+                  _DrawerItem(
+                    icon: Icons.sync_rounded,
+                    title: 'Sync operations',
+                    onTap: () async {
+                      final rootContext = Navigator.of(
+                        context,
+                        rootNavigator: true,
+                      ).context;
+                      Navigator.pop(context);
+                      final operationName =
+                          await showCertificationOperationSyncSheet(
+                            rootContext,
+                          );
+                      if (operationName != null && rootContext.mounted) {
+                        ScaffoldMessenger.of(rootContext)
+                          ..hideCurrentSnackBar()
+                          ..showSnackBar(
+                            SnackBar(
+                              content: Row(
+                                children: [
+                                  const Icon(
+                                    Icons.check_circle_rounded,
+                                    color: Colors.white,
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Text(
+                                      '$operationName is ready for offline work.',
                                     ),
-                                    const SizedBox(width: 10),
-                                    Expanded(
-                                      child: Text(
-                                        '$operationName is ready for offline work.',
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                backgroundColor: AppColors.secondary,
-                                behavior: SnackBarBehavior.floating,
-                                margin: const EdgeInsets.fromLTRB(
-                                  16,
-                                  0,
-                                  16,
-                                  16,
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(14),
-                                ),
+                                  ),
+                                ],
                               ),
-                            );
-                        }
-                      },
-                    ),
+                              backgroundColor: AppColors.secondary,
+                              behavior: SnackBarBehavior.floating,
+                              margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                            ),
+                          );
+                      }
+                    },
+                  ),
                   _DrawerItem(
                     icon: Icons.storage_outlined,
                     title: 'Data Management',

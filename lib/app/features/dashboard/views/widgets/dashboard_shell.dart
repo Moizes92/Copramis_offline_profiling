@@ -1,14 +1,9 @@
 import 'package:copramis_tool/app/core/config/environment_config.dart';
-import 'package:copramis_tool/app/core/providers/data_providers.dart';
 import 'package:copramis_tool/app/core/providers/internet_status_stream_provider.dart';
-import 'package:copramis_tool/app/core/services/navigation/error_lock_guard.dart';
 import 'package:copramis_tool/app/core/themes/app_theme.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/models/offline_operation.dart';
-import 'package:copramis_tool/app/features/dashboard/providers/dashboard_providers.dart';
 import 'package:copramis_tool/app/features/dashboard/views/widgets/certification_draft_list.dart';
-import 'package:copramis_tool/app/features/dashboard/views/widgets/dashboard_error_lock_banner.dart';
 import 'package:copramis_tool/app/features/dashboard/views/widgets/dashboard_fab.dart';
-import 'package:copramis_tool/app/features/dashboard/views/widgets/dashboard_legacy_registration_list.dart';
 import 'package:copramis_tool/app/features/dashboard/views/widgets/dashboard_list_header.dart';
 import 'package:copramis_tool/app/features/dashboard/views/widgets/dashboard_operation_selector.dart';
 import 'package:copramis_tool/app/features/dashboard/views/widgets/dashboard_stats_row.dart';
@@ -51,21 +46,6 @@ class DashboardShell extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final hasInternet = ref.watch(hasInternetConnectionProvider);
-    final growers = ref.watch(registeredGrowersProvider);
-    final activeServiceAsync = ref.watch(activeServiceProvider);
-    final activeService = activeServiceAsync.value;
-    final lockAsync = ref.watch(errorLockProvider);
-    final isLocked = lockAsync.value?.isLocked ?? false;
-    final errorCount = lockAsync.value?.errorCount ?? 0;
-    final hasService = activeService != null;
-    final target = activeService?.registrationTarget;
-    final targetPlural = activeService?.registrationTargetPlural;
-    final registrationLabel = hasService
-        ? 'Register $target'
-        : activeServiceAsync.isLoading
-        ? 'Loading Service...'
-        : 'Sync Required';
-
     return Scaffold(
       backgroundColor: AppTheme.backgroundWhite,
       drawer: const AppDrawer(),
@@ -81,39 +61,24 @@ class DashboardShell extends ConsumerWidget {
               DashboardSyncSection(
                 hasInternet: hasInternet,
                 operationId: operation?.id,
-                onPullCertificationData: EnvironmentConfig.isPortalRealm
-                    ? onPullCertificationData
-                    : null,
+                onPullCertificationData: onPullCertificationData,
               ),
               const SizedBox(height: 24),
-              if (isLocked) ...[
-                DashboardErrorLockBanner(errorCount: errorCount),
-                const SizedBox(height: 16),
-              ],
               DashboardListHeader(
                 operation: operation,
                 loadingDrafts: loadingDrafts,
                 draftCount: drafts.length,
-                hasService: hasService,
-                subjectPlural: targetPlural,
-                legacyCount: growers.asData?.value.length,
               ),
               Expanded(
-                child: EnvironmentConfig.isPortalRealm
-                    ? CertificationDraftList(
-                        isLoading: loadingDrafts,
-                        drafts: drafts,
-                        operation: operation,
-                        isReady: certificationReady,
-                        onRefresh: onRefreshDrafts,
-                        onView: onViewDraft,
-                        onEdit: onEditDraft,
-                      )
-                    : DashboardLegacyRegistrationList(
-                        growers: growers,
-                        subjectPlural: targetPlural,
-                        canRegister: hasService,
-                      ),
+                child: CertificationDraftList(
+                  isLoading: loadingDrafts,
+                  drafts: drafts,
+                  operation: operation,
+                  isReady: certificationReady,
+                  onRefresh: onRefreshDrafts,
+                  onView: onViewDraft,
+                  onEdit: onEditDraft,
+                ),
               ),
             ],
           ),
@@ -123,11 +88,6 @@ class DashboardShell extends ConsumerWidget {
         operation: operation,
         certificationReady: certificationReady,
         openingRegistration: openingRegistration,
-        isLocked: isLocked,
-        errorCount: errorCount,
-        errorMessages: lockAsync.value?.errorMessages ?? [],
-        hasService: hasService,
-        registrationLabel: registrationLabel,
         onShowOperationSync: onShowOperationSync,
         onOpenRegistration: onOpenRegistration,
       ),
@@ -145,20 +105,11 @@ class DashboardShell extends ConsumerWidget {
             onPressed: () => Scaffold.of(context).openDrawer(),
           ),
         ),
-        title: EnvironmentConfig.isPortalRealm
-            ? DashboardOperationSelector(
-                operation: operation,
-                onTap: onShowOperationSync,
-                loading: switchingOperation,
-              )
-            : const Text(
-                'COPRA MIS Profiling',
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w700,
-                  color: AppTheme.textPrimary,
-                ),
-              ),
+        title: DashboardOperationSelector(
+          operation: operation,
+          onTap: onShowOperationSync,
+          loading: switchingOperation,
+        ),
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 8),

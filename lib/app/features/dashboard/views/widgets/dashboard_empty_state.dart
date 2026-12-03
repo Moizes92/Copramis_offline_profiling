@@ -8,10 +8,14 @@ class DashboardEmptyState extends StatelessWidget {
     super.key,
     this.subjectPlural,
     this.canRegister = true,
+    this.title,
+    this.message,
   });
 
   final String? subjectPlural;
   final bool canRegister;
+  final String? title;
+  final String? message;
 
   @override
   Widget build(BuildContext context) {
@@ -32,9 +36,10 @@ class DashboardEmptyState extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           Text(
-            canRegister
-                ? 'No $normalizedSubject registered yet'
-                : 'No registration service available',
+            title ??
+                (canRegister
+                    ? 'No $normalizedSubject registered yet'
+                    : 'No registration service available'),
             style: TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.w600,
@@ -43,9 +48,10 @@ class DashboardEmptyState extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            canRegister
-                ? 'Tap the button below to start\nregistering $normalizedSubject'
-                : 'Sync reference data before starting\nnew registrations',
+            message ??
+                (canRegister
+                    ? 'Tap the button below to start\nregistering $normalizedSubject'
+                    : 'Sync reference data before starting\nnew registrations'),
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 14, color: Colors.grey.shade400),
           ),

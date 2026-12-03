@@ -114,8 +114,11 @@ class _CertificationOperationSyncSheetState
   }
 
   String _messageFor(CertificationV2SyncException error) {
-    if (error.statusCode == 401 || error.statusCode == 403) {
-      return 'Your account cannot use these offline operations.';
+    if (error.statusCode == 401) {
+      return 'Your session could not be verified. Sign in again, then try loading operations.';
+    }
+    if (error.statusCode == 403) {
+      return 'Your account cannot access offline operations. Ask your administrator to check your offline access and operation assignments, then try again.';
     }
     return 'Unable to load operations. Please try again.';
   }
@@ -154,7 +157,12 @@ class _CertificationOperationSyncSheetState
           else if (_error != null)
             _Error(message: _error!, onRetry: _load)
           else if (_operations.isEmpty)
-            const _Empty()
+            Column(
+              children: [
+                const _Empty(),
+                TextButton(onPressed: _load, child: const Text('Try again')),
+              ],
+            )
           else ...[
             const SizedBox(height: 10),
             Flexible(
@@ -300,7 +308,7 @@ class _Empty extends StatelessWidget {
     padding: EdgeInsets.symmetric(vertical: 28),
     child: Center(
       child: Text(
-        'No active offline operations are assigned to your account.',
+        'No active offline operations are available for your account. Ask your administrator to check your offline access and assign you to an active operation in backoffice, then tap Try again.',
         textAlign: TextAlign.center,
         style: TextStyle(color: AppTheme.textSecondary),
       ),
