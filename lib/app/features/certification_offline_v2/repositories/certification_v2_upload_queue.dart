@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
+import 'package:copramis_tool/app/features/certification_offline_v2/models/certification_draft_action.dart';
 
-import 'package:flutter/foundation.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/repositories/certification_v2_local_repository.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/repositories/certification_v2_upload_repository.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/providers/certification_v2_state.dart';
@@ -11,32 +11,182 @@ class CertificationV2UploadQueue {
   CertificationV2UploadQueue({
     CertificationV2LocalRepository? local,
     CertificationV2UploadRepository? upload,
+    this.pollAttempts = 15,
+    this.pollInterval = const Duration(seconds: 2),
   }) : _local = local ?? CertificationV2LocalRepository(),
        _upload = upload ?? CertificationV2UploadRepository();
 
   final CertificationV2LocalRepository _local;
   final CertificationV2UploadRepository _upload;
-  static const _initialPollAttempts = 15;
-  static const _initialPollInterval = Duration(seconds: 2);
+  final int pollAttempts;
+  final Duration pollInterval;
 
-  /// Uploads eligible records for one explicitly selected operation only.
-  /// Polling remains global so batches from other operations can still settle.
+  // Timer, resume, reconnect and manual pushes share one queue across instances.
+  static Future<void> _tail = Future<void>.value();
+  Future<T> _exclusive<T>(Future<T> Function() action) {
+    final done = Completer<void>();
+    final previous = _tail;
+    _tail = done.future;
+    return (() async {
+      await previous;
+      try {
+        return await action();
+      } finally {
+        done.complete();
+      }
+    })();
+  }
+
   Future<CertificationV2QueueResult> pushReadyDrafts({
     required String operationId,
-  }) async {
-    await _pollExistingBatches();
-    final drafts = await _local.readyDrafts(operationId: operationId);
-    if (drafts.isEmpty) return const CertificationV2QueueResult();
-    debugPrint(
-      '⬆️ [CertificationV2] Starting upload for operation $operationId '
-      'with ${drafts.length} ready draft(s)',
+  }) => _exclusive(() => _push(operationId));
+
+  /// A card action is scoped to this draft (or its original immutable batch).
+  /// Re-read under the shared lock so stale menus cannot replay a synced item.
+  Future<CertificationV2QueueResult> runDraftAction({
+    required String operationId,
+    required String clientItemId,
+  }) => _exclusive(() async {
+    final drafts = await _local.loadDrafts(operationId: operationId);
+    final matches = drafts.where(
+      (draft) => draft['client_item_id'] == clientItemId,
     );
-    final groups = <String, List<Map<String, dynamic>>>{};
+    if (matches.isEmpty) {
+      return const CertificationV2QueueResult(
+        message: 'This application is no longer on this device.',
+      );
+    }
+    final status = '${matches.first['status']}';
+    if (status == 'APPLIED' || status == 'NEEDS_REVIEW') {
+      return const CertificationV2QueueResult(
+        message: 'This application is already synced.',
+      );
+    }
+    if (certificationDraftSyncActionLabel(status) == null) {
+      return const CertificationV2QueueResult(
+        message:
+            'Open this application to complete or correct it before uploading.',
+      );
+    }
+    final saved = await _local.uploadForDraft(
+      operationId: operationId,
+      clientItemId: clientItemId,
+    );
+    final batchId = saved?['batch_id']?.toString();
+    if (batchId != null && batchId.isNotEmpty && status != 'READY_TO_SYNC') {
+      try {
+        final response = await _upload.status(batchId);
+        await _storeResponse(saved!, response);
+        return const CertificationV2QueueResult(
+          message: 'Server status refreshed.',
+        );
+      } catch (error) {
+        await _refreshMessage(saved!, _saved(saved), error);
+        return const CertificationV2QueueResult(
+          failed: 1,
+          message: 'Could not refresh status. Open View details for the issue.',
+        );
+      }
+    }
+    if (const ['PENDING', 'CLASSIFIED', 'FAILED'].contains(status)) {
+      return const CertificationV2QueueResult(
+        blocked: 1,
+        message:
+            'No saved server batch reference was found. Ask support to check this application before uploading again.',
+      );
+    }
+    if (const ['AWAITING_CONFIRMATION', 'UPLOAD_BLOCKED'].contains(status) &&
+        (saved == null || (_saved(saved)['_request'] as Map?) == null)) {
+      return const CertificationV2QueueResult(
+        blocked: 1,
+        message:
+            'The original upload reference is missing. Ask support to check receipt before uploading again.',
+      );
+    }
+    return _push(operationId, clientItemId: clientItemId);
+  });
+
+  Future<CertificationV2QueueResult> _push(
+    String operationId, {
+    String? clientItemId,
+  }) async {
+    if (clientItemId == null) await _pollExistingBatches();
+    var submitted = 0;
+    var failed = 0;
+    var blocked = 0;
     var corrections = 0;
-    for (final draft in drafts) {
+    String? message;
+
+    Future<void> send(Map<String, dynamic> saved) async {
+      final request = _saved(saved)['_request'] as Map?;
+      if (request == null) return;
+      final count = (request['items'] as List).length;
+      try {
+        await _sendSaved(saved);
+        submitted += count;
+      } on CertificationV2UploadException catch (error) {
+        final detail =
+            _safeMessage(error.body) ??
+            'Upload request returned HTTP ${error.statusCode}.';
+        final changed =
+            detail.contains('CLIENT_BATCH_CHANGED') ||
+            detail.contains('ITEM_ALREADY_APPLIED');
+        if (error.statusCode == 400 || changed) {
+          corrections += count;
+          await _setRequestStatus(saved, 'NEEDS_CORRECTION', detail);
+          await _save(saved, 'LOCAL_REJECTED');
+        } else if (error.statusCode == 409 ||
+            error.statusCode == 401 ||
+            error.statusCode == 403) {
+          blocked += count;
+          message ??= detail;
+          // Preserve this request for a deliberate retry after access or
+          // operation restrictions are resolved. Do not create a new batch.
+          await _setRequestStatus(saved, 'UPLOAD_BLOCKED', detail);
+          await _save(saved, 'UPLOAD_BLOCKED');
+        } else {
+          failed += count;
+          await _setRequestStatus(
+            saved,
+            'AWAITING_CONFIRMATION',
+            'Receipt could not be confirmed. Press Push Data to check using '
+                'the same upload reference. $detail',
+          );
+        }
+      } catch (error) {
+        failed += count;
+        await _setRequestStatus(
+          saved,
+          'AWAITING_CONFIRMATION',
+          'Receipt could not be confirmed. Press Push Data to check using '
+              'the same upload reference. $error',
+        );
+      }
+    }
+
+    // Recover only this operation's uncertain requests. Background checks never
+    // replay POSTs; accepted batches are always checked by their server ID.
+    for (final saved in await _local.pendingUploads()) {
+      final requestItems =
+          (_saved(saved)['_request'] as Map?)?['items'] as List? ?? const [];
+      if (saved['operation_id'] == operationId &&
+          saved['batch_id'] == null &&
+          (clientItemId == null ||
+              requestItems.whereType<Map>().any(
+                (item) => item['clientItemId'] == clientItemId,
+              ))) {
+        await send(saved);
+      }
+    }
+    final groups = <String, List<Map<String, dynamic>>>{};
+    for (final draft in await _local.readyDrafts(operationId: operationId)) {
+      if (clientItemId != null && draft['client_item_id'] != clientItemId) {
+        continue;
+      }
       final payload = draft['payload'] as Map<String, dynamic>;
       final party = payload['party'];
-      if (draft['registration_type'] == 'WAREHOUSE_OWNER' && party is Map &&
+      if (draft['registration_type'] == 'WAREHOUSE_OWNER' &&
+          party is Map &&
           (party['tinNumber']?.toString().trim() ?? '').isEmpty) {
         await _local.updateDraftStatus(
           draft['client_item_id'] as String,
@@ -46,252 +196,217 @@ class CertificationV2UploadQueue {
         corrections++;
         continue;
       }
-      final key = '${draft['operation_id']}|${draft['registration_type']}';
-      groups.putIfAbsent(key, () => []).add(draft);
+      groups.putIfAbsent('${draft['registration_type']}', () => []).add(draft);
     }
-    var submitted = 0;
-    var failed = 0;
-    var blocked = 0;
-    String? blockedMessage;
-    for (final entries in groups.values) {
-      try {
-        final response = await _submitGroup(entries);
-        submitted += await _applyResponse(entries, response);
-      } on CertificationV2UploadException catch (error) {
-        if (error.statusCode == 400) {
-          final message = _safeMessage(error.body) ?? 'Review the registration details and correct any errors.';
-          for (final draft in entries) {
-            await _local.updateDraftStatus(
-              draft['client_item_id'] as String,
-              'NEEDS_CORRECTION',
-              errorDetail: 'The batch was rejected; check which registration needs correction. $message',
-            );
-          }
-          corrections += entries.length;
-          continue;
-        }
-        if (error.statusCode == 409) {
-          final message =
-              _safeMessage(error.body) ??
-              'The operation cannot accept this upload. Your drafts are still saved.';
-          for (final draft in entries) {
-            await _local.updateDraftStatus(
-              draft['client_item_id'] as String,
-              'READY_TO_SYNC',
-              errorDetail: message,
-            );
-          }
-          blocked += entries.length;
-          blockedMessage ??= message;
-          continue;
-        }
-        failed += entries.length;
-        for (final draft in entries) {
-          await _local.updateDraftStatus(
-            draft['client_item_id'] as String,
-            'RETRY',
-            errorDetail:
-                _safeMessage(error.body) ??
-                'The upload could not be completed. It will be retried.',
-          );
-        }
-      } catch (error) {
-        failed += entries.length;
-        for (final draft in entries) {
-          await _local.updateDraftStatus(
-            draft['client_item_id'] as String,
-            'RETRY',
-            errorDetail: error.toString(),
-          );
-        }
-      }
-    }
-    if (failed > 0 || blocked > 0 || corrections > 0) {
+    for (final drafts in groups.values) {
+      final body = <String, dynamic>{
+        'clientBatchId': const Uuid().v4(),
+        'operationId': operationId,
+        'items': [
+          for (var i = 0; i < drafts.length; i++)
+            {
+              ...(drafts[i]['payload'] as Map<String, dynamic>),
+              'clientItemId': drafts[i]['client_item_id'],
+              'sequenceNo': i + 1,
+            },
+        ],
+      };
+      final type = drafts.first['registration_type'] as String;
+      await _local.prepareUpload(body: body, registrationType: type);
       notifyCertificationDraftStatusChanged();
+      await send({
+        'client_batch_id': body['clientBatchId'],
+        'operation_id': operationId,
+        'response_json': jsonEncode({
+          '_request': body,
+          '_registrationType': type,
+        }),
+      });
     }
+    notifyCertificationDraftStatusChanged();
     return CertificationV2QueueResult(
       submitted: submitted,
       failed: failed,
       blocked: blocked,
       corrections: corrections,
-      message: blockedMessage,
+      message: message,
     );
   }
+
+  Map<String, dynamic> _saved(Map<String, dynamic> upload) =>
+      Map<String, dynamic>.from(
+        jsonDecode(upload['response_json'] as String? ?? '{}') as Map,
+      );
 
   String? _safeMessage(String body) {
     try {
       final decoded = jsonDecode(body);
-      return decoded is Map<String, dynamic>
-          ? decoded['message']?.toString()
-          : null;
+      return decoded is Map ? decoded['message']?.toString() : null;
     } catch (_) {
       return null;
     }
   }
 
-  /// Re-checks persisted accepted batches without replaying any upload.
-  /// Safe to call after reconnecting, resuming the app, or on a timer.
-  Future<void> pollProcessingBatches() => _pollExistingBatches();
-
-  Future<void> _pollExistingBatches() async {
-    for (final upload in await _local.pendingUploads()) {
-      final batchId = upload['batch_id']?.toString();
-      if (batchId == null || batchId.isEmpty) continue;
-      try {
-        debugPrint('🔁 [CertificationV2] Rechecking saved batch $batchId');
-        final response = await _poll(batchId, const {});
-        await _local.saveUpload(
-          clientBatchId: upload['client_batch_id'] as String,
-          operationId: upload['operation_id'] as String,
-          batchId: batchId,
-          status: '${response['status'] ?? 'PROCESSING'}',
-          response: response,
-        );
-        await _applyStandaloneResponse(response);
-        if ('${response['status']}' == 'FAILED') {
-          await _local.saveUpload(
-            clientBatchId: upload['client_batch_id'] as String,
-            operationId: upload['operation_id'] as String,
-            batchId: batchId,
-            status: 'FAILED_HANDLED',
-            response: response,
-          );
-        }
-      } catch (error) {
-        debugPrint('❌ [CertificationV2] Batch $batchId poll failed: $error');
-        // Keep the stored server batch for a later poll; do not replay it.
-      }
+  Future<void> _setRequestStatus(
+    Map<String, dynamic> saved,
+    String status,
+    String message,
+  ) async {
+    final request = _saved(saved)['_request'] as Map?;
+    for (final item in request?['items'] as List? ?? const []) {
+      await _local.updateDraftStatus(
+        '${item['clientItemId']}',
+        status,
+        errorDetail: message,
+      );
     }
   }
 
-  Future<Map<String, dynamic>> _submitGroup(
-    List<Map<String, dynamic>> drafts,
+  Future<void> _save(
+    Map<String, dynamic> saved,
+    String status, [
+    Map<String, dynamic>? response,
+  ]) => _local.saveUpload(
+    clientBatchId: saved['client_batch_id'] as String,
+    operationId: saved['operation_id'] as String,
+    batchId: response?['id']?.toString() ?? saved['batch_id']?.toString(),
+    status: status,
+    response: response,
+  );
+
+  Future<void> _storeResponse(
+    Map<String, dynamic> saved,
+    Map<String, dynamic> response,
   ) async {
-    final first = drafts.first;
-    final clientBatchId = const Uuid().v4();
-    final body = {
-      'clientBatchId': clientBatchId,
-      'operationId': first['operation_id'],
-      'items': [
-        for (var index = 0; index < drafts.length; index++)
-          {
-            ...(drafts[index]['payload'] as Map<String, dynamic>),
-            'clientItemId': drafts[index]['client_item_id'],
-            'sequenceNo': index + 1,
-          },
-      ],
-    };
-    for (final draft in drafts) {
-      await _local.updateDraftStatus(
-        draft['client_item_id'] as String,
-        'PENDING',
+    final items = (response['items'] as List? ?? const []).whereType<Map>();
+    final returnedIds = items.map((item) => item['clientItemId']).toSet();
+    final request = _saved(saved)['_request'] as Map?;
+    final missing = (request?['items'] as List? ?? const [])
+        .whereType<Map>()
+        .where((item) => !returnedIds.contains(item['clientItemId']));
+    final followUp =
+        missing.isNotEmpty ||
+        items.any(
+          (item) =>
+              item['status'] == 'NEEDS_REVIEW' ||
+              item['status'] == 'FAILED' ||
+              item['status'] == 'PENDING' ||
+              item['status'] == 'CLASSIFIED',
+        );
+    final batchStatus = '${response['status'] ?? 'PROCESSING'}';
+    await _save(
+      saved,
+      followUp && (batchStatus == 'PROCESSED' || batchStatus == 'PARTIAL')
+          ? 'FOLLOW_UP'
+          : batchStatus,
+      response,
+    );
+    await _applyResponse(saved, response);
+    for (final item in missing) {
+      await _local.updateDraftMessage(
+        '${item['clientItemId']}',
+        'The server received this batch but has not returned this registration\'s status yet.',
+        clientBatchId: saved['client_batch_id'] as String,
       );
     }
-    final isProducer = first['registration_type'] == 'PRODUCER';
-    var response = isProducer
+    notifyCertificationDraftStatusChanged();
+  }
+
+  Future<void> _sendSaved(Map<String, dynamic> saved) async {
+    final envelope = _saved(saved);
+    final body = Map<String, dynamic>.from(envelope['_request'] as Map);
+    final response = envelope['_registrationType'] == 'PRODUCER'
         ? await _upload.submitProducer(body)
         : await _upload.submitWarehouse(body);
+    // Record receipt and item statuses BEFORE polling. Any later GET failure
+    // must not escape into the upload-error handler and schedule a new POST.
     final batchId = response['id']?.toString();
-    await _local.saveUpload(
-      clientBatchId: clientBatchId,
-      operationId: first['operation_id'] as String,
-      batchId: batchId,
-      status: '${response['status'] ?? 'RECEIVED'}',
-      response: response,
-    );
-    if (batchId != null) response = await _poll(batchId, response);
-    await _local.saveUpload(
-      clientBatchId: clientBatchId,
-      operationId: first['operation_id'] as String,
-      batchId: batchId,
-      status: '${response['status'] ?? 'PROCESSING'}',
-      response: response,
-    );
-    return response;
+    if (batchId == null || batchId.isEmpty) {
+      throw const FormatException('Upload response did not include a batch ID');
+    }
+    await _storeResponse(saved, response);
+    final accepted = {...saved, 'batch_id': batchId};
+    await _poll(accepted, response);
   }
 
-  Future<Map<String, dynamic>> _poll(
-    String batchId,
-    Map<String, dynamic> response,
-  ) async {
-    for (var attempt = 0; attempt < _initialPollAttempts; attempt++) {
-      final status = '${response['status'] ?? ''}';
-      debugPrint('⏳ [CertificationV2] Batch $batchId status: $status');
-      if (status == 'PROCESSED' || status == 'PARTIAL' || status == 'FAILED') {
-        return response;
+  /// Refresh accepted uploads on dashboard open, resume, reconnect and timer.
+  Future<void> pollProcessingBatches() => _exclusive(_pollExistingBatches);
+
+  Future<void> _pollExistingBatches() async {
+    for (final saved in await _local.pendingUploads()) {
+      final batchId = saved['batch_id']?.toString();
+      if (batchId == null || batchId.isEmpty) continue;
+      try {
+        final response = await _upload.status(batchId);
+        await _storeResponse(saved, response);
+      } catch (error) {
+        await _refreshMessage(saved, _saved(saved), error);
       }
-      await Future<void>.delayed(_initialPollInterval);
-      response = await _upload.status(batchId);
     }
-    return response;
   }
 
-  Future<int> _applyResponse(
-    List<Map<String, dynamic>> drafts,
+  Future<void> _refreshMessage(
+    Map<String, dynamic> saved,
+    Map<String, dynamic> response,
+    Object error,
+  ) async {
+    for (final item
+        in (response['items'] as List? ?? const []).whereType<Map>()) {
+      final id = item['clientItemId']?.toString();
+      if (id == null) continue;
+      final serverMessage = item['errorDetail']?.toString();
+      await _local.updateDraftMessage(
+        id,
+        '${serverMessage == null || serverMessage.isEmpty ? '' : '$serverMessage\n'}'
+        'Could not refresh server status; showing the last confirmed status. $error',
+        clientBatchId: saved['client_batch_id'] as String,
+      );
+    }
+    notifyCertificationDraftStatusChanged();
+  }
+
+  Future<void> _poll(
+    Map<String, dynamic> saved,
     Map<String, dynamic> response,
   ) async {
-    final batchFailed = '${response['status']}' == 'FAILED';
-    final items = (response['items'] as List? ?? const []).whereType<Map>();
-    final byClientId = {
-      for (final item in items)
-        '${item['clientItemId']}': Map<String, dynamic>.from(item),
-    };
-    for (final draft in drafts) {
-      final item = byClientId[draft['client_item_id']];
-      final remoteStatus = '${item?['status'] ?? 'PENDING'}';
-      final localStatus = batchFailed && remoteStatus == 'PENDING'
-          ? 'FAILED'
-          : switch (remoteStatus) {
-              'APPLIED' => 'APPLIED',
-              'REJECTED' => 'REJECTED',
-              'NEEDS_REVIEW' => 'NEEDS_REVIEW',
-              'CLASSIFIED' => 'CLASSIFIED',
-              'FAILED' => 'FAILED',
-              _ => 'PENDING',
-            };
-      await _local.updateDraftStatus(
-        draft['client_item_id'] as String,
-        localStatus,
-        errorDetail:
-            item?['errorDetail']?.toString() ??
-            (batchFailed
-                ? 'The server could not process this upload. It is being handled as a processing issue.'
-                : null),
-      );
+    for (var attempt = 0; attempt < pollAttempts; attempt++) {
+      if (const [
+        'PROCESSED',
+        'PARTIAL',
+        'FAILED',
+      ].contains(response['status'])) {
+        return;
+      }
+      await Future<void>.delayed(pollInterval);
+      try {
+        final next = await _upload.status(saved['batch_id'] as String);
+        await _storeResponse(saved, next);
+        response = next;
+      } catch (error) {
+        await _refreshMessage(saved, response, error);
+        return;
+      }
     }
-    notifyCertificationDraftStatusChanged();
-    return drafts.length;
   }
 
-  Future<void> _applyStandaloneResponse(Map<String, dynamic> response) async {
-    final batchFailed = '${response['status']}' == 'FAILED';
-    final items = (response['items'] as List? ?? const []).whereType<Map>();
-    for (final rawItem in items) {
-      final item = Map<String, dynamic>.from(rawItem);
-      final clientItemId = item['clientItemId']?.toString();
-      if (clientItemId == null || clientItemId.isEmpty) continue;
-      final remoteStatus = '${item['status'] ?? 'PENDING'}';
-      final status = batchFailed && remoteStatus == 'PENDING'
-          ? 'FAILED'
-          : switch (remoteStatus) {
-              'APPLIED' => 'APPLIED',
-              'REJECTED' => 'REJECTED',
-              'NEEDS_REVIEW' => 'NEEDS_REVIEW',
-              'CLASSIFIED' => 'CLASSIFIED',
-              'FAILED' => 'FAILED',
-              _ => 'PENDING',
-            };
-      await _local.updateDraftStatus(
-        clientItemId,
+  Future<void> _applyResponse(
+    Map<String, dynamic> saved,
+    Map<String, dynamic> response,
+  ) async {
+    // Use each item's actual status. A batch outcome must not manufacture a
+    // FAILED status for an item that the server still reports as PENDING.
+    for (final item
+        in (response['items'] as List? ?? const []).whereType<Map>()) {
+      final id = item['clientItemId']?.toString();
+      final status = item['status']?.toString();
+      if (id == null || status == null || status.isEmpty) continue;
+      await _local.updateServerDraftStatus(
+        id,
         status,
-        errorDetail:
-            item['errorDetail']?.toString() ??
-            (batchFailed
-                ? 'The server could not process this upload. It is being handled as a processing issue.'
-                : null),
+        clientBatchId: saved['client_batch_id'] as String,
+        errorDetail: item['errorDetail']?.toString(),
       );
     }
-    notifyCertificationDraftStatusChanged();
   }
 }
 

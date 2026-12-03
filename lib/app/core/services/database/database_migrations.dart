@@ -553,6 +553,17 @@ class DatabaseMigrations {
     if (oldVersion == 13) {
       await _migrateV13ToV14(db);
     }
+    if (oldVersion < 15) {
+      final columns = await db.rawQuery(
+        'PRAGMA table_info(${DbConstants.certificationV2Drafts})',
+      );
+      if (!columns.any((column) => column['name'] == 'client_batch_id')) {
+        await db.execute(
+          'ALTER TABLE ${DbConstants.certificationV2Drafts} '
+          'ADD COLUMN client_batch_id TEXT',
+        );
+      }
+    }
   }
 
   /// Creates a separate certification-v2 store. It intentionally leaves all
@@ -571,24 +582,33 @@ class DatabaseMigrations {
   }
 
   static void _createCertificationV2Tables(Batch batch) {
-    batch.execute('''CREATE TABLE IF NOT EXISTS ${DbConstants.certificationV2Operations} (
+    batch.execute(
+      '''CREATE TABLE IF NOT EXISTS ${DbConstants.certificationV2Operations} (
       id TEXT PRIMARY KEY, code TEXT NOT NULL, name TEXT NOT NULL,
       registration_type TEXT NOT NULL, operation_type TEXT NOT NULL,
       ward_ids_json TEXT NOT NULL, raw_json TEXT NOT NULL,
-      updated_at TEXT DEFAULT CURRENT_TIMESTAMP)''');
-    batch.execute('''CREATE TABLE IF NOT EXISTS ${DbConstants.certificationV2ReferenceData} (
+      updated_at TEXT DEFAULT CURRENT_TIMESTAMP)''',
+    );
+    batch.execute(
+      '''CREATE TABLE IF NOT EXISTS ${DbConstants.certificationV2ReferenceData} (
       id INTEGER PRIMARY KEY AUTOINCREMENT, operation_id TEXT NOT NULL,
-      kind TEXT NOT NULL, payload_json TEXT NOT NULL, UNIQUE(operation_id, kind))''');
-    batch.execute('''CREATE TABLE IF NOT EXISTS ${DbConstants.certificationV2Drafts} (
+      kind TEXT NOT NULL, payload_json TEXT NOT NULL, UNIQUE(operation_id, kind))''',
+    );
+    batch.execute(
+      '''CREATE TABLE IF NOT EXISTS ${DbConstants.certificationV2Drafts} (
       id INTEGER PRIMARY KEY AUTOINCREMENT, client_item_id TEXT NOT NULL UNIQUE,
       operation_id TEXT NOT NULL, registration_type TEXT NOT NULL,
       payload_json TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'DRAFT',
+      client_batch_id TEXT,
       error_detail TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP,
-      updated_at TEXT DEFAULT CURRENT_TIMESTAMP)''');
-    batch.execute('''CREATE TABLE IF NOT EXISTS ${DbConstants.certificationV2Uploads} (
+      updated_at TEXT DEFAULT CURRENT_TIMESTAMP)''',
+    );
+    batch.execute(
+      '''CREATE TABLE IF NOT EXISTS ${DbConstants.certificationV2Uploads} (
       id INTEGER PRIMARY KEY AUTOINCREMENT, client_batch_id TEXT NOT NULL UNIQUE,
       operation_id TEXT NOT NULL, batch_id TEXT, status TEXT NOT NULL,
-      response_json TEXT, updated_at TEXT DEFAULT CURRENT_TIMESTAMP)''');
+      response_json TEXT, updated_at TEXT DEFAULT CURRENT_TIMESTAMP)''',
+    );
   }
 
   /// Migration from version 11 to version 12

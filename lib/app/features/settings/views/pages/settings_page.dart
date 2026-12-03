@@ -30,7 +30,7 @@ final stockDataManagementStatsProvider = FutureProvider<StorageStats>((
 });
 
 /// Includes legacy registration records and Offline v2 certification drafts.
-/// READY_TO_SYNC and RETRY are the actionable pending-sync applications.
+/// Includes uncertain uploads and server-side processing/review states.
 final certificationDataManagementStatsProvider = FutureProvider<StorageStats>((
   ref,
 ) async {
@@ -46,6 +46,8 @@ final certificationDataManagementStatsProvider = FutureProvider<StorageStats>((
         SyncStatus.pending,
         (v2Counts['READY_TO_SYNC'] ?? 0) +
             (v2Counts['RETRY'] ?? 0) +
+            (v2Counts['AWAITING_CONFIRMATION'] ?? 0) +
+            (v2Counts['UPLOAD_BLOCKED'] ?? 0) +
             (v2Counts['PENDING'] ?? 0) +
             (v2Counts['CLASSIFIED'] ?? 0),
       ),
@@ -55,7 +57,9 @@ final certificationDataManagementStatsProvider = FutureProvider<StorageStats>((
       ),
       SyncStatus.error: add(
         SyncStatus.error,
-        (v2Counts['REJECTED'] ?? 0) + (v2Counts['FAILED'] ?? 0),
+        (v2Counts['REJECTED'] ?? 0) +
+            (v2Counts['FAILED'] ?? 0) +
+            (v2Counts['NEEDS_CORRECTION'] ?? 0),
       ),
       'DRAFT': add('DRAFT', v2Counts['DRAFT'] ?? 0),
     },

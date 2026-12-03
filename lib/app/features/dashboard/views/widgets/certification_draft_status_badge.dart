@@ -14,24 +14,44 @@ class CertificationDraftStatusBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (color, icon, label) = switch (status) {
+    final displayStatus = status.replaceAll('_', ' ');
+    final (color, icon, label) = switch (displayStatus) {
       'APPLIED' => (AppColors.success, Icons.check_circle, 'Synced'),
       'PENDING' || 'CLASSIFIED' => (AppTheme.primary, Icons.sync, 'Processing'),
       'REJECTED' => (AppColors.destructive, Icons.error_outline, 'Rejected'),
-      'NEEDS CORRECTION' => (AppColors.destructive, Icons.error_outline, 'Needs correction'),
+      'NEEDS CORRECTION' => (
+        AppColors.destructive,
+        Icons.error_outline,
+        'Needs correction',
+      ),
       'NEEDS REVIEW' => (AppColors.success, Icons.check_circle, 'Synced'),
       'FAILED' => (
         AppColors.destructive,
         Icons.error_outline,
         'Processing issue',
       ),
-      'RETRY' => (AppTheme.warning, Icons.refresh_outlined, 'Waiting to retry'),
+      'RETRY' => (
+        AppTheme.warning,
+        Icons.refresh_outlined,
+        'Upload interrupted',
+      ),
+      'AWAITING CONFIRMATION' => (
+        AppTheme.warning,
+        Icons.sync,
+        'Awaiting confirmation',
+      ),
+      'UPLOAD BLOCKED' => (
+        AppColors.destructive,
+        Icons.block,
+        'Upload blocked',
+      ),
       'READY TO SYNC' => (
         AppTheme.warning,
         Icons.cloud_upload_outlined,
         'Ready',
       ),
-      _ => (AppTheme.warning, Icons.cloud_upload_outlined, 'Draft'),
+      'DRAFT' => (AppTheme.warning, Icons.cloud_upload_outlined, 'Draft'),
+      _ => (AppTheme.warning, Icons.info_outline, displayStatus),
     };
     return Container(
       padding: EdgeInsets.symmetric(horizontal: 10, vertical: compact ? 6 : 4),

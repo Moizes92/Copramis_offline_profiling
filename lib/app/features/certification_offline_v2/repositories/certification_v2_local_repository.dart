@@ -225,16 +225,37 @@ class CertificationV2LocalRepository {
         .toList();
   }
 
-  Future<int> readyDraftCount({required String operationId}) async =>
-      (await readyDrafts(operationId: operationId)).length;
+  Future<int> readyDraftCount({required String operationId}) async {
+    final drafts = await readyDrafts(operationId: operationId);
+    final uploads = await pendingUploads();
+    final unresolved = uploads.where(
+      (upload) =>
+          upload['operation_id'] == operationId && upload['batch_id'] == null,
+    );
+    var count = drafts.length;
+    for (final upload in unresolved) {
+      final saved =
+          jsonDecode(upload['response_json'] as String? ?? '{}') as Map;
+      count +=
+          ((saved['_request'] as Map?)?['items'] as List? ?? const []).length;
+    }
+    return count;
+  }
 
   /// Includes records waiting for a server worker after their batch was accepted.
   Future<int> activeSyncCount() async {
     final database = await _database.database;
     final result = await database.rawQuery(
       'SELECT COUNT(*) AS total FROM ${DbConstants.certificationV2Drafts} '
-      'WHERE status IN (?, ?, ?, ?)',
-      const ['READY_TO_SYNC', 'RETRY', 'PENDING', 'CLASSIFIED'],
+      'WHERE status IN (?, ?, ?, ?, ?, ?)',
+      const [
+        'READY_TO_SYNC',
+        'RETRY',
+        'PENDING',
+        'CLASSIFIED',
+        'AWAITING_CONFIRMATION',
+        'UPLOAD_BLOCKED',
+      ],
     );
     return (result.first['total'] as int?) ?? 0;
   }
@@ -314,25 +335,160 @@ class CertificationV2LocalRepository {
     Map<String, dynamic>? response,
   }) async {
     final database = await _database.database;
+    final existing = await database.query(
+      DbConstants.certificationV2Uploads,
+      where: 'client_batch_id = ?',
+      whereArgs: [clientBatchId],
+    );
+    final previous = existing.isEmpty || existing.first['response_json'] == null
+        ? <String, dynamic>{}
+        : Map<String, dynamic>.from(
+            jsonDecode(existing.first['response_json'] as String) as Map,
+          );
+    // Keep the original request even after a server response replaces its status.
+    final saved = <String, dynamic>{
+      ...?response,
+      if (previous['_request'] != null) '_request': previous['_request'],
+      if (previous['_registrationType'] != null)
+        '_registrationType': previous['_registrationType'],
+    };
     await database.insert(DbConstants.certificationV2Uploads, {
       'client_batch_id': clientBatchId,
       'operation_id': operationId,
       'batch_id': batchId,
       'status': status,
-      if (response != null) 'response_json': jsonEncode(response),
+      'response_json': jsonEncode(saved),
       'updated_at': DateTime.now().toUtc().toIso8601String(),
     }, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  /// Persist the immutable request and reserve its drafts in one transaction.
+  /// A crash or lost HTTP reply must not turn the next push into a new batch.
+  Future<void> prepareUpload({
+    required Map<String, dynamic> body,
+    required String registrationType,
+  }) async {
+    final database = await _database.database;
+    await database.transaction((txn) async {
+      await txn.insert(DbConstants.certificationV2Uploads, {
+        'client_batch_id': body['clientBatchId'],
+        'operation_id': body['operationId'],
+        'status': 'UNCONFIRMED',
+        'response_json': jsonEncode({
+          '_request': body,
+          '_registrationType': registrationType,
+        }),
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      });
+      for (final item in body['items'] as List) {
+        await txn.update(
+          DbConstants.certificationV2Drafts,
+          {
+            'status': 'AWAITING_CONFIRMATION',
+            'client_batch_id': body['clientBatchId'],
+            'error_detail': null,
+            'updated_at': DateTime.now().toUtc().toIso8601String(),
+          },
+          where: 'client_item_id = ?',
+          whereArgs: [item['clientItemId']],
+        );
+      }
+    });
+  }
+
+  /// Update transport information without overwriting the last server status.
+  Future<void> updateDraftMessage(
+    String clientItemId,
+    String message, {
+    String? clientBatchId,
+  }) async {
+    final database = await _database.database;
+    await database.update(
+      DbConstants.certificationV2Drafts,
+      {'error_detail': message},
+      where:
+          'client_item_id = ?${clientBatchId == null ? '' : ' AND client_batch_id = ?'}',
+      whereArgs: [clientItemId, ?clientBatchId],
+    );
+  }
+
+  /// An old batch must never overwrite a corrected draft or a newer attempt.
+  /// Legacy accepted records without a binding are adopted on first refresh.
+  Future<void> updateServerDraftStatus(
+    String clientItemId,
+    String status, {
+    required String clientBatchId,
+    String? errorDetail,
+  }) async {
+    final database = await _database.database;
+    await database.update(
+      DbConstants.certificationV2Drafts,
+      {
+        'status': status,
+        'error_detail': errorDetail,
+        'client_batch_id': clientBatchId,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      },
+      where:
+          'client_item_id = ? AND (client_batch_id = ? OR '
+          "(client_batch_id IS NULL AND status NOT IN ('DRAFT', 'READY_TO_SYNC', 'NEEDS_CORRECTION')))",
+      whereArgs: [clientItemId, clientBatchId],
+    );
   }
 
   Future<List<Map<String, dynamic>>> pendingUploads() async {
     final database = await _database.database;
     return database.query(
       DbConstants.certificationV2Uploads,
-      // FAILED is included once to reconcile older server responses which
-      // reported a failed batch but left item statuses as PENDING.
-      where: 'batch_id IS NOT NULL AND status IN (?, ?, ?)',
-      whereArgs: const ['RECEIVED', 'PROCESSING', 'FAILED'],
+      // Review and system-failure outcomes may later change on the server.
+      where: 'status IN (?, ?, ?, ?, ?, ?, ?, ?)',
+      whereArgs: const [
+        'UNCONFIRMED',
+        'UPLOAD_BLOCKED',
+        'RECEIVED',
+        'PROCESSING',
+        'PARTIAL',
+        'FAILED',
+        'FAILED_HANDLED',
+        'FOLLOW_UP',
+      ],
     );
+  }
+
+  /// Resolve the current attempt, including accepted batches that have settled.
+  /// Older app versions did not bind drafts, so inspect saved item identities.
+  Future<Map<String, dynamic>?> uploadForDraft({
+    required String operationId,
+    required String clientItemId,
+  }) async {
+    final database = await _database.database;
+    final drafts = await database.query(
+      DbConstants.certificationV2Drafts,
+      where: 'operation_id = ? AND client_item_id = ?',
+      whereArgs: [operationId, clientItemId],
+    );
+    if (drafts.isEmpty) return null;
+    final clientBatchId = drafts.single['client_batch_id'];
+    final uploads = await database.query(
+      DbConstants.certificationV2Uploads,
+      where:
+          'operation_id = ?${clientBatchId == null ? '' : ' AND client_batch_id = ?'}',
+      whereArgs: [operationId, ?clientBatchId],
+      orderBy: 'id DESC',
+    );
+    for (final upload in uploads) {
+      if (clientBatchId != null) return upload;
+      final saved =
+          jsonDecode(upload['response_json'] as String? ?? '{}') as Map;
+      final items = (saved['_request'] as Map?)?['items'] ?? saved['items'];
+      if (items is List &&
+          items.whereType<Map>().any(
+            (item) => item['clientItemId'] == clientItemId,
+          )) {
+        return upload;
+      }
+    }
+    return null;
   }
 
   Future<void> markDraftRejected({

@@ -83,13 +83,17 @@ class CertificationV2UploadRepository {
       return requestHeaders;
     }
 
-    final response = await request(headers(token));
+    final response = await request(
+      headers(token),
+    ).timeout(const Duration(seconds: 30));
     if (response.statusCode != 401) return response;
 
     debugPrint('🔐 [CertificationV2] 401 received; refreshing session');
     final refreshedToken = await _storage.forceRefreshToken();
     if (refreshedToken == null) return response;
-    return request(headers(refreshedToken));
+    return request(
+      headers(refreshedToken),
+    ).timeout(const Duration(seconds: 30));
   }
 
   Map<String, dynamic> _decode(
@@ -113,12 +117,15 @@ class CertificationV2UploadRepository {
   /// Shorten encoded file content in a separate logging copy, including files
   /// nested inside farms, attributes and documents. The request stays intact.
   Object? _shortenFileContent(Object? value, [String? key]) {
-    if (value is String && key != null &&
+    if (value is String &&
+        key != null &&
         key.toLowerCase().contains('base64')) {
       return value.length > 5 ? '${value.substring(0, 5)}… [truncated]' : value;
     }
     if (value is Map) {
-      return value.map((k, v) => MapEntry(k, _shortenFileContent(v, k.toString())));
+      return value.map(
+        (k, v) => MapEntry(k, _shortenFileContent(v, k.toString())),
+      );
     }
     if (value is List) {
       return value.map((item) => _shortenFileContent(item)).toList();

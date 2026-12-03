@@ -12,7 +12,8 @@ class CertificationV2DashboardCounts {
   final int failed;
 }
 
-/// Counts records the agent can push for one active operation. Server-side
+/// Counts fresh records and uncertain uploads recoverable by a manual push.
+/// Server-side
 /// processing records are deliberately excluded: they are polled globally but
 /// cannot be uploaded again.
 final certificationV2ReadyDraftCountProvider =
@@ -36,10 +37,11 @@ final certificationV2DashboardCountsProvider =
         pending:
             count('READY_TO_SYNC') +
             count('RETRY') +
+            count('AWAITING_CONFIRMATION') +
+            count('UPLOAD_BLOCKED') +
             count('PENDING') +
             count('CLASSIFIED'),
-        // NEEDS_REVIEW is submitted to COPRA and does not require agent action.
         synced: count('APPLIED') + count('NEEDS_REVIEW'),
-        failed: count('REJECTED') + count('FAILED'),
+        failed: count('REJECTED') + count('FAILED') + count('NEEDS_CORRECTION'),
       );
     });

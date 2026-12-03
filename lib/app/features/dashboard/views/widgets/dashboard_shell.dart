@@ -27,6 +27,8 @@ class DashboardShell extends ConsumerWidget {
     required this.onRefreshDrafts,
     required this.onViewDraft,
     required this.onEditDraft,
+    this.onDraftSyncAction,
+    this.syncingDraftId,
     super.key,
   });
 
@@ -42,6 +44,8 @@ class DashboardShell extends ConsumerWidget {
   final Future<void> Function() onRefreshDrafts;
   final ValueChanged<Map<String, dynamic>> onViewDraft;
   final ValueChanged<Map<String, dynamic>> onEditDraft;
+  final ValueChanged<Map<String, dynamic>>? onDraftSyncAction;
+  final String? syncingDraftId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -78,6 +82,8 @@ class DashboardShell extends ConsumerWidget {
                   onRefresh: onRefreshDrafts,
                   onView: onViewDraft,
                   onEdit: onEditDraft,
+                  onSyncAction: onDraftSyncAction,
+                  syncingDraftId: syncingDraftId,
                 ),
               ),
             ],

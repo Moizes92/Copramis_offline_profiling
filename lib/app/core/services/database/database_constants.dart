@@ -3,7 +3,7 @@ abstract class DbConstants {
   /// Legacy device-wide database name used before account isolation.
   static const String dbName = 'copramis_offline.db';
   static const String scopedDbPrefix = 'copramis_offline_';
-  static const int dbVersion = 14;
+  static const int dbVersion = 15;
 
   // Table names
   static const String syncMetadata = 'sync_metadata';
@@ -30,7 +30,8 @@ abstract class DbConstants {
   static const String stockSubmissionForms = 'stock_submission_forms';
   static const String stockBbtGrowers = 'stock_bbt_growers';
   static const String certificationV2Operations = 'certification_v2_operations';
-  static const String certificationV2ReferenceData = 'certification_v2_reference_data';
+  static const String certificationV2ReferenceData =
+      'certification_v2_reference_data';
   static const String certificationV2Drafts = 'certification_v2_drafts';
   static const String certificationV2Uploads = 'certification_v2_uploads';
 }

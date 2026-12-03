@@ -327,7 +327,7 @@ class _DashboardSyncSectionState extends ConsumerState<DashboardSyncSection>
                 '${v2Result.blocked} registration(s) were kept locally.'
           : v2Result.failed == 0
           ? '${v2Result.submitted} registration(s) submitted for processing.'
-          : '${v2Result.submitted} submitted; ${v2Result.failed} kept for retry.';
+          : '${v2Result.submitted} submitted; ${v2Result.failed} awaiting confirmation. See View details.';
       notifier.endSync(message: message);
       pushNotifier.endSync(message: message);
     } catch (e) {

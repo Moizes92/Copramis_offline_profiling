@@ -12,6 +12,8 @@ class CertificationDraftList extends StatelessWidget {
     required this.onRefresh,
     required this.onView,
     required this.onEdit,
+    this.onSyncAction,
+    this.syncingDraftId,
     super.key,
   });
   final bool isLoading;
@@ -21,6 +23,8 @@ class CertificationDraftList extends StatelessWidget {
   final Future<void> Function() onRefresh;
   final ValueChanged<Map<String, dynamic>> onView;
   final ValueChanged<Map<String, dynamic>> onEdit;
+  final ValueChanged<Map<String, dynamic>>? onSyncAction;
+  final String? syncingDraftId;
 
   @override
   Widget build(BuildContext context) {
@@ -57,6 +61,10 @@ class CertificationDraftList extends StatelessWidget {
           draft: drafts[index],
           onView: () => onView(drafts[index]),
           onEdit: () => onEdit(drafts[index]),
+          onSyncAction: onSyncAction == null
+              ? null
+              : () => onSyncAction!(drafts[index]),
+          isSyncing: syncingDraftId == drafts[index]['client_item_id'],
         ),
       ),
     );
