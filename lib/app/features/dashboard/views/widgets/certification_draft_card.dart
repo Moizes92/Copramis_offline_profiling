@@ -213,7 +213,7 @@ class _DraftSummary extends StatelessWidget {
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: const TextStyle(
-          fontSize: 15,
+          fontSize: 14,
           fontWeight: FontWeight.w600,
           color: AppTheme.textPrimary,
         ),
