@@ -113,39 +113,6 @@ class DeviceSecurityBlockedPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final issues = assessment.issues;
-    final issue = issues.contains(DeviceSecurityIssue.developerOptions)
-        ? DeviceSecurityIssue.developerOptions
-        : issues.first;
-    final copy = switch (issue) {
-      DeviceSecurityIssue.developerOptions => (
-        title: 'Developer options detected',
-        message: issues.contains(DeviceSecurityIssue.usbDebugging)
-            ? 'Turn off Developer options and USB debugging in your phone '
-                  'settings to continue.'
-            : 'Turn off Developer options in your phone settings to continue.',
-      ),
-      DeviceSecurityIssue.usbDebugging => (
-        title: 'USB debugging detected',
-        message: 'Turn off USB debugging in your phone settings to continue.',
-      ),
-      DeviceSecurityIssue.simulator => (
-        title: 'Simulator detected',
-        message: 'Use a physical phone or tablet to continue.',
-      ),
-      DeviceSecurityIssue.compromisedDevice => (
-        title: 'Modified device detected',
-        message: 'Use a device with its original software to continue.',
-      ),
-      DeviceSecurityIssue.developmentBuild => (
-        title: 'Development build detected',
-        message: 'Install the official COPRA MIS app to continue.',
-      ),
-      DeviceSecurityIssue.checkUnavailable => (
-        title: 'Unable to verify this device',
-        message: 'Restart the app and try again.',
-      ),
-    };
     final theme = Theme.of(context);
     final primaryColor = theme.colorScheme.primary;
 
@@ -170,7 +137,7 @@ class DeviceSecurityBlockedPage extends StatelessWidget {
                 ),
                 const SizedBox(height: 24),
                 Text(
-                  copy.title,
+                  'Developer options detected',
                   textAlign: TextAlign.center,
                   style: theme.textTheme.headlineSmall?.copyWith(
                     fontWeight: FontWeight.w800,
@@ -179,7 +146,7 @@ class DeviceSecurityBlockedPage extends StatelessWidget {
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  copy.message,
+                  'Turn off Developer options in your phone settings to continue.',
                   textAlign: TextAlign.center,
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: Colors.grey.shade600,

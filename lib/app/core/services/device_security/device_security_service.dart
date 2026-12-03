@@ -2,14 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-enum DeviceSecurityIssue {
-  developerOptions,
-  usbDebugging,
-  simulator,
-  compromisedDevice,
-  developmentBuild,
-  checkUnavailable,
-}
+enum DeviceSecurityIssue { developerOptions, checkUnavailable }
 
 @immutable
 class DeviceSecurityAssessment {
@@ -49,7 +42,11 @@ class DeviceSecurityAssessment {
     return DeviceSecurityAssessment(
       isSupportedPlatform: true,
       enforcementEnabled: enforcementEnabled,
-      issues: List.unmodifiable(issueCodes.map(_issueFromCode)),
+      issues: List.unmodifiable(
+        issueCodes
+            .where((code) => code == 'developerOptions')
+            .map((_) => DeviceSecurityIssue.developerOptions),
+      ),
     );
   }
 
@@ -58,23 +55,12 @@ class DeviceSecurityAssessment {
   final List<DeviceSecurityIssue> issues;
 
   bool get isBlocked =>
-      isSupportedPlatform && enforcementEnabled && issues.isNotEmpty;
+      isSupportedPlatform &&
+      enforcementEnabled &&
+      issues.contains(DeviceSecurityIssue.developerOptions);
 
   bool get canOpenSecuritySettings =>
-      issues.contains(DeviceSecurityIssue.developerOptions) ||
-      issues.contains(DeviceSecurityIssue.usbDebugging);
-
-  static DeviceSecurityIssue _issueFromCode(Object? code) {
-    return switch (code) {
-      'developerOptions' => DeviceSecurityIssue.developerOptions,
-      'usbDebugging' => DeviceSecurityIssue.usbDebugging,
-      'simulator' => DeviceSecurityIssue.simulator,
-      'compromisedDevice' => DeviceSecurityIssue.compromisedDevice,
-      'developmentBuild' => DeviceSecurityIssue.developmentBuild,
-      'checkUnavailable' => DeviceSecurityIssue.checkUnavailable,
-      _ => throw FormatException('Unknown device-security issue: $code'),
-    };
-  }
+      issues.contains(DeviceSecurityIssue.developerOptions);
 }
 
 abstract interface class DeviceSecurityChecker {

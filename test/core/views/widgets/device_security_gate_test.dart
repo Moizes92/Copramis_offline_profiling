@@ -2,6 +2,7 @@ import 'package:copramis_tool/app/core/services/device_security/device_security_
 import 'package:copramis_tool/app/core/views/widgets/device_security_gate.dart';
 import 'package:copramis_tool/app/shared/widgets/buttons/shared_button.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -22,30 +23,83 @@ void main() {
     tester,
   ) async {
     final assessment = DeviceSecurityAssessment.fromPlatformResult(const {
-      'issues': ['developerOptions', 'usbDebugging'],
+      'issues': ['developerOptions'],
     }, enforcementEnabled: true);
 
     await tester.pumpWidget(buildPage(assessment));
 
     expect(find.text('Developer options detected'), findsOneWidget);
+    expect(
+      find.text(
+        'Turn off Developer options in your phone settings to continue.',
+      ),
+      findsOneWidget,
+    );
     expect(find.text('Open settings'), findsOneWidget);
     expect(find.text('Check again'), findsOneWidget);
     expect(find.text('Call us toll-free 0800 117 777'), findsOneWidget);
     expect(find.byType(SharedButton), findsNWidgets(2));
   });
 
-  testWidgets('reuses the page for iOS without an Android settings action', (
+  testWidgets('gate only blocks Developer Options and clears after retry', (
     tester,
   ) async {
-    final assessment = DeviceSecurityAssessment.fromPlatformResult(const {
-      'issues': ['compromisedDevice'],
-    }, enforcementEnabled: true);
+    final checker = _FakeChecker();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          deviceSecurityServiceProvider.overrideWithValue(checker),
+          deviceSecurityStartupProvider.overrideWith(_CompletedStartup.new),
+        ],
+        child: const MaterialApp(
+          home: DeviceSecurityGate(child: Scaffold(body: Text('App content'))),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
 
-    await tester.pumpWidget(buildPage(assessment));
+    expect(find.text('App content'), findsOneWidget);
+    expect(find.text('Modified device detected'), findsNothing);
 
-    expect(find.text('Modified device detected'), findsOneWidget);
-    expect(find.text('Open settings'), findsNothing);
-    expect(find.text('Check again'), findsOneWidget);
-    expect(find.byType(SharedButton), findsOneWidget);
+    checker.issueCodes = ['developerOptions'];
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Developer options detected'), findsOneWidget);
+    expect(find.text('App content'), findsNothing);
+
+    checker.issueCodes = [];
+    await tester.tap(find.text('Check again'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('App content'), findsOneWidget);
+    expect(find.text('Developer options detected'), findsNothing);
   });
+}
+
+class _CompletedStartup extends DeviceSecurityStartupNotifier {
+  @override
+  bool build() => true;
+}
+
+class _FakeChecker implements DeviceSecurityChecker {
+  List<String> issueCodes = [
+    'usbDebugging',
+    'simulator',
+    'compromisedDevice',
+    'developmentBuild',
+  ];
+
+  @override
+  bool get enforcementEnabled => true;
+
+  @override
+  Future<DeviceSecurityAssessment> assess() async =>
+      DeviceSecurityAssessment.fromPlatformResult({
+        'issues': issueCodes,
+      }, enforcementEnabled: true);
+
+  @override
+  Future<bool> openSecuritySettings() async => true;
 }
