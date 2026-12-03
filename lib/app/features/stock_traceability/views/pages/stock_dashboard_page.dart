@@ -51,7 +51,7 @@ class StockDashboardPage extends ConsumerWidget {
             size: 20,
           ),
           IconButton(
-            tooltip:'Switch workspace',
+            tooltip: 'Switch workspace',
             icon: const Icon(Icons.swap_horiz_rounded),
             color: AppTheme.textSecondary,
             onPressed: () => showWorkspaceSwitchSheet(context, ref),
@@ -83,8 +83,8 @@ class StockDashboardPage extends ConsumerWidget {
                   const Text(
                     'Recent Crop Events',
                     style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
                       color: AppTheme.textPrimary,
                     ),
                   ),

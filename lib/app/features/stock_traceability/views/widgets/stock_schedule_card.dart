@@ -98,18 +98,30 @@ class StockScheduleCard extends StatelessWidget {
 }
 
 class StockScheduleStatusChip extends StatelessWidget {
-  const StockScheduleStatusChip({super.key, required this.status});
+  const StockScheduleStatusChip({
+    super.key,
+    required this.status,
+    this.darkBackground = false,
+  });
 
   final String status;
+  final bool darkBackground;
 
   @override
   Widget build(BuildContext context) {
-    final color = switch (status) {
-      'Today' => AppColors.success,
-      'Checked in' => AppColors.info,
-      'Past' => AppColors.textSecondary,
-      _ => AppColors.primary,
-    };
+    final color = darkBackground
+        ? switch (status) {
+            'Today' => const Color(0xFF86EFAC),
+            'Checked in' => const Color(0xFF93C5FD),
+            'Past' => const Color(0xFFD4D4D8),
+            _ => const Color(0xFFFDE68A),
+          }
+        : switch (status) {
+            'Today' => AppColors.success,
+            'Checked in' => AppColors.info,
+            'Past' => AppColors.textSecondary,
+            _ => AppColors.primary,
+          };
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
