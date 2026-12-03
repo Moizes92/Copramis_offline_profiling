@@ -30,6 +30,7 @@ String? validateNumeric(
   bool allowDecimal = true,
   double? min,
   double? max,
+  bool positive = false,
 }) {
   final trimmed = value?.trim() ?? '';
 
@@ -38,9 +39,11 @@ String? validateNumeric(
   }
 
   final parsed = double.tryParse(trimmed);
-  if (parsed == null) {
+  if (parsed == null || !parsed.isFinite) {
     return '$label must be a valid number';
   }
+
+  if (positive && parsed <= 0) return '$label must be greater than zero';
 
   if (!allowDecimal && parsed != parsed.truncateToDouble()) {
     return '$label must be a whole number (no decimals)';

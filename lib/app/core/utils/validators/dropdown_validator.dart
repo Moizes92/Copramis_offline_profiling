@@ -15,7 +15,7 @@ library;
 ///
 /// Returns `null` if a value is selected.
 String? validateDropdown<T>(T? value, {String label = 'selection'}) {
-  if (value == null) {
+  if (value == null || (value is String && value.trim().isEmpty)) {
     return 'Please select a $label';
   }
   return null;

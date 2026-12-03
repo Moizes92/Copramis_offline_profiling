@@ -1,5 +1,17 @@
+import 'package:copramis_tool/app/core/utils/validators/numeric_validator.dart';
+import 'package:copramis_tool/app/core/utils/validators/operation_field_validator.dart';
+import 'package:copramis_tool/app/core/utils/validators/location_validator.dart';
+import 'package:copramis_tool/app/core/utils/validators/file_size_validator.dart';
+import 'package:copramis_tool/app/core/utils/validators/dropdown_validator.dart';
+import 'package:copramis_tool/app/core/utils/validators/tin_validator.dart';
+import 'package:copramis_tool/app/core/utils/validators/nin_validator.dart';
+import 'package:copramis_tool/app/core/utils/validators/name_validator.dart';
+import 'package:copramis_tool/app/core/utils/validators/email_validator.dart';
+import 'package:copramis_tool/app/core/utils/validators/business_name_validator.dart';
+import 'package:copramis_tool/app/core/utils/validators/brela_validator.dart';
+import 'package:copramis_tool/app/core/utils/validators/address_validator.dart';
+import 'package:copramis_tool/app/core/utils/validators/account_identifier_validator.dart';
 import 'package:copramis_tool/app/shared/widgets/modals/modal_sheet.dart';
-import 'dart:convert';
 
 import 'package:copramis_tool/app/core/services/file/file_upload_service.dart';
 import 'package:copramis_tool/app/core/utils/validators/certification_v2_phone.dart';
@@ -66,6 +78,11 @@ class _CertificationRegistrationSetupPageState
   String? _actionError;
   Map<String, dynamic> _siteDraft = const {};
   final _username = TextEditingController();
+  final _existingEmail = TextEditingController();
+  bool _useExistingEmail = false;
+
+  String get _existingAccountValue =>
+      _useExistingEmail ? _existingEmail.text : _username.text;
   final _accountEmail = TextEditingController();
   final _accountPhone = TextEditingController();
   final _accountIdentityValue = TextEditingController();
@@ -153,6 +170,7 @@ class _CertificationRegistrationSetupPageState
 
   Map<String, TextEditingController> get _draftControllers => {
     'username': _username,
+    'existingEmail': _existingEmail,
     'accountEmail': _accountEmail,
     'accountPhone': _accountPhone,
     'accountIdentityValue': _accountIdentityValue,
@@ -174,10 +192,11 @@ class _CertificationRegistrationSetupPageState
   };
 
   void _refreshIssues() {
-    if (mounted && _submitted) setState(() {});
+    if (mounted) setState(() {});
   }
 
   void _initialisePhoneDefaults() {
+    if (_username.text.trim().isEmpty) _username.text = '255';
     for (final controller in [_accountPhone, _profilePhone, _alternatePhone]) {
       if (controller.text.trim().isEmpty) controller.text = '0';
     }
@@ -197,7 +216,13 @@ class _CertificationRegistrationSetupPageState
         ? payload['partyExists'] as bool
         : identifiers.isNotEmpty;
     _hasProfileIdentifier = identifiers.isNotEmpty;
-    _username.text = account['username']?.toString() ?? '';
+    final existingAccount = account['username']?.toString() ?? '';
+    _useExistingEmail = existingAccount.contains('@');
+    if (_useExistingEmail) {
+      _existingEmail.text = existingAccount;
+    } else {
+      _username.text = existingAccount;
+    }
     _accountIdentityType = account['identityType']?.toString();
     _accountIdentityValue.text = account['identityValue']?.toString() ?? '';
     _accountFirstName.text = account['firstName']?.toString() ?? '';
@@ -318,6 +343,15 @@ class _CertificationRegistrationSetupPageState
         final value = text[entry.key];
         if (value is String) entry.value.text = value;
       }
+      _useExistingEmail =
+          local['useExistingEmail'] as bool? ?? _useExistingEmail;
+      // Older drafts kept both account identifier types in the username slot.
+      if (!local.containsKey('useExistingEmail') &&
+          _username.text.contains('@')) {
+        _existingEmail.text = _username.text;
+        _username.clear();
+        _useExistingEmail = true;
+      }
       _accountIdentityType = local['accountIdentityType'] as String?;
       _accountSex = local['accountSex'] as String?;
       _accountAgeGroup = local['accountAgeGroup'] as String?;
@@ -351,9 +385,8 @@ class _CertificationRegistrationSetupPageState
         .map((crop) => crop['cropId']?.toString())
         .whereType<String>()
         .toList();
-    final area = (farm['areaValue'] as num?)?.toDouble();
-    final wardId = location['wardId']?.toString();
-    if (area == null || wardId == null || crops.isEmpty) return null;
+    final area = (farm['areaValue'] as num?)?.toDouble() ?? 0;
+    final wardId = location['wardId']?.toString() ?? '';
     return ProducerFarmDraft(
       name: farm['farmName']?.toString() ?? '',
       wardId: wardId,
@@ -631,6 +664,7 @@ class _CertificationRegistrationSetupPageState
     }
     if (mounted && issues.isNotEmpty) await _showIssueSheet();
   }
+
   Future<void> _moveTo(int target, {String? anchor}) async {
     if (_saving || _transitioning || _submitting) return;
     FocusManager.instance.primaryFocus?.unfocus();
@@ -674,21 +708,22 @@ class _CertificationRegistrationSetupPageState
       }
     }
 
-    void require(
-      int step,
-      String target,
-      TextEditingController field,
-      String label,
-    ) {
-      if (field.text.trim().isEmpty) add(step, target, 'Enter $label.');
-    }
+    String? identity(String type, String value, {bool required = true}) =>
+        switch (type) {
+          'NIN' || 'NIDA' => validateNin(value, required: required),
+          'TIN' => validateTin(value, required: required),
+          'BRELA' => validateBrela(value, required: required),
+          _ => 'Select an identity type.',
+        };
 
     if (_hasAccount) {
-      require(
+      add(
         0,
         'account.username',
-        _username,
-        'the account phone number or email',
+        validateAccountIdentifier(
+          _existingAccountValue,
+          isEmail: _useExistingEmail,
+        ),
       );
     } else {
       add(
@@ -696,70 +731,136 @@ class _CertificationRegistrationSetupPageState
         'account.phone',
         CertificationV2Phone.validate(_accountPhone.text),
       );
-      require(0, 'account.firstName', _accountFirstName, 'the first name');
-      require(0, 'account.lastName', _accountLastName, 'the last name');
-      if (_accountSex == null) add(0, 'account.sex', 'Select gender.');
-      if (_accountAgeGroup == null) {
-        add(0, 'account.ageGroup', 'Select an age group.');
-      }
-      if (_accountIdentityValue.text.trim().isNotEmpty &&
-          _accountIdentityType == null) {
-        add(0, 'account.identityType', 'Select an identity type.');
+      add(
+        0,
+        'account.firstName',
+        validateName(_accountFirstName.text, label: 'First name'),
+      );
+      add(
+        0,
+        'account.middleName',
+        validateName(
+          _accountMiddleName.text,
+          label: 'Middle name',
+          required: false,
+        ),
+      );
+      add(
+        0,
+        'account.lastName',
+        validateName(_accountLastName.text, label: 'Last name'),
+      );
+      add(
+        0,
+        'account.email',
+        validateEmail(_accountEmail.text, required: false),
+      );
+      add(0, 'account.sex', validateDropdown(_accountSex, label: 'gender'));
+      add(
+        0,
+        'account.ageGroup',
+        validateDropdown(_accountAgeGroup, label: 'age group'),
+      );
+      if (_accountIdentityValue.text.trim().isNotEmpty) {
+        if (_accountIdentityType == null) {
+          add(0, 'account.identityType', 'Select an identity type.');
+        } else {
+          add(
+            0,
+            'account.identityValue',
+            identity(_accountIdentityType!, _accountIdentityValue.text),
+          );
+        }
       }
     }
 
     if (_hasProfile && _hasProfileIdentifier) {
-      require(
+      add(
         1,
         'profile.identityNumber',
-        _identityNumber,
-        'the $_identityType number',
+        identity(_identityType, _identityNumber.text),
       );
     } else {
       if (_partyType == 'COMPANY') {
-        require(
+        add(
           1,
           'profile.businessName',
-          _businessName,
-          'the legal business name',
+          validateBusinessName(
+            _businessName.text,
+            label: 'Legal business name',
+          ),
         );
-        require(1, 'profile.tradingName', _tradingName, 'the trading name');
-        require(1, 'profile.brelaNumber', _brelaNumber, 'the BRELA number');
+        add(
+          1,
+          'profile.tradingName',
+          validateBusinessName(_tradingName.text, label: 'Trading name'),
+        );
+        add(1, 'profile.brelaNumber', validateBrela(_brelaNumber.text));
       } else {
-        require(1, 'profile.firstName', _fullName, 'the full name');
-        require(1, 'profile.lastName', _lastName, 'the business name');
-      }
-      if (_partyType == 'COMPANY' || !_isProducer) {
-        require(1, 'profile.tinNumber', _tinNumber, 'the TIN number');
+        add(
+          1,
+          'profile.firstName',
+          validateName(_fullName.text, label: 'Full name'),
+        );
+        add(1, 'profile.lastName', validateBusinessName(_lastName.text));
+        add(
+          1,
+          'profile.ninNumber',
+          validateNin(_ninNumber.text, required: false),
+        );
       }
       add(
         1,
+        'profile.tinNumber',
+        validateTin(
+          _tinNumber.text,
+          required: _partyType == 'COMPANY' || !_isProducer,
+        ),
+      );
+      add(
+        1,
+        'profile.email',
+        validateEmail(_profileEmail.text, required: false),
+      );
+      add(
+        1,
         'profile.phone',
-        CertificationV2Phone.isBlank(_profilePhone.text)
-            ? 'Enter the profile phone number.'
-            : CertificationV2Phone.validate(_profilePhone.text),
+        CertificationV2Phone.validate(_profilePhone.text),
       );
       add(
         1,
         'profile.alternatePhone',
         CertificationV2Phone.validate(_alternatePhone.text, required: false),
       );
-      require(1, 'profile.address', _profileAddress, 'the physical address');
-      if (_profileWardId == null) {
-        add(1, 'profile.ward', 'Select a profile ward.');
+      add(1, 'profile.address', validateAddress(_profileAddress.text));
+      add(1, 'profile.ward', validateWard(_profileWardId));
+      add(1, 'profile.village', validateVillage(_profileVillageId));
+      if (_profileWardId != null &&
+          !_wards.any((ward) => ward.id == _profileWardId)) {
+        add(1, 'profile.ward', 'Select a ward available for this operation.');
       }
-      if (_profileVillageId == null) {
-        add(1, 'profile.village', 'Select a profile village.');
+      final selectedVillage = _villages.where(
+        (village) => village.id == _profileVillageId,
+      );
+      if (_profileVillageId != null &&
+          (selectedVillage.isEmpty ||
+              (selectedVillage.first.wardId != null &&
+                  selectedVillage.first.wardId != _profileWardId))) {
+        add(1, 'profile.village', 'Select a village within the selected ward.');
       }
-      for (final doc in _documents) {
-        if (doc.partyType == _partyType &&
-            doc.required &&
-            _documentFiles[doc.code] == null) {
-          add(1, 'profile.document.${doc.code}', 'Attach ${doc.name}.');
-        }
+      for (final doc in _documents.where(
+        (doc) => doc.partyType == _partyType,
+      )) {
+        final file = _documentFiles[doc.code];
+        add(
+          1,
+          'profile.document.${doc.code}',
+          file == null && doc.required
+              ? 'Attach ${doc.name}.'
+              : validateFileSize(file?.fileSize),
+        );
       }
     }
-
     final editor = _siteEditor.currentState;
     final siteFields = editor?.fieldIssues ?? const <String, String>{};
     if (editor?.draftValues.isNotEmpty == true) {
@@ -783,53 +884,136 @@ class _CertificationRegistrationSetupPageState
       );
     }
     for (var index = 0; index < _farms.length; index++) {
-      if (_farms[index].farmingPractice?.trim().isNotEmpty != true) {
-        add(
-          2,
-          'site.farm.$index',
-          'Select a farming practice for Farm ${index + 1}.',
-        );
+      final farm = _farms[index];
+      final target = 'site.farm.$index';
+      void check(String? message) {
+        if (message != null) add(2, target, 'Farm ${index + 1}: $message');
+      }
+
+      check(
+        validateBusinessName(farm.name, label: 'Farm name', required: false),
+      );
+      check(validateWard(farm.wardId));
+      check(validateVillage(farm.villageId));
+      check(
+        validateNumeric(
+          '${farm.areaValue}',
+          label: 'Farm area',
+          positive: true,
+        ),
+      );
+      check(
+        validateNumeric(
+          farm.cultivatedAreaValue?.toString(),
+          label: 'Cultivated area',
+          required: false,
+          positive: true,
+          max: farm.areaValue,
+        ),
+      );
+      if (farm.cropIds.isEmpty ||
+          farm.cropIds.any((id) => !_crops.any((crop) => crop.id == id))) {
+        check('Select available crops.');
+      }
+      if (farm.farmingPractice?.trim().isNotEmpty != true) {
+        add(2, target, 'Select a farming practice for Farm ${index + 1}.');
+      }
+      if (farm.landTenureCode == 'OTHER' &&
+          (farm.landTenureOther ?? '').trim().isEmpty) {
+        check('Describe the land ownership.');
+      }
+      if (farm.boundaryPoints.length < 3) {
+        check('Capture at least three farm boundary corners.');
+      } else if (farm.boundaryPoints.any(
+        (point) =>
+            validateCoordinates(point['latitude'], point['longitude']) != null,
+      )) {
+        check('Capture valid farm boundary coordinates.');
+      }
+      if (farm.boundaryCaptureMethod == 'MANUAL_ENTRY' &&
+          farm.surveyDocument == null) {
+        check('Attach evidence for the manual boundary.');
+      }
+      check(validateFileSize(farm.surveyDocument?.fileSize));
+      check(
+        farm.farmPhoto == null
+            ? 'Add a farm photo.'
+            : validateFileSize(farm.farmPhoto!.fileSize),
+      );
+    }
+    for (var index = 0; index < _warehouses.length; index++) {
+      final warehouse = _warehouses[index];
+      void check(String? message) {
+        if (message != null) {
+          add(2, 'site.warehouse.$index', 'Warehouse ${index + 1}: $message');
+        }
+      }
+
+      check(
+        validateBusinessName(warehouse.warehouseName, label: 'Warehouse name'),
+      );
+      check(validateAddress(warehouse.physicalAddress));
+      check(validateWard(warehouse.wardId));
+      check(
+        validateNumeric(
+          '${warehouse.capacityMt}',
+          label: 'Storage capacity',
+          positive: true,
+        ),
+      );
+      check(validateCoordinates(warehouse.latitude, warehouse.longitude));
+      if (!_warehouseActivities.any(
+        (activity) => activity.id == warehouse.warehouseDomainActivityId,
+      )) {
+        check('Select an available warehouse activity.');
+      }
+      if (!const ['PRIVATE', 'GOVERNMENT'].contains(warehouse.ownershipType)) {
+        check('Select the warehouse ownership.');
       }
     }
-
     if (_isProducer && _producerPhoto == null) {
       add(3, 'details.photo', 'Add a producer photo.');
     }
+    if (_producerPhoto != null) {
+      add(3, 'details.photo', validateFileSize(_producerPhoto!.fileSize));
+    }
     for (final field in _dynamicFields) {
-      final value = _dynamicControllers[field.id]?.text.trim() ?? '';
-      final type = field.data['dataType'];
-      final target = 'details.attribute.${field.id}';
-      if (value.isEmpty ||
-          (type == 'MULTI_SELECT' && _isEmptySelection(value))) {
-        if (field.data['isRequired'] == true) {
-          add(3, target, 'Complete ${field.label}.');
-        }
-      } else if (type == 'NUMBER' && double.tryParse(value)?.isFinite != true) {
-        add(3, target, 'Enter a valid number for ${field.label}.');
-      } else if (type == 'DATE' && DateTime.tryParse(value) == null) {
-        add(3, target, 'Select a valid date for ${field.label}.');
-      }
+      final rawOptions = field.data['fieldOptions'] as List? ?? const [];
+      final options = rawOptions
+          .map(
+            (option) => option is Map
+                ? '${option['value'] ?? option['id'] ?? option['code'] ?? option['name']}'
+                : '$option',
+          )
+          .toList();
+      add(
+        3,
+        'details.attribute.${field.id}',
+        validateOperationField(
+          _dynamicControllers[field.id]?.text ?? '',
+          label: field.label,
+          type: field.data['dataType']?.toString() ?? 'TEXT',
+          required: field.data['isRequired'] == true,
+          options: options,
+        ),
+      );
     }
     for (final field in _requiredDocumentFields) {
-      if (field.data['isRequired'] == true &&
-          _applicationDocumentFiles[field.id] == null) {
-        add(3, 'details.document.${field.id}', 'Attach ${field.label}.');
-      }
+      final file = _applicationDocumentFiles[field.id];
+      add(
+        3,
+        'details.document.${field.id}',
+        file == null && field.data['isRequired'] == true
+            ? 'Attach ${field.label}.'
+            : validateFileSize(file?.fileSize),
+      );
     }
     return issues;
   }
 
-  bool _isEmptySelection(String value) {
-    try {
-      final decoded = jsonDecode(value);
-      return decoded is List && decoded.isEmpty;
-    } on FormatException {
-      return false; // Older drafts may contain a single plain-text option.
-    }
-  }
-
   Map<String, dynamic> get _localDraft => {
     'step': _step,
+    'useExistingEmail': _useExistingEmail,
     'text': _draftControllers.map(
       (key, controller) => MapEntry(key, controller.text),
     ),
@@ -909,11 +1093,12 @@ class _CertificationRegistrationSetupPageState
     'operationId': widget.operation.id,
     'accountStatus': _hasAccount ? 'EXISTS' : 'NEW',
     'account': {
-      if (_hasAccount) 'username': _username.text.trim(),
+      if (_hasAccount)
+        'username': canonicalAccountIdentifier(_existingAccountValue),
       if (!_hasAccount && _accountIdentityValue.text.trim().isNotEmpty)
         'identityType': _accountIdentityType,
       if (!_hasAccount && _accountIdentityValue.text.trim().isNotEmpty)
-        'identityValue': _accountIdentityValue.text.trim(),
+        'identityValue': normalizeIdentifier(_accountIdentityValue.text),
       if (!_hasAccount) 'firstName': _accountFirstName.text.trim(),
       if (!_hasAccount && _accountMiddleName.text.trim().isNotEmpty)
         'middleName': _accountMiddleName.text.trim(),
@@ -964,8 +1149,10 @@ class _CertificationRegistrationSetupPageState
   };
 
   Map<String, dynamic> get _partyIdentifiers => {
-    if (_identityType == 'NIDA') 'nin': _identityNumber.text.trim(),
-    if (_identityType == 'TIN') 'tinNumber': _identityNumber.text.trim(),
+    if (_identityType == 'NIDA')
+      'nin': normalizeIdentifier(_identityNumber.text),
+    if (_identityType == 'TIN')
+      'tinNumber': normalizeIdentifier(_identityNumber.text),
     if (_identityType == 'BRELA')
       'businessRegistrationNumber': _identityNumber.text.trim(),
   };
@@ -989,9 +1176,10 @@ class _CertificationRegistrationSetupPageState
       ),
     'physicalAddress': _profileAddress.text.trim(),
     ..._profileLocation,
-    if (_tinNumber.text.trim().isNotEmpty) 'tinNumber': _tinNumber.text.trim(),
+    if (_tinNumber.text.trim().isNotEmpty)
+      'tinNumber': normalizeIdentifier(_tinNumber.text),
     if (_partyType == 'INDIVIDUAL' && _ninNumber.text.trim().isNotEmpty)
-      'nin': _ninNumber.text.trim(),
+      'nin': normalizeIdentifier(_ninNumber.text),
     'documents': _partyDocuments,
   };
 
@@ -1051,17 +1239,16 @@ class _CertificationRegistrationSetupPageState
     if (issues.isEmpty) return;
     final selected = await showCustomBottomSheet<RegistrationIssue>(
       context: context,
-      child: RegistrationIssuesSheet(
-        issues: issues,
-        stepLabels: _stepLabels,
-      ),
+      child: RegistrationIssuesSheet(issues: issues, stepLabels: _stepLabels),
     );
     if (!mounted || selected == null) return;
     await _moveTo(selected.step, anchor: selected.target);
   }
+
   @override
   Widget build(BuildContext context) {
-    final issues = _submitted ? _collectIssues() : <RegistrationIssue>[];
+    final allIssues = _collectIssues();
+    final issues = _submitted ? allIssues : <RegistrationIssue>[];
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(
@@ -1122,8 +1309,9 @@ class _CertificationRegistrationSetupPageState
             Expanded(
               child: RegistrationIssueScope(
                 anchorFor: _anchorFor,
+                showAll: _submitted,
                 issues: {
-                  for (final issue in issues) issue.target: issue.message,
+                  for (final issue in allIssues) issue.target: issue.message,
                 },
                 child: IndexedStack(
                   index: _step,
@@ -1170,6 +1358,13 @@ class _CertificationRegistrationSetupPageState
     subject: _subject,
     hasAccount: _hasAccount,
     username: _username,
+    existingEmail: _existingEmail,
+    useEmail: _useExistingEmail,
+    onContactTypeChanged: (useEmail) {
+      FocusManager.instance.primaryFocus?.unfocus();
+      if (!useEmail && _username.text.trim().isEmpty) _username.text = '255';
+      setState(() => _useExistingEmail = useEmail);
+    },
     email: _accountEmail,
     phone: _accountPhone,
     identityType: _accountIdentityType,
@@ -1249,38 +1444,42 @@ class _CertificationRegistrationSetupPageState
       _warehouses = warehouses;
     }),
   );
-  Widget _detailsStep(List<RegistrationIssue> issues) =>
-      RegistrationOperationDetailsStep(
-        issueSummary: issues.isEmpty ? null : Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton.icon(
-            onPressed: _submitting || _saving ? null : _showIssueSheet,
-            icon: const Icon(Icons.error_outline),
-            label: Text('Review ${issues.length} ${issues.length == 1 ? 'item' : 'items'} to submit'),
+  Widget _detailsStep(
+    List<RegistrationIssue> issues,
+  ) => RegistrationOperationDetailsStep(
+    issueSummary: issues.isEmpty
+        ? null
+        : Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: _submitting || _saving ? null : _showIssueSheet,
+              icon: const Icon(Icons.error_outline),
+              label: Text(
+                'Review ${issues.length} ${issues.length == 1 ? 'item' : 'items'} to submit',
+              ),
+            ),
           ),
-        ),
-        operationName: widget.operation.name,
-        operationId: widget.operation.id,
-        amcos: _amcos,
-        amcosId: _amcosId,
-        dynamicFields: _dynamicFields,
-        dynamicControllers: _dynamicControllers,
-        documentFields: _requiredDocumentFields,
-        documentFiles: _applicationDocumentFiles,
-        isProducer: _isProducer,
-        producerPhoto: _producerPhoto,
-        belongsToAmcos: _belongsToAmcos,
-        warehouses: _warehouses,
-        wards: _wards,
-        warehouseActivities: _warehouseActivities,
-        onAmcosChanged: (value) => setState(() => _amcosId = value),
-        onBelongsToAmcosChanged: (value) => setState(() {
-          _belongsToAmcos = value;
-          if (!value) _amcosId = null;
-        }),
-        onDocumentsChanged: (files) =>
-            setState(() => _applicationDocumentFiles = files),
-        onProducerPhotoChanged: (photo) =>
-            setState(() => _producerPhoto = photo),
-      );
+    operationName: widget.operation.name,
+    operationId: widget.operation.id,
+    amcos: _amcos,
+    amcosId: _amcosId,
+    dynamicFields: _dynamicFields,
+    dynamicControllers: _dynamicControllers,
+    documentFields: _requiredDocumentFields,
+    documentFiles: _applicationDocumentFiles,
+    isProducer: _isProducer,
+    producerPhoto: _producerPhoto,
+    belongsToAmcos: _belongsToAmcos,
+    warehouses: _warehouses,
+    wards: _wards,
+    warehouseActivities: _warehouseActivities,
+    onAmcosChanged: (value) => setState(() => _amcosId = value),
+    onBelongsToAmcosChanged: (value) => setState(() {
+      _belongsToAmcos = value;
+      if (!value) _amcosId = null;
+    }),
+    onDocumentsChanged: (files) =>
+        setState(() => _applicationDocumentFiles = files),
+    onProducerPhotoChanged: (photo) => setState(() => _producerPhoto = photo),
+  );
 }

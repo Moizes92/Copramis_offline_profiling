@@ -1,4 +1,5 @@
 import 'registration_issue.dart';
+import 'package:copramis_tool/app/core/utils/validators/identifier_input_formatter.dart';
 import 'package:copramis_tool/app/core/themes/app_theme.dart';
 import 'package:copramis_tool/app/core/utils/validators/certification_v2_phone.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/views/widgets/registration_stepper/step_layout.dart';
@@ -12,6 +13,9 @@ class RegistrationAccountStep extends StatelessWidget {
     required this.subject,
     required this.hasAccount,
     required this.username,
+    required this.existingEmail,
+    required this.useEmail,
+    required this.onContactTypeChanged,
     required this.email,
     required this.phone,
     required this.identityType,
@@ -29,6 +33,9 @@ class RegistrationAccountStep extends StatelessWidget {
   final String subject;
   final bool hasAccount;
   final TextEditingController username;
+  final TextEditingController existingEmail;
+  final bool useEmail;
+  final ValueChanged<bool> onContactTypeChanged;
   final TextEditingController email;
   final TextEditingController phone;
   final String? identityType;
@@ -59,12 +66,47 @@ class RegistrationAccountStep extends StatelessWidget {
         ),
         const SizedBox(height: 20),
         if (hasAccount) ...[
+          RadioGroup<bool>(
+            groupValue: useEmail,
+            onChanged: (value) {
+              if (value != null) onContactTypeChanged(value);
+            },
+            child: Row(
+              children: const [
+                Expanded(
+                  child: RadioListTile<bool>(
+                    value: false,
+                    title: Text('Phone', style: TextStyle(fontSize: 14)),
+                    contentPadding: EdgeInsets.zero,
+                    activeColor: AppTheme.primary,
+                  ),
+                ),
+                Expanded(
+                  child: RadioListTile<bool>(
+                    value: true,
+                    title: Text('Email', style: TextStyle(fontSize: 14)),
+                    contentPadding: EdgeInsets.zero,
+                    activeColor: AppTheme.primary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
           RegistrationField(
             'account.username',
+            key: ValueKey(useEmail),
             child: CustomTextField(
-              controller: username,
-              labelText: 'phone number or email',
-              prefixIcon: const Icon(Icons.person_outline),
+              controller: useEmail ? existingEmail : username,
+              keyboardType: useEmail
+                  ? TextInputType.emailAddress
+                  : TextInputType.phone,
+              labelText: useEmail ? 'Account email' : 'Account phone number',
+              hintText: useEmail ? 'name@example.com' : '255712345678',
+              inputFormatters: useEmail ? null : [identifierInputFormatter(12)],
+              prefixIcon: Icon(
+                useEmail ? Icons.email_outlined : Icons.phone_outlined,
+              ),
             ),
           ),
           const RegistrationHelperText(
@@ -93,12 +135,15 @@ class RegistrationAccountStep extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 14),
-          CustomTextField(
-            controller: middleName,
-            labelText: 'Middle name (optional)',
-            hintText: 'Enter middle name',
-            prefixIcon: const Icon(Icons.person_outline),
-            keyboardType: TextInputType.name,
+          RegistrationField(
+            'account.middleName',
+            child: CustomTextField(
+              controller: middleName,
+              labelText: 'Middle name (optional)',
+              hintText: 'Enter middle name',
+              prefixIcon: const Icon(Icons.person_outline),
+              keyboardType: TextInputType.name,
+            ),
           ),
           const SizedBox(height: 14),
           RegistrationField(
@@ -112,12 +157,15 @@ class RegistrationAccountStep extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 14),
-          CustomTextField(
-            controller: email,
-            keyboardType: TextInputType.emailAddress,
-            labelText: 'Email address (optional)',
-            hintText: 'Enter email address',
-            prefixIcon: const Icon(Icons.email_outlined),
+          RegistrationField(
+            'account.email',
+            child: CustomTextField(
+              controller: email,
+              keyboardType: TextInputType.emailAddress,
+              labelText: 'Email address (optional)',
+              hintText: 'Enter email address',
+              prefixIcon: const Icon(Icons.email_outlined),
+            ),
           ),
           const SizedBox(height: 14),
           RegistrationField(
@@ -163,15 +211,22 @@ class RegistrationAccountStep extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 14),
-          CustomTextField(
-            controller: identityValue,
-            labelText: identityType == null
-                ? 'Identity number (optional)'
-                : '$identityType number (optional)',
-            hintText: identityType == null
-                ? 'Enter identity number'
-                : 'Enter $identityType number',
-            prefixIcon: const Icon(Icons.badge_outlined),
+          RegistrationField(
+            'account.identityValue',
+            child: CustomTextField(
+              controller: identityValue,
+              keyboardType: TextInputType.number,
+              inputFormatters: identityType == null
+                  ? null
+                  : [identifierInputFormatter(identityType == 'TIN' ? 9 : 20)],
+              labelText: identityType == null
+                  ? 'Identity number (optional)'
+                  : '$identityType number (optional)',
+              hintText: identityType == null
+                  ? 'Enter identity number'
+                  : 'Enter $identityType number',
+              prefixIcon: const Icon(Icons.badge_outlined),
+            ),
           ),
           const RegistrationHelperText(
             'The account is provisioned securely when this registration syncs.',

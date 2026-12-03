@@ -1,3 +1,7 @@
+import 'package:copramis_tool/app/core/utils/validators/location_validator.dart';
+import 'package:copramis_tool/app/core/utils/validators/address_validator.dart';
+import 'package:copramis_tool/app/core/utils/validators/business_name_validator.dart';
+import 'package:copramis_tool/app/core/utils/validators/numeric_validator.dart';
 import 'registration_issue.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/models/warehouse_draft.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/views/widgets/registration_stepper/reference_option.dart';
@@ -89,23 +93,52 @@ class _WarehouseStepState extends RegistrationSiteEditorState<WarehouseStep>
 
   @override
   Map<String, String> get fieldIssues {
-    final capacity = double.tryParse(_capacity.text.trim());
-    return {
-      if (_name.text.trim().isEmpty) 'site.name': 'Enter the warehouse name.',
-      if (_address.text.trim().isEmpty)
-        'site.address': 'Enter the warehouse physical address.',
-      if (_wardId == null) 'site.ward': 'Select a warehouse ward.',
-      if (_villageId == null) 'site.village': 'Select a warehouse village.',
-      if (capacity == null || !capacity.isFinite || capacity <= 0)
-        'site.capacity': 'Enter a storage capacity greater than zero.',
-      if (_ownershipType == null)
-        'site.ownership': 'Select the warehouse ownership.',
-      if (_domainId == null) 'site.domain': 'Select the warehouse domain.',
-      if (_activityId == null)
-        'site.activity': 'Select the warehouse activity.',
-      if (_latitude == null || _longitude == null)
-        'site.gps': 'Capture the warehouse GPS location.',
-    };
+    final issues = <String, String>{};
+    void check(String target, String? message) {
+      if (message != null) issues[target] = message;
+    }
+
+    check('site.ward', validateWard(_wardId));
+    check('site.village', validateVillage(_villageId));
+    if (_wardId != null && !widget.wards.any((ward) => ward.id == _wardId)) {
+      check('site.ward', 'Select a ward available for this operation.');
+    }
+    if (_villageId != null &&
+        !_villagesForWard.any((village) => village.id == _villageId)) {
+      check('site.village', 'Select a village within the selected ward.');
+    }
+    check(
+      'site.name',
+      validateBusinessName(_name.text, label: 'Warehouse name'),
+    );
+    check('site.address', validateAddress(_address.text));
+    check(
+      'site.capacity',
+      validateNumeric(
+        _capacity.text,
+        label: 'Storage capacity',
+        positive: true,
+      ),
+    );
+    if (!const ['PRIVATE', 'GOVERNMENT'].contains(_ownershipType)) {
+      check('site.ownership', 'Select the warehouse ownership.');
+    }
+    if (_domainId == null ||
+        !widget.activities.any(
+          (activity) => activity.data['domainId']?.toString() == _domainId,
+        )) {
+      check('site.domain', 'Select an available warehouse domain.');
+    }
+    if (_activityId == null ||
+        !widget.activities.any(
+          (activity) =>
+              activity.id == _activityId &&
+              activity.data['domainId']?.toString() == _domainId,
+        )) {
+      check('site.activity', 'Select an available warehouse activity.');
+    }
+    check('site.gps', validateCoordinates(_latitude, _longitude));
+    return issues;
   }
 
   void _notifyInputChanged() => widget.onInputChanged?.call();
@@ -195,17 +228,20 @@ class _WarehouseStepState extends RegistrationSiteEditorState<WarehouseStep>
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ...widget.warehouses.asMap().entries.map(
-            (entry) => _WarehouseSummary(
-              index: entry.key,
-              warehouse: entry.value,
-              wardLabel: _labelFor(widget.wards, entry.value.wardId),
-              activityLabel: _labelFor(
-                widget.activities,
-                entry.value.warehouseDomainActivityId,
+            (entry) => RegistrationField(
+              'site.warehouse.${entry.key}',
+              child: _WarehouseSummary(
+                index: entry.key,
+                warehouse: entry.value,
+                wardLabel: _labelFor(widget.wards, entry.value.wardId),
+                activityLabel: _labelFor(
+                  widget.activities,
+                  entry.value.warehouseDomainActivityId,
+                ),
+                onRemove: () => widget.onChanged([
+                  ...widget.warehouses.where((item) => item != entry.value),
+                ]),
               ),
-              onRemove: () => widget.onChanged([
-                ...widget.warehouses.where((item) => item != entry.value),
-              ]),
             ),
           ),
           if (widget.warehouses.isNotEmpty) const SizedBox(height: 20),
@@ -394,7 +430,12 @@ class _WarehouseStepState extends RegistrationSiteEditorState<WarehouseStep>
     if (scope == null) return body;
     return RegistrationIssueScope(
       anchorFor: scope.anchorFor,
-      issues: {if (_showErrors) ...fieldIssues, ...scope.issues},
+      showAll: _showErrors || scope.showAll,
+      issues: {
+        if (_showErrors || draftValues.isNotEmpty || widget.warehouses.isEmpty)
+          ...fieldIssues,
+        ...scope.issues,
+      },
       child: body,
     );
   }

@@ -21,10 +21,11 @@ String? validateName(
   String label = 'Name',
   int minLength = 2,
   int maxLength = 100,
+  bool required = true,
 }) {
   final trimmed = value?.trim() ?? '';
 
-  if (trimmed.isEmpty) return '$label is required';
+  if (trimmed.isEmpty) return required ? '$label is required' : null;
 
   if (trimmed.length < minLength) {
     return '$label must be at least $minLength characters';
@@ -36,9 +37,10 @@ String? validateName(
 
   // Unicode letter block covers accented / non-ASCII letters.
   // Allows letters, spaces, hyphens and apostrophes.
-  final nameRegex = RegExp(r"^[\p{L}\s'\-]+$", unicode: true);
-  if (!nameRegex.hasMatch(trimmed)) {
-    return '$label must contain only letters';
+  final nameRegex = RegExp(r"^[\p{L}\p{M} '\-’]+$", unicode: true);
+  if (!nameRegex.hasMatch(trimmed) ||
+      !RegExp(r'\p{L}', unicode: true).hasMatch(trimmed)) {
+    return '$label must use letters, spaces, apostrophes or hyphens';
   }
 
   return null;

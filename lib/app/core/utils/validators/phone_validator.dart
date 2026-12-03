@@ -1,16 +1,7 @@
-/// Philippine phone number validators
-///
-/// Accepted formats:
-///   09XXXXXXXXX  — local mobile (11 digits)
-///   +639XXXXXXXXX — international with + (13 chars)
-///   639XXXXXXXXX  — international without + (12 digits)
-/// Spaces, dashes and parentheses are stripped before validation.
-///
-/// Usage:
-///   validator: validatePhone,
+/// Tanzania mobile phone validation for local 06/07 numbers.
 library;
 
-/// Validates a Philippine mobile phone number.
+/// Validates a Tanzanian mobile phone number.
 ///
 /// Returns `null` if valid.
 String? validatePhone(String? value, {bool required = true}) {

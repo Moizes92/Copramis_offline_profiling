@@ -1,4 +1,5 @@
 import 'registration_issue.dart';
+import 'package:copramis_tool/app/core/utils/validators/identifier_input_formatter.dart';
 import 'package:copramis_tool/app/core/services/file/file_upload_service.dart';
 import 'package:copramis_tool/app/core/utils/validators/certification_v2_phone.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/models/offline_operation.dart';
@@ -136,6 +137,15 @@ class RegistrationProfileStep extends StatelessWidget {
         'profile.identityNumber',
         child: CustomTextField(
           controller: identityNumber,
+          hintText: identityType == 'BRELA'
+              ? 'Enter registration number'
+              : identityType == 'TIN' ? '9 digits' : '20 digits',
+          keyboardType: identityType == 'BRELA'
+              ? TextInputType.text
+              : TextInputType.number,
+          inputFormatters: identityType == 'BRELA'
+              ? null
+              : [identifierInputFormatter(identityType == 'TIN' ? 9 : 20)],
           labelText: '$identityType number',
         ),
       ),
@@ -184,6 +194,9 @@ class RegistrationProfileStep extends StatelessWidget {
             'profile.tinNumber',
             child: CustomTextField(
               controller: tinNumber,
+              hintText: '9 digits',
+              keyboardType: TextInputType.number,
+              inputFormatters: [identifierInputFormatter(9)],
               labelText: 'TIN number',
             ),
           ),
@@ -212,15 +225,24 @@ class RegistrationProfileStep extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 14),
-          CustomTextField(
-            controller: ninNumber,
-            labelText: 'NIDA number (optional)',
+          RegistrationField(
+            'profile.ninNumber',
+            child: CustomTextField(
+              controller: ninNumber,
+              hintText: '20 digits',
+              keyboardType: TextInputType.number,
+              inputFormatters: [identifierInputFormatter(20)],
+              labelText: 'NIDA number (optional)',
+            ),
           ),
           const SizedBox(height: 14),
           RegistrationField(
             'profile.tinNumber',
             child: CustomTextField(
               controller: tinNumber,
+              hintText: '9 digits',
+              keyboardType: TextInputType.number,
+              inputFormatters: [identifierInputFormatter(9)],
               labelText: requireTin ? 'TIN number' : 'TIN number (optional)',
             ),
           ),
@@ -248,10 +270,13 @@ class RegistrationProfileStep extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 14),
-        CustomTextField(
-          controller: email,
-          labelText: 'Email (optional)',
-          keyboardType: TextInputType.emailAddress,
+        RegistrationField(
+          'profile.email',
+          child: CustomTextField(
+            controller: email,
+            labelText: 'Email (optional)',
+            keyboardType: TextInputType.emailAddress,
+          ),
         ),
         const SizedBox(height: 14),
         RegistrationField(

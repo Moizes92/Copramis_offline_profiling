@@ -1,3 +1,7 @@
+import 'package:copramis_tool/app/core/utils/validators/file_size_validator.dart';
+import 'package:copramis_tool/app/core/utils/validators/location_validator.dart';
+import 'package:copramis_tool/app/core/utils/validators/business_name_validator.dart';
+import 'package:copramis_tool/app/core/utils/validators/numeric_validator.dart';
 import 'registration_issue.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/models/offline_operation.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/models/producer_farm_draft.dart';
@@ -123,33 +127,72 @@ class _ProducerFarmStepState
 
   @override
   Map<String, String> get fieldIssues {
-    final area = double.tryParse(_area.text.trim());
-    final cultivated = double.tryParse(_cultivatedArea.text.trim());
-    return {
-      if (_wardId == null) 'site.ward': 'Select a farm ward.',
-      if (_villageId == null) 'site.village': 'Select a farm village.',
-      if (area == null || !area.isFinite || area <= 0)
-        'site.area': 'Enter a farm area greater than zero.',
-      if (_cultivatedArea.text.trim().isNotEmpty &&
-          (cultivated == null ||
-              !cultivated.isFinite ||
-              cultivated <= 0 ||
-              (area != null && cultivated > area)))
-        'site.cultivated':
-            'Enter a cultivated area greater than zero and within the farm area.',
-      if (_landTenure == null) 'site.tenure': 'Select the land ownership.',
-      if (_landTenure == 'OTHER' && _landTenureOther.text.trim().isEmpty)
-        'site.other': 'Describe the land ownership.',
-      if (_cropIds.isEmpty) 'site.crops': 'Select at least one crop.',
-      if (_farmingPractice == null)
-        'site.practice': 'Select a farming practice.',
-      if (_boundary.length < 3)
-        'site.boundary': 'Capture at least three farm boundary corners.'
-      else if (_boundaryCaptureMethod == 'MANUAL_ENTRY' &&
-          _surveyDocument == null)
-        'site.boundary': 'Attach evidence for the manual boundary.',
-      if (_farmPhoto == null) 'site.photo': 'Add a farm photo.',
-    };
+    final issues = <String, String>{};
+    void check(String target, String? message) {
+      if (message != null) issues[target] = message;
+    }
+
+    check('site.ward', validateWard(_wardId));
+    check('site.village', validateVillage(_villageId));
+    if (_wardId != null && !widget.wards.any((ward) => ward.id == _wardId)) {
+      check('site.ward', 'Select a ward available for this operation.');
+    }
+    if (_villageId != null &&
+        !_villagesForWard.any((village) => village.id == _villageId)) {
+      check('site.village', 'Select a village within the selected ward.');
+    }
+    check(
+      'site.name',
+      validateBusinessName(_name.text, label: 'Farm name', required: false),
+    );
+    check(
+      'site.area',
+      validateNumeric(_area.text, label: 'Farm area', positive: true),
+    );
+    check(
+      'site.cultivated',
+      validateNumeric(
+        _cultivatedArea.text,
+        label: 'Cultivated area',
+        required: false,
+        positive: true,
+        max: double.tryParse(_area.text),
+      ),
+    );
+    if (!const ['OWN', 'LEASE', 'COMMUNAL', 'OTHER'].contains(_landTenure)) {
+      check('site.tenure', 'Select the land ownership.');
+    }
+    if (_landTenure == 'OTHER' && _landTenureOther.text.trim().isEmpty) {
+      check('site.other', 'Describe the land ownership.');
+    }
+    if (_cropIds.isEmpty ||
+        _cropIds.any((id) => !widget.crops.any((crop) => crop.id == id))) {
+      check('site.crops', 'Select at least one available crop.');
+    }
+    if (!_farmingPractices.any(
+      (practice) => practice.value == _farmingPractice,
+    )) {
+      check('site.practice', 'Select a farming practice.');
+    }
+    if (_boundary.length < 3) {
+      check('site.boundary', 'Capture at least three farm boundary corners.');
+    } else if (_boundary.any(
+      (point) => validateCoordinates(point.latitude, point.longitude) != null,
+    )) {
+      check('site.boundary', 'Capture valid farm boundary coordinates.');
+    } else if (_boundaryCaptureMethod == 'MANUAL_ENTRY' &&
+        _surveyDocument == null) {
+      check('site.boundary', 'Attach evidence for the manual boundary.');
+    } else {
+      check('site.boundary', validateFileSize(_surveyDocument?.fileSize));
+    }
+    check(
+      'site.photo',
+      _farmPhoto == null
+          ? 'Add a farm photo.'
+          : validateFileSize(_farmPhoto!.fileSize),
+    );
+    return issues;
   }
 
   void _notifyInputChanged() => widget.onInputChanged?.call();
@@ -477,7 +520,12 @@ class _ProducerFarmStepState
     if (scope == null) return body;
     return RegistrationIssueScope(
       anchorFor: scope.anchorFor,
-      issues: {if (_showErrors) ...fieldIssues, ...scope.issues},
+      showAll: _showErrors || scope.showAll,
+      issues: {
+        if (_showErrors || draftValues.isNotEmpty || widget.farms.isEmpty)
+          ...fieldIssues,
+        ...scope.issues,
+      },
       child: body,
     );
   }

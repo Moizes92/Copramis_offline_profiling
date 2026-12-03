@@ -20,10 +20,11 @@ String? validateBusinessName(
   String label = 'Business name',
   int minLength = 3,
   int maxLength = 200,
+  bool required = true,
 }) {
   final trimmed = value?.trim() ?? '';
 
-  if (trimmed.isEmpty) return '$label is required';
+  if (trimmed.isEmpty) return required ? '$label is required' : null;
 
   if (trimmed.length < minLength) {
     return '$label must be more than ${minLength - 1} characters';

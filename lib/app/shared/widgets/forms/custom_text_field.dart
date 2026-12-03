@@ -140,8 +140,10 @@ class _CustomTextFieldState extends State<CustomTextField>
   // ── Focus change ─────────────────────────────────────────────────────────
 
   void _onFocusChange() {
-    // Validation feedback is requested explicitly by Continue/form submit.
-    // Leaving a field should not interrupt ordinary data entry.
+    if (!_focusNode.hasFocus && widget.validator != null) {
+      _wasTouched = true;
+      _validate(widget.controller?.text);
+    }
   }
 
   // ── Validation helpers ────────────────────────────────────────────────────
@@ -163,10 +165,9 @@ class _CustomTextFieldState extends State<CustomTextField>
 
   void _onChanged(String value) {
     widget.onChanged?.call(value);
-    // Once an error was shown, any new typing acknowledges it and clears the
-    // visual feedback. The complete value is checked again on Continue.
-    if (_wasTouched && _errorMessage != null) {
-      setState(() => _errorMessage = null);
+    if (_wasTouched && widget.validator != null) {
+      final error = widget.validator!(value);
+      if (error != _errorMessage) setState(() => _errorMessage = error);
     }
   }
 
