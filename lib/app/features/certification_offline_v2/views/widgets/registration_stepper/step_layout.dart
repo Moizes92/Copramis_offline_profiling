@@ -46,6 +46,7 @@ class RegistrationStepBody extends StatelessWidget {
     behavior: HitTestBehavior.translucent,
     onPointerDown: (_) => FocusManager.instance.primaryFocus?.unfocus(),
     child: CustomScrollView(
+      primary: false,
       physics: const BouncingScrollPhysics(
         parent: AlwaysScrollableScrollPhysics(),
       ),
@@ -55,24 +56,24 @@ class RegistrationStepBody extends StatelessWidget {
           sliver: SliverList(
             delegate: SliverChildListDelegate.fixed([
               if (showHeading) ...[
-              Text(
-                title,
-                textAlign: titleAlignment,
-                style: TextStyle(
-                  fontSize: titleFontSize,
-                  fontWeight: FontWeight.w700,
+                Text(
+                  title,
+                  textAlign: titleAlignment,
+                  style: TextStyle(
+                    fontSize: titleFontSize,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                subtitle,
-                textAlign: titleAlignment,
-                style: const TextStyle(
-                  color: AppTheme.textSecondary,
-                  height: 1.35,
+                const SizedBox(height: 8),
+                Text(
+                  subtitle,
+                  textAlign: titleAlignment,
+                  style: const TextStyle(
+                    color: AppTheme.textSecondary,
+                    height: 1.35,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 24),
+                const SizedBox(height: 24),
               ],
               child,
             ]),
@@ -88,17 +89,15 @@ class RegistrationNavigationBar extends StatelessWidget {
     super.key,
     required this.step,
     required this.busy,
+    this.submitting = false,
     required this.onSaveDraft,
     required this.onContinue,
-    this.continueEnabled = true,
-    this.continueHint,
   });
   final int step;
   final bool busy;
+  final bool submitting;
   final VoidCallback onSaveDraft;
   final VoidCallback onContinue;
-  final bool continueEnabled;
-  final String? continueHint;
 
   @override
   Widget build(BuildContext context) => SafeArea(
@@ -107,17 +106,6 @@ class RegistrationNavigationBar extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (continueHint != null) ...[
-            Text(
-              continueHint!,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 12,
-                color: AppTheme.textSecondary,
-              ),
-            ),
-            const SizedBox(height: 8),
-          ],
           Row(
             children: [
               Expanded(
@@ -132,8 +120,8 @@ class RegistrationNavigationBar extends StatelessWidget {
               const SizedBox(width: 12),
               Expanded(
                 child: SharedButton(
-                  onPressed: busy || !continueEnabled ? null : onContinue,
-                  isLoading: busy,
+                  onPressed: busy ? null : onContinue,
+                  isLoading: submitting,
                   label: Text(step == 3 ? 'Submit Application' : 'Continue'),
                   height: 52,
                 ),

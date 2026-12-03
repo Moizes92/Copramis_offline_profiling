@@ -5,7 +5,9 @@ import '../../../core/themes/app_colors.dart';
 
 /// Reusable horizontal stepper widget with modern design
 class HorizontalStepperWidget extends ConsumerWidget {
-  const HorizontalStepperWidget({super.key});
+  const HorizontalStepperWidget({super.key, this.onStepSelected});
+
+  final ValueChanged<int>? onStepSelected;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -19,6 +21,9 @@ class HorizontalStepperWidget extends ConsumerWidget {
           for (int i = 0; i < stepperState.steps.length; i++) ...[
             Flexible(
               child: _StepItem(
+                onTap: onStepSelected == null
+                    ? null
+                    : () => onStepSelected!(i),
                 step: stepperState.steps[i],
                 isCompleted: stepperState.isStepCompleted(i + 1),
                 isActive: stepperState.isCurrentStep(i + 1),
@@ -39,12 +44,14 @@ class HorizontalStepperWidget extends ConsumerWidget {
 
 /// Individual step item widget
 class _StepItem extends StatelessWidget {
+  final VoidCallback? onTap;
   final StepData step;
   final bool isCompleted;
   final bool isActive;
   final bool isUpcoming;
 
   const _StepItem({
+    this.onTap,
     required this.step,
     required this.isCompleted,
     required this.isActive,
@@ -53,44 +60,48 @@ class _StepItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        SizedBox(
-          height: 32,
-          child: _StepCircle(
-            stepNumber: step.stepNumber,
-            isCompleted: isCompleted,
-            isActive: isActive,
-            isUpcoming: isUpcoming,
-          ),
-        ),
-        const SizedBox(height: 6),
-        SizedBox(
-          height: 28,
-          child: Center(
-            child: Text(
-              step.label,
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: isActive || isCompleted
-                    ? FontWeight.w600
-                    : FontWeight.w500,
-                color: isUpcoming
-                    ? Colors.grey.shade500
-                    : isActive || isCompleted
-                    ? Colors.grey.shade800
-                    : Colors.grey.shade600,
-                height: 1.2,
-              ),
-              textAlign: TextAlign.center,
-              maxLines: 2,
-              overflow: TextOverflow.visible,
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          SizedBox(
+            height: 32,
+            child: _StepCircle(
+              stepNumber: step.stepNumber,
+              isCompleted: isCompleted,
+              isActive: isActive,
+              isUpcoming: isUpcoming,
             ),
           ),
+          const SizedBox(height: 6),
+          SizedBox(
+            height: 28,
+            child: Center(
+              child: Text(
+                step.label,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: isActive || isCompleted
+                      ? FontWeight.w600
+                      : FontWeight.w500,
+                  color: isUpcoming
+                      ? Colors.grey.shade500
+                      : isActive || isCompleted
+                      ? Colors.grey.shade800
+                      : Colors.grey.shade600,
+                  height: 1.2,
+                ),
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.visible,
+              ),
+            ),
+          ),
+        ],
         ),
-      ],
     );
   }
 }

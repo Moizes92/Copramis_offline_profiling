@@ -7,11 +7,15 @@ import 'package:copramis_tool/app/shared/services/location_service.dart';
 class LocationCaptureWidget extends StatefulWidget {
   final Function(double latitude, double longitude) onLocationCaptured;
   final String label;
+  final double? initialLatitude;
+  final double? initialLongitude;
 
   const LocationCaptureWidget({
     super.key,
     required this.onLocationCaptured,
     this.label = 'Farm Location',
+    this.initialLatitude,
+    this.initialLongitude,
   });
 
   @override
@@ -28,9 +32,8 @@ class _LocationCaptureWidgetState extends State<LocationCaptureWidget> {
 
     final result = await LocationService.getCurrentLocation();
 
-    setState(() => _isCapturing = false);
-
     if (!mounted) return;
+    setState(() => _isCapturing = false);
 
     if (result.isSuccess) {
       setState(() {
@@ -56,7 +59,9 @@ class _LocationCaptureWidgetState extends State<LocationCaptureWidget> {
 
   @override
   Widget build(BuildContext context) {
-    final hasLocation = _latitude != null && _longitude != null;
+    final latitude = widget.initialLatitude ?? _latitude;
+    final longitude = widget.initialLongitude ?? _longitude;
+    final hasLocation = latitude != null && longitude != null;
 
     return Material(
       color: Colors.transparent,
@@ -112,7 +117,7 @@ class _LocationCaptureWidgetState extends State<LocationCaptureWidget> {
                       _isCapturing
                           ? 'Capturing current coordinates…'
                           : hasLocation
-                          ? '${_latitude!.toStringAsFixed(6)}, ${_longitude!.toStringAsFixed(6)}'
+                          ? '${latitude.toStringAsFixed(6)}, ${longitude.toStringAsFixed(6)}'
                           : 'Capture current GPS coordinates',
                       style: const TextStyle(
                         fontSize: 12,

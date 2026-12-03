@@ -1,7 +1,7 @@
+import 'registration_issue.dart';
 import 'package:copramis_tool/app/core/services/file/file_upload_service.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/models/party_document_requirement.dart';
 import 'package:copramis_tool/app/shared/widgets/forms/document_upload_field.dart';
-import 'package:copramis_tool/app/shared/widgets/forms/shake_widget.dart';
 import 'package:flutter/material.dart';
 
 class PartyDocumentsSection extends StatelessWidget {
@@ -10,15 +10,11 @@ class PartyDocumentsSection extends StatelessWidget {
     required this.requirements,
     required this.files,
     required this.onChanged,
-    this.showErrors = false,
-    this.validationTrigger = 0,
   });
 
   final List<PartyDocumentRequirement> requirements;
   final Map<String, FileUploadResult?> files;
   final ValueChanged<Map<String, FileUploadResult?>> onChanged;
-  final bool showErrors;
-  final int validationTrigger;
 
   @override
   Widget build(BuildContext context) {
@@ -30,7 +26,6 @@ class PartyDocumentsSection extends StatelessWidget {
           'Supporting documents',
           style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
           textAlign: TextAlign.center,
-          
         ),
         const SizedBox(height: 8),
         const Text(
@@ -40,15 +35,8 @@ class PartyDocumentsSection extends StatelessWidget {
         ),
         const SizedBox(height: 16),
         for (final requirement in requirements) ...[
-          ShakeWidget(
-            key: ValueKey(requirement.code),
-            shakeTrigger: validationTrigger,
-            errorText:
-                showErrors &&
-                    requirement.required &&
-                    files[requirement.code] == null
-                ? 'Attach the required document.'
-                : null,
+          RegistrationField(
+            'profile.document.${requirement.code}',
             child: DocumentUploadField(
               key: ValueKey(requirement.code),
               labelText: requirement.name,
@@ -61,16 +49,6 @@ class PartyDocumentsSection extends StatelessWidget {
               },
             ),
           ),
-          if (showErrors &&
-              requirement.required &&
-              files[requirement.code] == null)
-            const Padding(
-              padding: EdgeInsets.only(top: 6, left: 16),
-              child: Text(
-                'Attach the required document.',
-                style: TextStyle(color: Colors.red, fontSize: 12),
-              ),
-            ),
           const SizedBox(height: 16),
         ],
       ],

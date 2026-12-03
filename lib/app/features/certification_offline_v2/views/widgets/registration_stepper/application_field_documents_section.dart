@@ -1,7 +1,7 @@
+import 'registration_issue.dart';
 import 'package:copramis_tool/app/core/services/file/file_upload_service.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/views/widgets/registration_stepper/reference_option.dart';
 import 'package:copramis_tool/app/shared/widgets/forms/document_upload_field.dart';
-import 'package:copramis_tool/app/shared/widgets/forms/shake_widget.dart';
 import 'package:flutter/material.dart';
 
 /// Operation document fields configured by Certification Service.
@@ -11,13 +11,11 @@ class ApplicationFieldDocumentsSection extends StatelessWidget {
     required this.fields,
     required this.files,
     required this.onChanged,
-    this.showErrors = false,
   });
 
   final List<RegistrationReferenceOption> fields;
   final Map<String, FileUploadResult?> files;
   final ValueChanged<Map<String, FileUploadResult?>> onChanged;
-  final bool showErrors;
 
   @override
   Widget build(BuildContext context) {
@@ -36,13 +34,8 @@ class ApplicationFieldDocumentsSection extends StatelessWidget {
         ),
         const SizedBox(height: 14),
         for (final field in fields) ...[
-          ShakeWidget(
-            errorText:
-                showErrors &&
-                    field.data['isRequired'] == true &&
-                    files[field.id] == null
-                ? 'Attach the required document.'
-                : null,
+          RegistrationField(
+            'details.document.${field.id}',
             child: DocumentUploadField(
               key: ValueKey(field.id),
               labelText: field.label,
@@ -51,16 +44,6 @@ class ApplicationFieldDocumentsSection extends StatelessWidget {
               onFileChanged: (file) => onChanged({...files, field.id: file}),
             ),
           ),
-          if (showErrors &&
-              field.data['isRequired'] == true &&
-              files[field.id] == null)
-            const Padding(
-              padding: EdgeInsets.only(top: 6, left: 16),
-              child: Text(
-                'Attach the required document.',
-                style: TextStyle(color: Colors.red, fontSize: 12),
-              ),
-            ),
           const SizedBox(height: 14),
         ],
       ],

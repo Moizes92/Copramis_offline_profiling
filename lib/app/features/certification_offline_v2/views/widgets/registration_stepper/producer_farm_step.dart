@@ -1,3 +1,4 @@
+import 'registration_issue.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/models/offline_operation.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/models/producer_farm_draft.dart';
 import 'package:copramis_tool/app/core/services/file/file_upload_service.dart';
@@ -9,7 +10,6 @@ import 'package:copramis_tool/app/shared/widgets/buttons/shared_button.dart';
 import 'package:copramis_tool/app/shared/widgets/forms/custom_text_field.dart';
 import 'package:copramis_tool/app/shared/widgets/forms/farmer_photo_capture_field.dart';
 import 'package:copramis_tool/app/shared/widgets/forms/multi_select_dropdown_field.dart';
-import 'package:copramis_tool/app/shared/widgets/forms/shake_widget.dart';
 import 'package:copramis_tool/app/shared/widgets/forms/standard_dropdown_menu.dart';
 import 'package:flutter/material.dart';
 
@@ -23,8 +23,8 @@ class ProducerFarmStep extends StatefulWidget {
     required this.wards,
     required this.farms,
     required this.onChanged,
-    this.showErrors = false,
-    this.validationTrigger = 0,
+    this.initialDraft = const {},
+    this.onInputChanged,
   });
 
   final OfflineOperation operation;
@@ -33,14 +33,15 @@ class ProducerFarmStep extends StatefulWidget {
   final List<RegistrationReferenceOption> wards;
   final List<ProducerFarmDraft> farms;
   final ValueChanged<List<ProducerFarmDraft>> onChanged;
-  final bool showErrors;
-  final int validationTrigger;
+  final Map<String, dynamic> initialDraft;
+  final VoidCallback? onInputChanged;
 
   @override
   State<ProducerFarmStep> createState() => _ProducerFarmStepState();
 }
 
-class _ProducerFarmStepState extends State<ProducerFarmStep>
+class _ProducerFarmStepState
+    extends RegistrationSiteEditorState<ProducerFarmStep>
     with AutomaticKeepAliveClientMixin {
   final _name = TextEditingController();
   final _area = TextEditingController();
@@ -57,11 +58,106 @@ class _ProducerFarmStepState extends State<ProducerFarmStep>
   FileUploadResult? _farmPhoto;
   int _photoFieldVersion = 0;
   bool _showErrors = false;
-  int _farmValidationTrigger = 0;
 
-  bool get _shouldShowErrors => _showErrors || widget.showErrors;
-  int get _validationTrigger =>
-      widget.validationTrigger + _farmValidationTrigger;
+  @override
+  Map<String, dynamic> get draftValues => {
+    if (_name.text.isNotEmpty) 'name': _name.text,
+    if (_area.text.isNotEmpty) 'area': _area.text,
+    if (_cultivatedArea.text.isNotEmpty) 'cultivatedArea': _cultivatedArea.text,
+    if (_landTenureOther.text.isNotEmpty)
+      'landTenureOther': _landTenureOther.text,
+    if (_wardId != null) 'wardId': _wardId,
+    if (_villageId != null) 'villageId': _villageId,
+    if (_landTenure != null) 'landTenure': _landTenure,
+    if (_farmingPractice != null) 'farmingPractice': _farmingPractice,
+    if (_cropIds.isNotEmpty) 'cropIds': _cropIds,
+    if (_boundary.isNotEmpty)
+      'boundary': _boundary.map((point) => point.toJson()).toList(),
+    if (_boundaryCaptureMethod != null)
+      'boundaryCaptureMethod': _boundaryCaptureMethod,
+    if (_surveyDocument != null) 'surveyDocument': _surveyDocument!.toJson(),
+    if (_farmPhoto != null) 'farmPhoto': _farmPhoto!.toJson(),
+  };
+
+  @override
+  void initState() {
+    super.initState();
+    final draft = widget.initialDraft;
+    _name.text = draft['name'] as String? ?? '';
+    _area.text = draft['area'] as String? ?? '';
+    _cultivatedArea.text = draft['cultivatedArea'] as String? ?? '';
+    _landTenureOther.text = draft['landTenureOther'] as String? ?? '';
+    _wardId = draft['wardId'] as String?;
+    _villageId = draft['villageId'] as String?;
+    _landTenure = draft['landTenure'] as String?;
+    _farmingPractice = draft['farmingPractice'] as String?;
+    _cropIds = (draft['cropIds'] as List? ?? const [])
+        .whereType<String>()
+        .toList();
+    _boundary = (draft['boundary'] as List? ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .map(
+          (point) => BoundaryPoint(
+            latitude: (point['latitude'] as num).toDouble(),
+            longitude: (point['longitude'] as num).toDouble(),
+            order: point['order'] as int?,
+          ),
+        )
+        .toList();
+    _boundaryCaptureMethod = draft['boundaryCaptureMethod'] as String?;
+    final survey = draft['surveyDocument'];
+    if (survey is Map<String, dynamic>) {
+      _surveyDocument = FileUploadResult.fromJson(survey);
+    }
+    final photo = draft['farmPhoto'];
+    if (photo is Map<String, dynamic>) {
+      _farmPhoto = FileUploadResult.fromJson(photo);
+    }
+    for (final field in [_name, _area, _cultivatedArea, _landTenureOther]) {
+      field.addListener(() {
+        setState(() {});
+        _notifyInputChanged();
+      });
+    }
+  }
+
+  @override
+  Map<String, String> get fieldIssues {
+    final area = double.tryParse(_area.text.trim());
+    final cultivated = double.tryParse(_cultivatedArea.text.trim());
+    return {
+      if (_wardId == null) 'site.ward': 'Select a farm ward.',
+      if (_villageId == null) 'site.village': 'Select a farm village.',
+      if (area == null || !area.isFinite || area <= 0)
+        'site.area': 'Enter a farm area greater than zero.',
+      if (_cultivatedArea.text.trim().isNotEmpty &&
+          (cultivated == null ||
+              !cultivated.isFinite ||
+              cultivated <= 0 ||
+              (area != null && cultivated > area)))
+        'site.cultivated':
+            'Enter a cultivated area greater than zero and within the farm area.',
+      if (_landTenure == null) 'site.tenure': 'Select the land ownership.',
+      if (_landTenure == 'OTHER' && _landTenureOther.text.trim().isEmpty)
+        'site.other': 'Describe the land ownership.',
+      if (_cropIds.isEmpty) 'site.crops': 'Select at least one crop.',
+      if (_farmingPractice == null)
+        'site.practice': 'Select a farming practice.',
+      if (_boundary.length < 3)
+        'site.boundary': 'Capture at least three farm boundary corners.'
+      else if (_boundaryCaptureMethod == 'MANUAL_ENTRY' &&
+          _surveyDocument == null)
+        'site.boundary': 'Attach evidence for the manual boundary.',
+      if (_farmPhoto == null) 'site.photo': 'Add a farm photo.',
+    };
+  }
+
+  void _notifyInputChanged() => widget.onInputChanged?.call();
+
+  void _updateEditor(VoidCallback fn) {
+    super.setState(fn);
+    _notifyInputChanged();
+  }
 
   @override
   void dispose() {
@@ -79,23 +175,9 @@ class _ProducerFarmStepState extends State<ProducerFarmStep>
   void _addFarm() {
     final area = double.tryParse(_area.text.trim());
     final cultivated = double.tryParse(_cultivatedArea.text.trim());
-    final invalid =
-        _wardId == null ||
-        _villageId == null ||
-        area == null ||
-        area <= 0 ||
-        _cropIds.isEmpty ||
-        _landTenure == null ||
-        _farmingPractice == null ||
-        _farmPhoto == null ||
-        _boundary.length < 3 ||
-        (_boundaryCaptureMethod == 'MANUAL_ENTRY' && _surveyDocument == null) ||
-        (cultivated != null && cultivated > area) ||
-        (_landTenure == 'OTHER' && _landTenureOther.text.trim().isEmpty);
-    if (invalid) {
-      setState(() {
+    if (fieldIssues.isNotEmpty) {
+      _updateEditor(() {
         _showErrors = true;
-        _farmValidationTrigger++;
       });
       return;
     }
@@ -103,7 +185,7 @@ class _ProducerFarmStepState extends State<ProducerFarmStep>
       name: _name.text.trim(),
       wardId: _wardId!,
       villageId: _villageId,
-      areaValue: area,
+      areaValue: area!,
       areaUnit: 'ACRES',
       cultivatedAreaValue: cultivated,
       landTenureCode: _landTenure!,
@@ -136,7 +218,7 @@ class _ProducerFarmStepState extends State<ProducerFarmStep>
     };
   }
 
-  void _reset() => setState(() {
+  void _reset() => _updateEditor(() {
     _name.clear();
     _area.clear();
     _cultivatedArea.clear();
@@ -160,222 +242,177 @@ class _ProducerFarmStepState extends State<ProducerFarmStep>
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    return RegistrationStepBody(
+    final body = RegistrationStepBody(
       title: 'Farm details',
       subtitle:
           'Add every farm for this producer. The farm must be in a ward assigned to your operation.',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          CustomTextField(
-            controller: _name,
-            labelText: 'Farm name (optional)',
-            validationTrigger: _validationTrigger,
+          CustomTextField(controller: _name, labelText: 'Farm name (optional)'),
+          const SizedBox(height: 14),
+          RegistrationField(
+            'site.ward',
+            child: StandardDropdownMenu(
+              key: ValueKey(_wardId),
+              initialSelection: _wardId,
+              label: 'Farm location ward',
+              hintText: 'Select ward',
+              options: widget.wards
+                  .map(
+                    (ward) => DropdownOption(value: ward.id, label: ward.label),
+                  )
+                  .toList(),
+              onSelected: (value) => _updateEditor(() {
+                _wardId = value;
+                _villageId = null;
+              }),
+            ),
           ),
           const SizedBox(height: 14),
-          StandardDropdownMenu(
-            key: ValueKey(_wardId),
-            initialSelection: _wardId,
-            label: 'Farm location ward',
-            hintText: 'Select ward',
-            options: widget.wards
-                .map(
-                  (ward) => DropdownOption(value: ward.id, label: ward.label),
-                )
-                .toList(),
-            onSelected: (value) => setState(() {
-              _wardId = value;
-              _villageId = null;
-            }),
-            errorText: _shouldShowErrors && _wardId == null
-                ? 'Select the farm location ward.'
-                : null,
+          RegistrationField(
+            'site.village',
+            child: StandardDropdownMenu(
+              key: ValueKey('${_wardId}_$_villageId'),
+              initialSelection: _villageId,
+              label: 'Village',
+              hintText: 'Select village',
+              options: _villagesForWard
+                  .map(
+                    (village) =>
+                        DropdownOption(value: village.id, label: village.label),
+                  )
+                  .toList(),
+              enabled: _wardId != null,
+              onSelected: (value) => _updateEditor(() => _villageId = value),
+            ),
           ),
           const SizedBox(height: 14),
-          StandardDropdownMenu(
-            key: ValueKey('${_wardId}_$_villageId'),
-            initialSelection: _villageId,
-            label: 'Village',
-            hintText: 'Select village',
-            options: _villagesForWard
-                .map(
-                  (village) =>
-                      DropdownOption(value: village.id, label: village.label),
-                )
-                .toList(),
-            enabled: _wardId != null,
-            onSelected: (value) => setState(() => _villageId = value),
-            errorText: _shouldShowErrors && _villageId == null
-                ? 'Select the village.'
-                : null,
+          RegistrationField(
+            'site.area',
+            child: CustomTextField(
+              controller: _area,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              labelText: 'Farm area (acres)',
+            ),
           ),
           const SizedBox(height: 14),
-          CustomTextField(
-            controller: _area,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            labelText: 'Farm area (acres)',
-            validator: (value) {
-              final area = double.tryParse(value?.trim() ?? '');
-              return area == null || area <= 0
-                  ? 'Enter an area greater than zero.'
-                  : null;
-            },
-            validationTrigger: _validationTrigger,
+          RegistrationField(
+            'site.cultivated',
+            child: CustomTextField(
+              controller: _cultivatedArea,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              labelText: 'Cultivated area (optional)',
+            ),
           ),
           const SizedBox(height: 14),
-          CustomTextField(
-            controller: _cultivatedArea,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            labelText: 'Cultivated area (optional)',
-            validator: (value) {
-              if (value == null || value.trim().isEmpty) return null;
-              final cultivated = double.tryParse(value.trim());
-              final area = double.tryParse(_area.text.trim());
-              if (cultivated == null || cultivated < 0) {
-                return 'Enter a valid cultivated area.';
-              }
-              if (area != null && cultivated > area) {
-                return 'Cannot exceed the farm area.';
-              }
-              return null;
-            },
-            validationTrigger: _validationTrigger,
-          ),
-          const SizedBox(height: 14),
-          StandardDropdownMenu(
-            label: 'Land ownership',
-            hintText: 'Select ownership',
-            initialSelection: _landTenure,
-            options: const [
-              DropdownOption(value: 'OWN', label: 'Own'),
-              DropdownOption(value: 'LEASE', label: 'Lease'),
-              DropdownOption(value: 'COMMUNAL', label: 'Communal'),
-              DropdownOption(value: 'OTHER', label: 'Other'),
-            ],
-            onSelected: (value) => setState(() => _landTenure = value),
-            errorText: _shouldShowErrors && _landTenure == null
-                ? 'Select land ownership.'
-                : null,
+          RegistrationField(
+            'site.tenure',
+            child: StandardDropdownMenu(
+              label: 'Land ownership',
+              hintText: 'Select ownership',
+              initialSelection: _landTenure,
+              options: const [
+                DropdownOption(value: 'OWN', label: 'Own'),
+                DropdownOption(value: 'LEASE', label: 'Lease'),
+                DropdownOption(value: 'COMMUNAL', label: 'Communal'),
+                DropdownOption(value: 'OTHER', label: 'Other'),
+              ],
+              onSelected: (value) => _updateEditor(() => _landTenure = value),
+            ),
           ),
           if (_landTenure == 'OTHER') ...[
             const SizedBox(height: 14),
-            CustomTextField(
-              controller: _landTenureOther,
-              labelText: 'Describe land ownership',
-              validator: (value) => value == null || value.trim().isEmpty
-                  ? 'Describe the land ownership.'
-                  : null,
-              validationTrigger: _validationTrigger,
+            RegistrationField(
+              'site.other',
+              child: CustomTextField(
+                controller: _landTenureOther,
+                labelText: 'Describe land ownership',
+              ),
             ),
           ],
           const SizedBox(height: 14),
-          MultiSelectDropdownField(
-            label: 'Crops',
-            hintText: 'Select crops grown on this farm',
-            options: widget.crops
-                .map(
-                  (crop) => DropdownOption(value: crop.id, label: crop.label),
-                )
-                .toList(),
-            selectedValues: _cropIds,
-            onChanged: (value) => setState(() => _cropIds = value),
-            errorText: _shouldShowErrors && _cropIds.isEmpty
-                ? 'Select at least one crop.'
-                : null,
+          RegistrationField(
+            'site.crops',
+            child: MultiSelectDropdownField(
+              label: 'Crops',
+              hintText: 'Select crops grown on this farm',
+              options: widget.crops
+                  .map(
+                    (crop) => DropdownOption(value: crop.id, label: crop.label),
+                  )
+                  .toList(),
+              selectedValues: _cropIds,
+              onChanged: (value) => _updateEditor(() => _cropIds = value),
+            ),
           ),
           const SizedBox(height: 18),
-          StandardDropdownMenu(
-            label: 'Farming practice',
-            hintText: 'Select the dominant farming practice',
-            initialSelection: _farmingPractice,
-            options: const [
-              DropdownOption(
-                value: 'MONOCULTURE_FARMING',
-                label: 'Monoculture farming',
-              ),
-              DropdownOption(value: 'CROP_ROTATION', label: 'Crop rotation'),
-              DropdownOption(value: 'MIXED_FARMING', label: 'Mixed farming'),
-              DropdownOption(value: 'INTERCROPPING', label: 'Intercropping'),
-              DropdownOption(
-                value: 'CONSERVATION_AGRICULTURE',
-                label: 'Conservation agriculture',
-              ),
-            ],
-            onSelected: (value) => setState(() => _farmingPractice = value),
-            errorText: _shouldShowErrors && _farmingPractice == null
-                ? 'Select the farming practice.'
-                : null,
+          RegistrationField(
+            'site.practice',
+            child: StandardDropdownMenu(
+              label: 'Farming practice',
+              hintText: 'Select the dominant farming practice',
+              initialSelection: _farmingPractice,
+              options: _farmingPractices,
+              onSelected: (value) =>
+                  _updateEditor(() => _farmingPractice = value),
+            ),
           ),
           const SizedBox(height: 18),
-          ShakeWidget(
-            shakeTrigger: _validationTrigger,
-            errorText: _shouldShowErrors && _boundary.length < 3
-                ? 'Capture at least three farm boundary corners.'
-                : _shouldShowErrors &&
-                        _boundaryCaptureMethod == 'MANUAL_ENTRY' &&
-                        _surveyDocument == null
-                    ? 'Attach evidence for the manual boundary.'
-                    : null,
+          RegistrationField(
+            'site.boundary',
             child: FarmBoundaryCaptureField(
               value: FarmBoundaryCaptureValue(
                 points: _boundary,
                 method: _boundaryCaptureMethod,
                 surveyDocument: _surveyDocument,
               ),
-              onChanged: (value) => setState(() {
+              onChanged: (value) => _updateEditor(() {
                 _boundary = value.points;
                 _boundaryCaptureMethod = value.method;
                 _surveyDocument = value.surveyDocument;
               }),
             ),
           ),
-          if (_shouldShowErrors && _boundary.length < 3)
-            const Padding(
-              padding: EdgeInsets.only(top: 6),
-              child: Text('Capture at least three farm boundary corners.',
-                  style: TextStyle(color: Colors.red, fontSize: 12)),
-            )
-          else if (_shouldShowErrors &&
-              _boundaryCaptureMethod == 'MANUAL_ENTRY' &&
-              _surveyDocument == null)
-            const Padding(
-              padding: EdgeInsets.only(top: 6),
-              child: Text('Attach evidence for the manual boundary.',
-                  style: TextStyle(color: Colors.red, fontSize: 12)),
-            ),
           const SizedBox(height: 12),
-          ShakeWidget(
-            shakeTrigger: _validationTrigger,
-            errorText: _shouldShowErrors && _farmPhoto == null
-                ? 'Add a farm photo.' : null,
+          RegistrationField(
+            'site.photo',
             child: FarmerPhotoCaptureField(
               key: ValueKey('farm-photo-$_photoFieldVersion'),
               labelText: 'Farm photo',
               required: true,
               initialFile: _farmPhoto,
-              onFileChanged: (photo) => setState(() => _farmPhoto = photo),
+              onFileChanged: (photo) => _updateEditor(() => _farmPhoto = photo),
             ),
           ),
-          if (_shouldShowErrors && _farmPhoto == null)
-            const Padding(
-              padding: EdgeInsets.only(top: 6),
-              child: Text('Add a farm photo.',
-                  style: TextStyle(color: Colors.red, fontSize: 12)),
-            ),
           const SizedBox(height: 12),
-          SharedButton(
-            onPressed: _addFarm,
-            leadingIcon: const Icon(Icons.add),
-            label: Text(widget.farms.isEmpty ? 'Add farm' : 'Add another farm'),
-            type: ButtonType.outlined,
-            borderColor: Theme.of(context).colorScheme.primary,
-            height: 52,
+          RegistrationField(
+            'site.add',
+            child: SharedButton(
+              onPressed: _addFarm,
+              leadingIcon: const Icon(Icons.add),
+              label: Text(
+                widget.farms.isEmpty ? 'Add farm' : 'Add another farm',
+              ),
+              type: ButtonType.outlined,
+              borderColor: Theme.of(context).colorScheme.primary,
+              height: 52,
+            ),
           ),
+          if (draftValues.isNotEmpty)
+            TextButton(
+              onPressed: _reset,
+              child: const Text('Clear unfinished farm'),
+            ),
           if (widget.farms.isEmpty)
             const Padding(
               padding: EdgeInsets.only(top: 10),
               child: Text(
-                'Add at least one farm to continue.',
+                'Add at least one farm before submitting.',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 12, color: Colors.black54),
               ),
@@ -388,19 +425,47 @@ class _ProducerFarmStepState extends State<ProducerFarmStep>
             ),
             const SizedBox(height: 8),
             for (var index = 0; index < widget.farms.length; index++)
-              Card(
-                child: ListTile(
-                  title: Text(widget.farms[index].name),
-                  subtitle: Text(
-                    '${widget.farms[index].areaValue} ${widget.farms[index].areaUnit} · ${widget.farms[index].cropIds.length} crop(s) · ${_practiceLabel(widget.farms[index].farmingPractice)}',
-                  ),
-                  trailing: IconButton(
-                    icon: const Icon(Icons.delete_outline),
-                    tooltip: 'Remove farm',
-                    onPressed: () {
-                      final farms = [...widget.farms]..removeAt(index);
-                      widget.onChanged(farms);
-                    },
+              RegistrationField(
+                'site.farm.$index',
+                child: Card(
+                  child: Column(
+                    children: [
+                      ListTile(
+                        title: Text(widget.farms[index].name),
+                        subtitle: Text(
+                          '${widget.farms[index].areaValue} ${widget.farms[index].areaUnit} · ${widget.farms[index].cropIds.length} crop(s) · ${_practiceLabel(widget.farms[index].farmingPractice)}',
+                        ),
+                        trailing: IconButton(
+                          icon: const Icon(Icons.delete_outline),
+                          tooltip: 'Remove farm',
+                          onPressed: () {
+                            final farms = [...widget.farms]..removeAt(index);
+                            widget.onChanged(farms);
+                          },
+                        ),
+                      ),
+                      if (widget.farms[index].farmingPractice
+                              ?.trim()
+                              .isNotEmpty !=
+                          true)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                          child: StandardDropdownMenu(
+                            label: 'Farming practice for Farm ${index + 1}',
+                            initialSelection: null,
+                            hintText: 'Select farming practice',
+                            options: _farmingPractices,
+                            onSelected: (value) {
+                              if (value == null) return;
+                              final farms = [...widget.farms];
+                              farms[index] = farms[index].withFarmingPractice(
+                                value,
+                              );
+                              widget.onChanged(farms);
+                            },
+                          ),
+                        ),
+                    ],
                   ),
                 ),
               ),
@@ -408,7 +473,25 @@ class _ProducerFarmStepState extends State<ProducerFarmStep>
         ],
       ),
     );
+    final scope = RegistrationIssueScope.of(context);
+    if (scope == null) return body;
+    return RegistrationIssueScope(
+      anchorFor: scope.anchorFor,
+      issues: {if (_showErrors) ...fieldIssues, ...scope.issues},
+      child: body,
+    );
   }
+
+  static const _farmingPractices = [
+    DropdownOption(value: 'MONOCULTURE_FARMING', label: 'Monoculture farming'),
+    DropdownOption(value: 'CROP_ROTATION', label: 'Crop rotation'),
+    DropdownOption(value: 'MIXED_FARMING', label: 'Mixed farming'),
+    DropdownOption(value: 'INTERCROPPING', label: 'Intercropping'),
+    DropdownOption(
+      value: 'CONSERVATION_AGRICULTURE',
+      label: 'Conservation agriculture',
+    ),
+  ];
 
   String _practiceLabel(String? practice) => switch (practice) {
     'MONOCULTURE_FARMING' => 'Monoculture',

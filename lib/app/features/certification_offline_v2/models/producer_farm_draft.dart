@@ -36,6 +36,24 @@ class ProducerFarmDraft {
   final FileUploadResult? surveyDocument;
   final FileUploadResult? farmPhoto;
 
+  ProducerFarmDraft withFarmingPractice(String value) => ProducerFarmDraft(
+    name: name,
+    wardId: wardId,
+    areaValue: areaValue,
+    areaUnit: areaUnit,
+    landTenureCode: landTenureCode,
+    cropIds: cropIds,
+    locationIds: locationIds,
+    villageId: villageId,
+    cultivatedAreaValue: cultivatedAreaValue,
+    landTenureOther: landTenureOther,
+    farmingPractice: value,
+    boundaryPoints: boundaryPoints,
+    boundaryCaptureMethod: boundaryCaptureMethod,
+    surveyDocument: surveyDocument,
+    farmPhoto: farmPhoto,
+  );
+
   Map<String, dynamic> toPayload() => {
     'changeAction': 'ADD',
     'includeInRegistration': true,

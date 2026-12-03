@@ -1,3 +1,4 @@
+import 'registration_issue.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/models/warehouse_draft.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/views/widgets/registration_stepper/reference_option.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/views/widgets/registration_stepper/step_layout.dart';
@@ -16,8 +17,8 @@ class WarehouseStep extends StatefulWidget {
     required this.activities,
     required this.warehouses,
     required this.onChanged,
-    this.showErrors = false,
-    this.validationTrigger = 0,
+    this.initialDraft = const {},
+    this.onInputChanged,
   });
 
   final List<RegistrationReferenceOption> wards;
@@ -25,14 +26,14 @@ class WarehouseStep extends StatefulWidget {
   final List<RegistrationReferenceOption> activities;
   final List<WarehouseDraft> warehouses;
   final ValueChanged<List<WarehouseDraft>> onChanged;
-  final bool showErrors;
-  final int validationTrigger;
+  final Map<String, dynamic> initialDraft;
+  final VoidCallback? onInputChanged;
 
   @override
   State<WarehouseStep> createState() => _WarehouseStepState();
 }
 
-class _WarehouseStepState extends State<WarehouseStep>
+class _WarehouseStepState extends RegistrationSiteEditorState<WarehouseStep>
     with AutomaticKeepAliveClientMixin {
   final _name = TextEditingController();
   final _address = TextEditingController();
@@ -46,11 +47,73 @@ class _WarehouseStepState extends State<WarehouseStep>
   double? _latitude;
   double? _longitude;
   bool _showErrors = false;
-  int _warehouseValidationTrigger = 0;
 
-  bool get _shouldShowErrors => _showErrors || widget.showErrors;
-  int get _validationTrigger =>
-      widget.validationTrigger + _warehouseValidationTrigger;
+  @override
+  Map<String, dynamic> get draftValues => {
+    if (_name.text.isNotEmpty) 'name': _name.text,
+    if (_address.text.isNotEmpty) 'address': _address.text,
+    if (_capacity.text.isNotEmpty) 'capacity': _capacity.text,
+    if (_wardId != null) 'wardId': _wardId,
+    if (_villageId != null) 'villageId': _villageId,
+    if (_ownershipType != null) 'ownershipType': _ownershipType,
+    if (_domainId != null) 'domainId': _domainId,
+    if (_activityId != null) 'activityId': _activityId,
+    if (_registeredWithOtherAuthority) 'registeredWithOtherAuthority': true,
+    if (_latitude != null) 'latitude': _latitude,
+    if (_longitude != null) 'longitude': _longitude,
+  };
+
+  @override
+  void initState() {
+    super.initState();
+    final draft = widget.initialDraft;
+    _name.text = draft['name'] as String? ?? '';
+    _address.text = draft['address'] as String? ?? '';
+    _capacity.text = draft['capacity'] as String? ?? '';
+    _wardId = draft['wardId'] as String?;
+    _villageId = draft['villageId'] as String?;
+    _ownershipType = draft['ownershipType'] as String?;
+    _domainId = draft['domainId'] as String?;
+    _activityId = draft['activityId'] as String?;
+    _registeredWithOtherAuthority =
+        draft['registeredWithOtherAuthority'] == true;
+    _latitude = (draft['latitude'] as num?)?.toDouble();
+    _longitude = (draft['longitude'] as num?)?.toDouble();
+    for (final field in [_name, _address, _capacity]) {
+      field.addListener(() {
+        setState(() {});
+        _notifyInputChanged();
+      });
+    }
+  }
+
+  @override
+  Map<String, String> get fieldIssues {
+    final capacity = double.tryParse(_capacity.text.trim());
+    return {
+      if (_name.text.trim().isEmpty) 'site.name': 'Enter the warehouse name.',
+      if (_address.text.trim().isEmpty)
+        'site.address': 'Enter the warehouse physical address.',
+      if (_wardId == null) 'site.ward': 'Select a warehouse ward.',
+      if (_villageId == null) 'site.village': 'Select a warehouse village.',
+      if (capacity == null || !capacity.isFinite || capacity <= 0)
+        'site.capacity': 'Enter a storage capacity greater than zero.',
+      if (_ownershipType == null)
+        'site.ownership': 'Select the warehouse ownership.',
+      if (_domainId == null) 'site.domain': 'Select the warehouse domain.',
+      if (_activityId == null)
+        'site.activity': 'Select the warehouse activity.',
+      if (_latitude == null || _longitude == null)
+        'site.gps': 'Capture the warehouse GPS location.',
+    };
+  }
+
+  void _notifyInputChanged() => widget.onInputChanged?.call();
+
+  void _updateEditor(VoidCallback fn) {
+    super.setState(fn);
+    _notifyInputChanged();
+  }
 
   List<RegistrationReferenceOption> get _villagesForWard => widget.villages
       .where((village) => village.wardId == null || village.wardId == _wardId)
@@ -69,21 +132,9 @@ class _WarehouseStepState extends State<WarehouseStep>
 
   void _addWarehouse() {
     final capacity = double.tryParse(_capacity.text.trim());
-    final invalid =
-        _name.text.trim().isEmpty ||
-        _address.text.trim().isEmpty ||
-        _wardId == null ||
-        _villageId == null ||
-        _latitude == null ||
-        _longitude == null ||
-        capacity == null ||
-        capacity <= 0 ||
-        _ownershipType == null ||
-        _activityId == null;
-    if (invalid) {
-      setState(() {
+    if (fieldIssues.isNotEmpty) {
+      _updateEditor(() {
         _showErrors = true;
-        _warehouseValidationTrigger++;
       });
       return;
     }
@@ -107,7 +158,7 @@ class _WarehouseStepState extends State<WarehouseStep>
         locationSnapshot: snapshot,
         latitude: _latitude!,
         longitude: _longitude!,
-        capacityMt: capacity,
+        capacityMt: capacity!,
         ownershipType: _ownershipType!,
         warehouseDomainActivityId: _activityId!,
         registeredWithOtherAuthority: _registeredWithOtherAuthority,
@@ -118,7 +169,7 @@ class _WarehouseStepState extends State<WarehouseStep>
     _reset();
   }
 
-  void _reset() => setState(() {
+  void _reset() => _updateEditor(() {
     _name.clear();
     _address.clear();
     _capacity.clear();
@@ -136,7 +187,7 @@ class _WarehouseStepState extends State<WarehouseStep>
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    return RegistrationStepBody(
+    final body = RegistrationStepBody(
       title: 'Warehouse details',
       subtitle:
           'Add every warehouse for this owner. Each warehouse must be in a ward assigned to your operation.',
@@ -158,128 +209,140 @@ class _WarehouseStepState extends State<WarehouseStep>
             ),
           ),
           if (widget.warehouses.isNotEmpty) const SizedBox(height: 20),
-          CustomTextField(
-            controller: _name,
-            labelText: 'Warehouse name',
-            validator: _required('Warehouse name'),
-            validationTrigger: _validationTrigger,
+          RegistrationField(
+            'site.name',
+            child: CustomTextField(
+              controller: _name,
+              labelText: 'Warehouse name',
+            ),
           ),
           const SizedBox(height: 14),
-          CustomTextField(
-            controller: _address,
-            labelText: 'Warehouse physical address',
-            maxLines: 2,
-            validator: _required('Warehouse physical address'),
-            validationTrigger: _validationTrigger,
+          RegistrationField(
+            'site.address',
+            child: CustomTextField(
+              controller: _address,
+              labelText: 'Warehouse physical address',
+              maxLines: 2,
+            ),
           ),
           const SizedBox(height: 14),
-          StandardDropdownMenu(
-            key: ValueKey('warehouse_ward_$_wardId'),
-            initialSelection: _wardId,
-            label: 'Warehouse ward',
-            hintText: 'Select ward',
-            options: widget.wards
-                .map(
-                  (ward) => DropdownOption(value: ward.id, label: ward.label),
-                )
-                .toList(),
-            onSelected: (value) => setState(() {
-              _wardId = value;
-              _villageId = null;
-            }),
-            errorText: _shouldShowErrors && _wardId == null
-                ? 'Select the warehouse ward.'
-                : null,
+          RegistrationField(
+            'site.ward',
+            child: StandardDropdownMenu(
+              key: ValueKey('warehouse_ward_$_wardId'),
+              initialSelection: _wardId,
+              label: 'Warehouse ward',
+              hintText: 'Select ward',
+              options: widget.wards
+                  .map(
+                    (ward) => DropdownOption(value: ward.id, label: ward.label),
+                  )
+                  .toList(),
+              onSelected: (value) => _updateEditor(() {
+                _wardId = value;
+                _villageId = null;
+              }),
+            ),
           ),
           const SizedBox(height: 14),
-          StandardDropdownMenu(
-            key: ValueKey('warehouse_village_${_wardId}_$_villageId'),
-            initialSelection: _villageId,
-            label: 'Warehouse village',
-            hintText: 'Select village',
-            enabled: _wardId != null,
-            options: _villagesForWard
-                .map(
-                  (village) =>
-                      DropdownOption(value: village.id, label: village.label),
-                )
-                .toList(),
-            onSelected: (value) => setState(() => _villageId = value),
-            errorText: _shouldShowErrors && _villageId == null
-                ? 'Select the warehouse village.'
-                : null,
+          RegistrationField(
+            'site.village',
+            child: StandardDropdownMenu(
+              key: ValueKey('warehouse_village_${_wardId}_$_villageId'),
+              initialSelection: _villageId,
+              label: 'Warehouse village',
+              hintText: 'Select village',
+              enabled: _wardId != null,
+              options: _villagesForWard
+                  .map(
+                    (village) =>
+                        DropdownOption(value: village.id, label: village.label),
+                  )
+                  .toList(),
+              onSelected: (value) => _updateEditor(() => _villageId = value),
+            ),
           ),
           const SizedBox(height: 14),
-          CustomTextField(
-            controller: _capacity,
-            labelText: 'Storage capacity (MT)',
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            validator: (value) {
-              final capacity = double.tryParse(value?.trim() ?? '');
-              return capacity == null || capacity <= 0
-                  ? 'Enter a capacity greater than zero.'
-                  : null;
-            },
-            validationTrigger: _validationTrigger,
+          RegistrationField(
+            'site.capacity',
+            child: CustomTextField(
+              controller: _capacity,
+              labelText: 'Storage capacity (MT)',
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+            ),
           ),
           const SizedBox(height: 14),
-          StandardDropdownMenu(
-            key: ValueKey('warehouse_ownership_$_ownershipType'),
-            initialSelection: _ownershipType,
-            label: 'Ownership',
-            hintText: 'Select ownership',
-            options: const [
-              DropdownOption(value: 'PRIVATE', label: 'Private'),
-              DropdownOption(value: 'GOVERNMENT', label: 'Government'),
-            ],
-            onSelected: (value) => setState(() => _ownershipType = value),
-            errorText: _shouldShowErrors && _ownershipType == null
-                ? 'Select the warehouse ownership.'
-                : null,
+          RegistrationField(
+            'site.ownership',
+            child: StandardDropdownMenu(
+              key: ValueKey('warehouse_ownership_$_ownershipType'),
+              initialSelection: _ownershipType,
+              label: 'Ownership',
+              hintText: 'Select ownership',
+              options: const [
+                DropdownOption(value: 'PRIVATE', label: 'Private'),
+                DropdownOption(value: 'GOVERNMENT', label: 'Government'),
+              ],
+              onSelected: (value) =>
+                  _updateEditor(() => _ownershipType = value),
+            ),
           ),
           const SizedBox(height: 14),
-          StandardDropdownMenu(
-            key: ValueKey('warehouse_domain_$_domainId'),
-            initialSelection: _domainId,
-            label: 'Domain',
-            hintText: 'Select domain',
-            options: {
-              for (final activity in widget.activities)
-                if (activity.data['domainId'] != null)
-                  activity.data['domainId'].toString():
-                      activity.data['domainName']?.toString() ?? 'Warehouse',
-            }.entries.map((domain) => DropdownOption(
-              value: domain.key,
-              label: domain.value,
-            )).toList(),
-            onSelected: (value) => setState(() {
-              _domainId = value;
-              _activityId = null;
-            }),
-            errorText: _shouldShowErrors && _domainId == null
-                ? 'Select the domain.'
-                : null,
+          RegistrationField(
+            'site.domain',
+            child: StandardDropdownMenu(
+              key: ValueKey('warehouse_domain_$_domainId'),
+              initialSelection: _domainId,
+              label: 'Domain',
+              hintText: 'Select domain',
+              options:
+                  {
+                        for (final activity in widget.activities)
+                          if (activity.data['domainId'] != null)
+                            activity.data['domainId'].toString():
+                                activity.data['domainName']?.toString() ??
+                                'Warehouse',
+                      }.entries
+                      .map(
+                        (domain) => DropdownOption(
+                          value: domain.key,
+                          label: domain.value,
+                        ),
+                      )
+                      .toList(),
+              onSelected: (value) => _updateEditor(() {
+                _domainId = value;
+                _activityId = null;
+              }),
+            ),
           ),
           const SizedBox(height: 14),
-          StandardDropdownMenu(
-            key: ValueKey('warehouse_activity_${_domainId}_$_activityId'),
-            initialSelection: _activityId,
-            label: 'Warehouse activity',
-            hintText: 'Select activity',
-            enabled: _domainId != null,
-            options: widget.activities
-                .where((activity) => activity.data['domainId']?.toString() == _domainId)
-                .map(
-                  (activity) => DropdownOption(
-                    value: activity.id,
-                    label: activity.data['activityName']?.toString() ?? activity.label,
-                  ),
-                )
-                .toList(),
-            onSelected: (value) => setState(() => _activityId = value),
-            errorText: _shouldShowErrors && _activityId == null
-                ? 'Select the warehouse activity.'
-                : null,
+          RegistrationField(
+            'site.activity',
+            child: StandardDropdownMenu(
+              key: ValueKey('warehouse_activity_${_domainId}_$_activityId'),
+              initialSelection: _activityId,
+              label: 'Warehouse activity',
+              hintText: 'Select activity',
+              enabled: _domainId != null,
+              options: widget.activities
+                  .where(
+                    (activity) =>
+                        activity.data['domainId']?.toString() == _domainId,
+                  )
+                  .map(
+                    (activity) => DropdownOption(
+                      value: activity.id,
+                      label:
+                          activity.data['activityName']?.toString() ??
+                          activity.label,
+                    ),
+                  )
+                  .toList(),
+              onSelected: (value) => _updateEditor(() => _activityId = value),
+            ),
           ),
           const SizedBox(height: 8),
           SwitchListTile.adaptive(
@@ -287,53 +350,54 @@ class _WarehouseStepState extends State<WarehouseStep>
             title: const Text('Registered with another authority'),
             value: _registeredWithOtherAuthority,
             onChanged: (value) =>
-                setState(() => _registeredWithOtherAuthority = value),
+                _updateEditor(() => _registeredWithOtherAuthority = value),
           ),
           const SizedBox(height: 8),
-          LocationCaptureWidget(
-            label: 'Warehouse GPS location',
-            onLocationCaptured: (latitude, longitude) => setState(() {
-              _latitude = latitude;
-              _longitude = longitude;
-            }),
-          ),
-          if (_shouldShowErrors && (_latitude == null || _longitude == null))
-            const Padding(
-              padding: EdgeInsets.only(top: 6, left: 16),
-              child: Text(
-                'Capture the warehouse GPS location.',
-                style: TextStyle(color: Colors.red, fontSize: 12),
-              ),
+          RegistrationField(
+            'site.gps',
+            child: LocationCaptureWidget(
+              key: ValueKey((_latitude, _longitude)),
+              initialLatitude: _latitude,
+              initialLongitude: _longitude,
+              label: 'Warehouse GPS location',
+              onLocationCaptured: (latitude, longitude) => _updateEditor(() {
+                _latitude = latitude;
+                _longitude = longitude;
+              }),
             ),
+          ),
           const SizedBox(height: 18),
-          SharedButton(
-            leadingIcon: const Icon(Icons.add),
-            label: Text(
-              widget.warehouses.isEmpty
-                  ? 'Add warehouse'
-                  : 'Add another warehouse',
-            ),
-            onPressed: _addWarehouse,
-            type: ButtonType.outlined,
-            borderColor: Theme.of(context).colorScheme.primary,
-            height: 52,
-          ),
-          if (_shouldShowErrors && widget.warehouses.isEmpty)
-            const Padding(
-              padding: EdgeInsets.only(top: 8),
-              child: Text(
-                'Add at least one complete warehouse.',
-                style: TextStyle(color: Colors.red, fontSize: 12),
+          RegistrationField(
+            'site.add',
+            child: SharedButton(
+              leadingIcon: const Icon(Icons.add),
+              label: Text(
+                widget.warehouses.isEmpty
+                    ? 'Add warehouse'
+                    : 'Add another warehouse',
               ),
+              onPressed: _addWarehouse,
+              type: ButtonType.outlined,
+              borderColor: Theme.of(context).colorScheme.primary,
+              height: 52,
+            ),
+          ),
+          if (draftValues.isNotEmpty)
+            TextButton(
+              onPressed: _reset,
+              child: const Text('Clear unfinished warehouse'),
             ),
         ],
       ),
     );
+    final scope = RegistrationIssueScope.of(context);
+    if (scope == null) return body;
+    return RegistrationIssueScope(
+      anchorFor: scope.anchorFor,
+      issues: {if (_showErrors) ...fieldIssues, ...scope.issues},
+      child: body,
+    );
   }
-
-  String? Function(String?) _required(String label) =>
-      (value) =>
-          value == null || value.trim().isEmpty ? '$label is required.' : null;
 
   String _labelFor(List<RegistrationReferenceOption> options, String id) {
     for (final option in options) {

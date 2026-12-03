@@ -1,3 +1,4 @@
+import 'registration_issue.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/models/offline_operation.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/models/producer_farm_draft.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/models/warehouse_draft.dart';
@@ -11,6 +12,9 @@ class RegistrationSiteStep extends StatelessWidget {
     super.key,
     required this.operation,
     required this.isProducer,
+    required this.editorKey,
+    required this.draftValues,
+    required this.onEditorChanged,
     this.crops = const [],
     this.villages = const [],
     this.wards = const [],
@@ -19,11 +23,12 @@ class RegistrationSiteStep extends StatelessWidget {
     this.warehouses = const [],
     this.warehouseActivities = const [],
     this.onWarehousesChanged,
-    this.showErrors = false,
-    this.validationTrigger = 0,
   });
   final OfflineOperation operation;
   final bool isProducer;
+  final GlobalKey<RegistrationSiteEditorState> editorKey;
+  final Map<String, dynamic> draftValues;
+  final VoidCallback onEditorChanged;
   final List<RegistrationReferenceOption> crops;
   final List<RegistrationReferenceOption> villages;
   final List<RegistrationReferenceOption> wards;
@@ -32,31 +37,31 @@ class RegistrationSiteStep extends StatelessWidget {
   final List<WarehouseDraft> warehouses;
   final List<RegistrationReferenceOption> warehouseActivities;
   final ValueChanged<List<WarehouseDraft>>? onWarehousesChanged;
-  final bool showErrors;
-  final int validationTrigger;
 
   @override
   Widget build(BuildContext context) {
     if (isProducer) {
       return ProducerFarmStep(
+        key: editorKey,
+        initialDraft: draftValues,
+        onInputChanged: onEditorChanged,
         operation: operation,
         crops: crops,
         villages: villages,
         wards: wards,
         farms: farms,
         onChanged: onFarmsChanged!,
-        showErrors: showErrors,
-        validationTrigger: validationTrigger,
       );
     }
     return WarehouseStep(
+      key: editorKey,
+      initialDraft: draftValues,
+      onInputChanged: onEditorChanged,
       wards: wards,
       villages: villages,
       activities: warehouseActivities,
       warehouses: warehouses,
       onChanged: onWarehousesChanged!,
-      showErrors: showErrors,
-      validationTrigger: validationTrigger,
     );
   }
 }

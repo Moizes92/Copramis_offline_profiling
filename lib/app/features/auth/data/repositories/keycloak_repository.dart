@@ -101,7 +101,9 @@ class KeycloakRepository {
             )
             .timeout(const Duration(seconds: 20));
 
-        debugPrint('[$label] Response status: ${response.statusCode}');
+        debugPrint(
+          '[$label] Response status: ${response.statusCode} | URL: $tokenUrl',
+        );
         ApiLogger.logResponse(label, response);
 
         if (response.statusCode == 200) {

@@ -32,7 +32,6 @@ class DashboardShell extends ConsumerWidget {
     required this.onRefreshDrafts,
     required this.onViewDraft,
     required this.onEditDraft,
-    required this.onLogout,
     super.key,
   });
 
@@ -48,7 +47,6 @@ class DashboardShell extends ConsumerWidget {
   final Future<void> Function() onRefreshDrafts;
   final ValueChanged<Map<String, dynamic>> onViewDraft;
   final ValueChanged<Map<String, dynamic>> onEditDraft;
-  final VoidCallback onLogout;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -178,11 +176,6 @@ class DashboardShell extends ConsumerWidget {
                 color: AppTheme.textSecondary,
               ),
               onPressed: () => showWorkspaceSwitchSheet(context, ref),
-            )
-          else
-            IconButton(
-              icon: const Icon(Icons.logout, color: AppTheme.textSecondary),
-              onPressed: onLogout,
             ),
         ],
       );

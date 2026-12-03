@@ -1,3 +1,4 @@
+import 'registration_issue.dart';
 import 'package:copramis_tool/app/core/services/file/file_upload_service.dart';
 import 'package:copramis_tool/app/core/utils/validators/certification_v2_phone.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/models/offline_operation.dart';
@@ -43,8 +44,6 @@ class RegistrationProfileStep extends StatelessWidget {
     required this.onWardChanged,
     required this.onVillageChanged,
     required this.onDocumentsChanged,
-    required this.showErrors,
-    required this.validationTrigger,
     this.requireTin = false,
   });
 
@@ -79,8 +78,6 @@ class RegistrationProfileStep extends StatelessWidget {
   final ValueChanged<String?> onWardChanged;
   final ValueChanged<String?> onVillageChanged;
   final ValueChanged<Map<String, FileUploadResult?>> onDocumentsChanged;
-  final bool showErrors;
-  final int validationTrigger;
   final bool requireTin;
 
   List<RegistrationReferenceOption> get _villages => villages
@@ -135,11 +132,12 @@ class RegistrationProfileStep extends StatelessWidget {
             onIdentityTypeChanged(value ?? (requireTin ? 'TIN' : 'NIDA')),
       ),
       const SizedBox(height: 14),
-      CustomTextField(
-        controller: identityNumber,
-        labelText: '$identityType number',
-        validator: _required('Identity number'),
-        validationTrigger: validationTrigger,
+      RegistrationField(
+        'profile.identityNumber',
+        child: CustomTextField(
+          controller: identityNumber,
+          labelText: '$identityType number',
+        ),
       ),
       const RegistrationHelperText(
         'The profile is verified and linked when this registration syncs.',
@@ -166,126 +164,137 @@ class RegistrationProfileStep extends StatelessWidget {
         ),
         const SizedBox(height: 14),
         if (isCompany) ...[
-          CustomTextField(
-            controller: businessName,
-            labelText: 'Legal business name',
-            validator: _required('Legal business name'),
-            validationTrigger: validationTrigger,
+          RegistrationField(
+            'profile.businessName',
+            child: CustomTextField(
+              controller: businessName,
+              labelText: 'Legal business name',
+            ),
           ),
           const SizedBox(height: 14),
-          CustomTextField(
-            controller: tradingName,
-            labelText: 'Trading name',
-            validator: _required('Trading name'),
-            validationTrigger: validationTrigger,
+          RegistrationField(
+            'profile.tradingName',
+            child: CustomTextField(
+              controller: tradingName,
+              labelText: 'Trading name',
+            ),
           ),
           const SizedBox(height: 14),
-          CustomTextField(
-            controller: tinNumber,
-            labelText: 'TIN number',
-            validator: _required('TIN number'),
-            validationTrigger: validationTrigger,
+          RegistrationField(
+            'profile.tinNumber',
+            child: CustomTextField(
+              controller: tinNumber,
+              labelText: 'TIN number',
+            ),
           ),
           const SizedBox(height: 14),
-          CustomTextField(
-            controller: brelaNumber,
-            labelText: 'BRELA number',
-            validator: _required('BRELA number'),
-            validationTrigger: validationTrigger,
+          RegistrationField(
+            'profile.brelaNumber',
+            child: CustomTextField(
+              controller: brelaNumber,
+              labelText: 'BRELA number',
+            ),
           ),
         ] else ...[
-          CustomTextField(
-            controller: firstName,
-            labelText: 'Full name',
-            validator: _required('Full name'),
-            validationTrigger: validationTrigger,
+          RegistrationField(
+            'profile.firstName',
+            child: CustomTextField(
+              controller: firstName,
+              labelText: 'Full name',
+            ),
           ),
           const SizedBox(height: 14),
-          CustomTextField(
-            controller: lastName,
-            labelText: 'Business name',
-            validator: _required('Business name'),
-            validationTrigger: validationTrigger,
+          RegistrationField(
+            'profile.lastName',
+            child: CustomTextField(
+              controller: lastName,
+              labelText: 'Business name',
+            ),
           ),
           const SizedBox(height: 14),
           CustomTextField(
             controller: ninNumber,
             labelText: 'NIDA number (optional)',
-            validationTrigger: validationTrigger,
           ),
           const SizedBox(height: 14),
-          CustomTextField(
-            controller: tinNumber,
-            labelText: requireTin ? 'TIN number' : 'TIN number (optional)',
-            validator: requireTin ? _required('TIN number') : null,
-            validationTrigger: validationTrigger,
+          RegistrationField(
+            'profile.tinNumber',
+            child: CustomTextField(
+              controller: tinNumber,
+              labelText: requireTin ? 'TIN number' : 'TIN number (optional)',
+            ),
           ),
         ],
         const SizedBox(height: 14),
-        CustomTextField(
-          controller: phone,
-          labelText: 'Phone number',
-          hintText: '0712 345 678',
-          keyboardType: TextInputType.phone,
-          inputFormatters: CertificationV2Phone.inputFormatters,
-          validator: CertificationV2Phone.validate,
-          validationTrigger: validationTrigger,
+        RegistrationField(
+          'profile.phone',
+          child: CustomTextField(
+            controller: phone,
+            labelText: 'Phone number',
+            hintText: '0712 345 678',
+            keyboardType: TextInputType.phone,
+            inputFormatters: CertificationV2Phone.inputFormatters,
+          ),
         ),
         const SizedBox(height: 14),
-        CustomTextField(
-          controller: alternatePhone,
-          labelText: 'Alternate phone (optional)',
-          hintText: '0712 345 678',
-          keyboardType: TextInputType.phone,
-          inputFormatters: CertificationV2Phone.inputFormatters,
-          validator: (value) =>
-              CertificationV2Phone.validate(value, required: false),
-          validationTrigger: validationTrigger,
+        RegistrationField(
+          'profile.alternatePhone',
+          child: CustomTextField(
+            controller: alternatePhone,
+            labelText: 'Alternate phone (optional)',
+            hintText: '0712 345 678',
+            keyboardType: TextInputType.phone,
+            inputFormatters: CertificationV2Phone.inputFormatters,
+          ),
         ),
         const SizedBox(height: 14),
         CustomTextField(
           controller: email,
           labelText: 'Email (optional)',
           keyboardType: TextInputType.emailAddress,
-          validationTrigger: validationTrigger,
         ),
         const SizedBox(height: 14),
-        CustomTextField(
-          controller: address,
-          labelText: 'Physical address',
-          maxLines: 2,
-          validator: _required('Physical address'),
-          validationTrigger: validationTrigger,
+        RegistrationField(
+          'profile.address',
+          child: CustomTextField(
+            controller: address,
+            labelText: 'Physical address',
+            maxLines: 2,
+          ),
         ),
         const SizedBox(height: 14),
-        StandardDropdownMenu(
-          key: ValueKey(wardId),
-          label: 'Profile ward',
-          hintText: 'Select ward',
-          initialSelection: wardId,
-          errorText: showErrors && wardId == null ? 'Select a ward.' : null,
-          options: wards
-              .map((ward) => DropdownOption(value: ward.id, label: ward.label))
-              .toList(),
-          onSelected: onWardChanged,
+        RegistrationField(
+          'profile.ward',
+          child: StandardDropdownMenu(
+            key: ValueKey(wardId),
+            label: 'Profile ward',
+            hintText: 'Select ward',
+            initialSelection: wardId,
+            options: wards
+                .map(
+                  (ward) => DropdownOption(value: ward.id, label: ward.label),
+                )
+                .toList(),
+            onSelected: onWardChanged,
+          ),
         ),
         const SizedBox(height: 14),
-        StandardDropdownMenu(
-          key: ValueKey('${wardId}_$villageId'),
-          label: 'Profile village',
-          hintText: 'Select village',
-          initialSelection: villageId,
-          enabled: wardId != null,
-          errorText: showErrors && villageId == null
-              ? 'Select a village.'
-              : null,
-          options: _villages
-              .map(
-                (village) =>
-                    DropdownOption(value: village.id, label: village.label),
-              )
-              .toList(),
-          onSelected: onVillageChanged,
+        RegistrationField(
+          'profile.village',
+          child: StandardDropdownMenu(
+            key: ValueKey('${wardId}_$villageId'),
+            label: 'Profile village',
+            hintText: 'Select village',
+            initialSelection: villageId,
+            enabled: wardId != null,
+            options: _villages
+                .map(
+                  (village) =>
+                      DropdownOption(value: village.id, label: village.label),
+                )
+                .toList(),
+            onSelected: onVillageChanged,
+          ),
         ),
         if (requirements.isNotEmpty) ...[
           const SizedBox(height: 24),
@@ -293,15 +302,9 @@ class RegistrationProfileStep extends StatelessWidget {
             requirements: requirements,
             files: documentFiles,
             onChanged: onDocumentsChanged,
-            showErrors: showErrors,
-            validationTrigger: validationTrigger,
           ),
         ],
       ],
     );
   }
-
-  String? Function(String?) _required(String label) =>
-      (value) =>
-          value == null || value.trim().isEmpty ? '$label is required.' : null;
 }

@@ -1,6 +1,5 @@
 import 'package:copramis_tool/app/core/config/environment_config.dart';
 import 'package:copramis_tool/app/core/services/navigation/app_router.dart';
-import 'package:copramis_tool/app/features/auth/providers/auth_provider.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/models/offline_operation.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/providers/certification_v2_state.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/providers/certification_v2_upload_providers.dart';
@@ -10,7 +9,6 @@ import 'package:copramis_tool/app/features/certification_offline_v2/views/widget
 import 'package:copramis_tool/app/features/dashboard/controllers/certification_dashboard_controller.dart';
 import 'package:copramis_tool/app/features/dashboard/views/widgets/certification_draft_details_sheet.dart';
 import 'package:copramis_tool/app/features/dashboard/views/widgets/dashboard_shell.dart';
-import 'package:copramis_tool/app/features/dashboard/views/widgets/logout_confirmation_sheet.dart';
 import 'package:copramis_tool/app/shared/widgets/modals/modal_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -175,16 +173,6 @@ class _DashboardHomePageState extends ConsumerState<DashboardHomePage> {
       );
   }
 
-  Future<void> _logout() async {
-    final confirmed = await showCustomBottomSheet<bool>(
-      context: context,
-      child: LogoutConfirmationSheet(
-        onConfirm: () => ref.read(authProvider.notifier).logout(),
-      ),
-    );
-    if (confirmed == true && mounted) context.go(Routes.login);
-  }
-
   @override
   Widget build(BuildContext context) {
     final state = _controller.state;
@@ -201,7 +189,6 @@ class _DashboardHomePageState extends ConsumerState<DashboardHomePage> {
       onRefreshDrafts: _controller.loadDrafts,
       onViewDraft: _viewDraft,
       onEditDraft: _continueDraft,
-      onLogout: _logout,
     );
   }
 }
