@@ -1345,6 +1345,7 @@ class _CertificationRegistrationSetupPageState
               step: _step,
               busy: _saving || _transitioning || _submitting,
               submitting: _submitting,
+              savingDraft: _saving && !_submitting,
               onSaveDraft: _saveDraft,
               onContinue: _next,
             ),

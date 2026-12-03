@@ -90,12 +90,14 @@ class RegistrationNavigationBar extends StatelessWidget {
     required this.step,
     required this.busy,
     this.submitting = false,
+    this.savingDraft = false,
     required this.onSaveDraft,
     required this.onContinue,
   });
   final int step;
   final bool busy;
   final bool submitting;
+  final bool savingDraft;
   final VoidCallback onSaveDraft;
   final VoidCallback onContinue;
 
@@ -111,6 +113,7 @@ class RegistrationNavigationBar extends StatelessWidget {
               Expanded(
                 child: SharedButton(
                   onPressed: busy ? null : onSaveDraft,
+                  isLoading: savingDraft,
                   label: const Text('Save as draft'),
                   type: ButtonType.outlined,
                   borderColor: Colors.grey,
@@ -119,11 +122,17 @@ class RegistrationNavigationBar extends StatelessWidget {
               ),
               const SizedBox(width: 12),
               Expanded(
-                child: SharedButton(
-                  onPressed: busy ? null : onContinue,
-                  isLoading: submitting,
-                  label: Text(step == 3 ? 'Submit Application' : 'Continue'),
-                  height: 52,
+                child: AbsorbPointer(
+                  absorbing: busy,
+                  child: ExcludeFocus(
+                    excluding: busy,
+                    child: SharedButton(
+                      onPressed: onContinue,
+                      isLoading: step == 3 && submitting && !savingDraft,
+                      label: Text(step == 3 ? 'Submit Application' : 'Continue'),
+                      height: 52,
+                    ),
+                  ),
                 ),
               ),
             ],

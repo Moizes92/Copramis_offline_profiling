@@ -43,6 +43,7 @@ class StandardDropdownMenu extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           DropdownMenu<String>(
+            key: ValueKey((initialSelection, Object.hashAll(options.map((option) => (option.value, option.label))))),
             enabled: enabled,
             initialSelection: initialSelection,
             expandedInsets: EdgeInsets.zero,
