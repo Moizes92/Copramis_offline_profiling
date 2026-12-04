@@ -50,8 +50,6 @@ class InternetConnectionChecker {
   final int maxRetries;
 
   InternetStatus? _lastStatus;
-  bool _disposed = false;
-  int _generation = 0;
   Timer? _fallbackTimer;
   StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
 
@@ -64,8 +62,6 @@ class InternetConnectionChecker {
   }
 
   void _startListening() {
-    if (_disposed) return;
-    _generation++;
     debugPrint('[Internet] Starting hybrid listener (event-driven + fallback)');
 
     try {
@@ -92,7 +88,6 @@ class InternetConnectionChecker {
   }
 
   void _stopListening() {
-    _generation++;
     debugPrint('[Internet] Stopping listener');
     _connectivitySubscription?.cancel();
     _connectivitySubscription = null;
@@ -115,14 +110,7 @@ class InternetConnectionChecker {
   }
 
   Future<void> _verifyAndEmitStatus({int retryCount = 0}) async {
-    if (_disposed || !_statusStreamController.hasListener) return;
-    final generation = _generation;
     final hasInternet = await _hasInternetAccess();
-    if (_disposed ||
-        generation != _generation ||
-        !_statusStreamController.hasListener) {
-      return;
-    }
 
     if (hasInternet) {
       _emitStatus(InternetStatus.connected);
@@ -134,7 +122,6 @@ class InternetConnectionChecker {
       _emitStatus(InternetStatus.reconnecting);
 
       await Future.delayed(retryDelay);
-      if (_disposed || generation != _generation) return;
       await _verifyAndEmitStatus(retryCount: retryCount + 1);
       return;
     } else {
@@ -146,7 +133,6 @@ class InternetConnectionChecker {
   }
 
   void _emitStatus(InternetStatus status) {
-    if (_disposed) return;
     if (_lastStatus != status) {
       debugPrint('[Internet] Status changed: $status');
       _statusStreamController.add(status);
@@ -156,14 +142,7 @@ class InternetConnectionChecker {
 
   void _startFallbackTimer() {
     _fallbackTimer?.cancel();
-    if (_disposed || !_statusStreamController.hasListener) return;
     _fallbackTimer = Timer(_checkInterval, _verifyAndEmitStatus);
-  }
-
-  void dispose() {
-    _disposed = true;
-    _stopListening();
-    unawaited(_statusStreamController.close());
   }
 
   Future<bool> _hasInternetAccess() async {

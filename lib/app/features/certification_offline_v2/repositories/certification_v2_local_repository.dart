@@ -5,8 +5,6 @@ import 'package:copramis_tool/app/core/services/database/database_service.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/models/offline_operation.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:uuid/uuid.dart';
-import '../../../core/services/sync/upload_lease.dart';
-import '../providers/certification_v2_state.dart';
 
 /// Stores only certification-v2 data in the authenticated account workspace.
 /// It never reads or writes traceability tables.
@@ -15,10 +13,6 @@ class CertificationV2LocalRepository {
     : _database = database ?? DatabaseService();
 
   final DatabaseService _database;
-
-  Future<T> withUploadLease<T>(
-    Future<T> Function(Future<void> Function()) action,
-  ) async => UploadLease(await _database.database).run(action);
 
   Future<void> saveOperations(List<OfflineOperation> operations) async {
     final database = await _database.database;
@@ -206,9 +200,6 @@ class CertificationV2LocalRepository {
       'payload_json': jsonEncode(payload),
       'status': status,
     }, conflictAlgorithm: ConflictAlgorithm.replace);
-    if (status == 'READY_TO_SYNC' || status == 'RETRY') {
-      certificationPushRequested.value++;
-    }
     return draftId;
   }
 
@@ -235,7 +226,7 @@ class CertificationV2LocalRepository {
   }
 
   /// Manual Push handles every application except drafts and synced outcomes.
-  /// Automatic upload still uses [readyDrafts] to avoid retrying corrections.
+  /// Individual card actions use [readyDrafts] for their upload eligibility.
   Future<List<Map<String, dynamic>>> pushableDrafts({
     required String operationId,
   }) async => (await loadDrafts(operationId: operationId))

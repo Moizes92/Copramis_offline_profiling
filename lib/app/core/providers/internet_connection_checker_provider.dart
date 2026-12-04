@@ -25,10 +25,8 @@ final internetConnectionCheckerProvider = Provider<InternetConnectionChecker>((
     'hosts=${hosts.map((h) => h.host).toList()}',
   );
 
-  final checker = InternetConnectionChecker.createInstance(
+  return InternetConnectionChecker.createInstance(
     checkInterval: fallbackCheckInterval,
     options: hosts,
   );
-  ref.onDispose(checker.dispose);
-  return checker;
 });

@@ -7,12 +7,11 @@ import 'package:copramis_tool/app/core/services/endpoints/api_endpoints.dart';
 import 'package:copramis_tool/app/core/services/storage/secure_storage_service.dart';
 
 class CertificationV2UploadRepository {
-  CertificationV2UploadRepository({http.Client? client, this.validateContext})
+  CertificationV2UploadRepository({http.Client? client})
     : _client = client ?? http.Client();
 
   final http.Client _client;
   final _storage = SecureStorageService();
-  final Future<void> Function()? validateContext;
 
   String get _base => EnvironmentConfig.isPortalRealm
       ? ApiEndpoints.portal.certificationOfflineV2Base
@@ -25,10 +24,7 @@ class CertificationV2UploadRepository {
       _post('$_base/uploads/warehouse', batch);
 
   Future<Map<String, dynamic>> status(String batchId) async {
-    await validateContext?.call();
-    final token = await _storage.ensureValidToken(
-      validateContext: validateContext,
-    );
+    final token = await _storage.ensureValidToken();
     final userId = await _storage.getUserId();
     final url = '$_base/uploads/$batchId';
     debugPrint('🔁 [CertificationV2] Poll GET $url');
@@ -45,10 +41,7 @@ class CertificationV2UploadRepository {
     String url,
     Map<String, dynamic> body,
   ) async {
-    await validateContext?.call();
-    final token = await _storage.ensureValidToken(
-      validateContext: validateContext,
-    );
+    final token = await _storage.ensureValidToken();
     final userId = await _storage.getUserId();
     debugPrint('🌐 [CertificationV2] POST $url');
     debugPrint('👤 [CertificationV2] Caller: ${userId ?? 'unavailable'}');
@@ -90,19 +83,14 @@ class CertificationV2UploadRepository {
       return requestHeaders;
     }
 
-    await validateContext?.call();
     final response = await request(
       headers(token),
     ).timeout(const Duration(seconds: 30));
     if (response.statusCode != 401) return response;
 
     debugPrint('🔐 [CertificationV2] 401 received; refreshing session');
-    await validateContext?.call();
-    final refreshedToken = await _storage.forceRefreshToken(
-      validateContext: validateContext,
-    );
+    final refreshedToken = await _storage.forceRefreshToken();
     if (refreshedToken == null) return response;
-    await validateContext?.call();
     return request(
       headers(refreshedToken),
     ).timeout(const Duration(seconds: 30));

@@ -7,7 +7,6 @@ import 'package:copramis_tool/app/core/services/auth/session_expiration_service.
 import 'package:copramis_tool/app/core/providers/app_mode_provider.dart';
 import 'package:copramis_tool/app/core/providers/account_cache_invalidator.dart';
 import 'package:copramis_tool/app/core/services/database/local_account_workspace_service.dart';
-import 'package:copramis_tool/app/core/services/sync/automatic_push_sync.dart';
 
 /// Authentication state
 sealed class AuthState {}
@@ -108,11 +107,6 @@ class AuthNotifier extends Notifier<AuthState> {
       }
       invalidateAccountScopedProviders(ref);
       await _storage.markDeviceLoggedIn();
-      try {
-        await AutomaticPushSync.schedule(enqueueNow: false);
-      } catch (error) {
-        debugPrint('[AutoPush] Scheduling deferred: $error');
-      }
 
       // Staff/BBT authorization is validated by protected backoffice sync endpoints.
       state = AuthAuthenticated(accessToken: response.accessToken);
@@ -139,13 +133,8 @@ class AuthNotifier extends Notifier<AuthState> {
     } catch (e) {
       debugPrint('[Auth] Logout error: $e');
     } finally {
-      await _storage.clearDeviceAccess();
-      try {
-        await AutomaticPushSync.cancel();
-      } catch (error) {
-        debugPrint('[AutoPush] Cancellation deferred: $error');
-      }
       await _workspace.deactivate();
+      await _storage.clearDeviceAccess();
       await ref.read(appModeProvider.notifier).clearMode();
 
       invalidateAccountScopedProviders(ref);

@@ -13,7 +13,6 @@ class CertificationV2UploadQueue {
     CertificationV2UploadRepository? upload,
     this.pollAttempts = 15,
     this.pollInterval = const Duration(seconds: 2),
-    this.validateContext,
   }) : _local = local ?? CertificationV2LocalRepository(),
        _upload = upload ?? CertificationV2UploadRepository();
 
@@ -21,13 +20,6 @@ class CertificationV2UploadQueue {
   final CertificationV2UploadRepository _upload;
   final int pollAttempts;
   final Duration pollInterval;
-  final Future<void> Function()? validateContext;
-  Future<void> Function()? _checkLease;
-
-  Future<void> _checkContext() async {
-    await _checkLease?.call();
-    await validateContext?.call();
-  }
 
   // Timer, resume, reconnect and manual pushes share one queue across instances.
   static Future<void> _tail = Future<void>.value();
@@ -38,13 +30,8 @@ class CertificationV2UploadQueue {
     return (() async {
       await previous;
       try {
-        return await _local.withUploadLease((check) async {
-          _checkLease = check;
-          await _checkContext();
-          return action();
-        });
+        return await action();
       } finally {
-        _checkLease = null;
         done.complete();
       }
     })();
@@ -52,8 +39,7 @@ class CertificationV2UploadQueue {
 
   Future<CertificationV2QueueResult> pushReadyDrafts({
     required String operationId,
-    bool automatic = false,
-  }) => _exclusive(() => _push(operationId, automatic: automatic));
+  }) => _exclusive(() => _push(operationId));
 
   /// A card action is scoped to this draft (or its original immutable batch).
   /// Re-read under the shared lock so stale menus cannot replay a synced item.
@@ -89,7 +75,6 @@ class CertificationV2UploadQueue {
     final batchId = saved?['batch_id']?.toString();
     if (batchId != null && batchId.isNotEmpty && status != 'READY_TO_SYNC') {
       try {
-        await _checkContext();
         final response = await _upload.status(batchId);
         await _storeResponse(saved!, response);
         return const CertificationV2QueueResult(
@@ -124,9 +109,7 @@ class CertificationV2UploadQueue {
   Future<CertificationV2QueueResult> _push(
     String operationId, {
     String? clientItemId,
-    bool automatic = false,
   }) async {
-    if (clientItemId == null && automatic) await _pollExistingBatches();
     var submitted = 0;
     var failed = 0;
     var blocked = 0;
@@ -136,7 +119,7 @@ class CertificationV2UploadQueue {
     final attemptedIds = <String>{};
     final checkedBatches = <String>{};
 
-    if (!automatic && clientItemId == null) {
+    if (clientItemId == null) {
       final candidates = await _local.pushableDrafts(operationId: operationId);
       for (final draft in candidates) {
         if (const [
@@ -181,7 +164,6 @@ class CertificationV2UploadQueue {
           related.map((item) => item['client_item_id'] as String),
         );
         try {
-          await _checkContext();
           final response = await _upload.status(batchId);
           await _storeResponse(saved, response);
           checked += related.length;
@@ -193,7 +175,6 @@ class CertificationV2UploadQueue {
     }
 
     Future<void> send(Map<String, dynamic> saved) async {
-      await _checkContext();
       final request = _saved(saved)['_request'] as Map?;
       if (request == null) return;
       final count = (request['items'] as List).length;
@@ -251,7 +232,6 @@ class CertificationV2UploadQueue {
       final requestItems =
           (_saved(saved)['_request'] as Map?)?['items'] as List? ?? const [];
       if (saved['operation_id'] == operationId &&
-          (!automatic || saved['status'] != 'UPLOAD_BLOCKED') &&
           saved['batch_id'] == null &&
           (clientItemId == null ||
               requestItems.whereType<Map>().any(
@@ -261,7 +241,7 @@ class CertificationV2UploadQueue {
       }
     }
     final groups = <String, List<Map<String, dynamic>>>{};
-    final draftsToHandle = automatic || clientItemId != null
+    final draftsToHandle = clientItemId != null
         ? await _local.readyDrafts(operationId: operationId)
         : await _local.pushableDrafts(operationId: operationId);
     for (final draft in draftsToHandle) {
@@ -287,7 +267,7 @@ class CertificationV2UploadQueue {
       }
       final payload = draft['payload'] as Map<String, dynamic>;
       final party = payload['party'];
-      if ((automatic || clientItemId != null) &&
+      if (clientItemId != null &&
           draft['registration_type'] == 'WAREHOUSE_OWNER' &&
           party is Map &&
           (party['tinNumber']?.toString().trim() ?? '').isEmpty) {
@@ -302,7 +282,6 @@ class CertificationV2UploadQueue {
       groups.putIfAbsent('${draft['registration_type']}', () => []).add(draft);
     }
     for (final drafts in groups.values) {
-      await _checkContext();
       final body = <String, dynamic>{
         'clientBatchId': const Uuid().v4(),
         'operationId': operationId,
@@ -357,7 +336,6 @@ class CertificationV2UploadQueue {
     String status,
     String message,
   ) async {
-    await _checkContext();
     final request = _saved(saved)['_request'] as Map?;
     for (final item in request?['items'] as List? ?? const []) {
       await _local.updateDraftStatus(
@@ -384,7 +362,6 @@ class CertificationV2UploadQueue {
     Map<String, dynamic> saved,
     Map<String, dynamic> response,
   ) async {
-    await _checkContext();
     final items = (response['items'] as List? ?? const []).whereType<Map>();
     final returnedIds = items.map((item) => item['clientItemId']).toSet();
     final request = _saved(saved)['_request'] as Map?;
@@ -420,7 +397,6 @@ class CertificationV2UploadQueue {
   }
 
   Future<void> _sendSaved(Map<String, dynamic> saved) async {
-    await _checkContext();
     final envelope = _saved(saved);
     final body = Map<String, dynamic>.from(envelope['_request'] as Map);
     final response = envelope['_registrationType'] == 'PRODUCER'
@@ -445,7 +421,6 @@ class CertificationV2UploadQueue {
       final batchId = saved['batch_id']?.toString();
       if (batchId == null || batchId.isEmpty) continue;
       try {
-        await _checkContext();
         final response = await _upload.status(batchId);
         await _storeResponse(saved, response);
       } catch (error) {
@@ -459,7 +434,6 @@ class CertificationV2UploadQueue {
     Map<String, dynamic> response,
     Object error,
   ) async {
-    await _checkContext();
     for (final item
         in (response['items'] as List? ?? const []).whereType<Map>()) {
       final id = item['clientItemId']?.toString();
@@ -489,7 +463,6 @@ class CertificationV2UploadQueue {
       }
       await Future<void>.delayed(pollInterval);
       try {
-        await _checkContext();
         final next = await _upload.status(saved['batch_id'] as String);
         await _storeResponse(saved, next);
         response = next;

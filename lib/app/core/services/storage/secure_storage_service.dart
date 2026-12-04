@@ -413,9 +413,7 @@ class SecureStorageService {
   ///
   /// If the device is offline, or the refresh fails for any reason, the
   /// existing stored token is returned as-is so the app keeps working.
-  Future<String?> ensureValidToken({
-    Future<void> Function()? validateContext,
-  }) async {
+  Future<String?> ensureValidToken() async {
     final token = await getAccessToken();
     if (token == null || token.isEmpty) return null;
 
@@ -449,8 +447,7 @@ class SecureStorageService {
       return token;
     }
 
-    await validateContext?.call();
-    // Persist the new credentials only while the initiating account is active.
+    // Persist the new credentials.
     await saveAccessToken(refreshed.accessToken);
     if (refreshed.refreshToken != null) {
       await saveRefreshToken(refreshed.refreshToken!);
@@ -470,9 +467,7 @@ class SecureStorageService {
 
   /// Force a token refresh regardless of expiry — used after receiving a 401.
   /// Tries refresh-token grant first, then falls back to credential re-auth.
-  Future<String?> forceRefreshToken({
-    Future<void> Function()? validateContext,
-  }) async {
+  Future<String?> forceRefreshToken() async {
     debugPrint('[SecureStorage] 🔄 Force-refreshing token after 401...');
     final storedRefreshToken = await getRefreshToken();
     RefreshedTokens? refreshed;
@@ -481,7 +476,9 @@ class SecureStorageService {
       refreshed = await TokenRefreshService.refresh(storedRefreshToken);
     }
 
-    await validateContext?.call();
+    if (refreshed == null) {
+      debugPrint('[SecureStorage] Refresh failed after 401');
+    }
 
     if (refreshed == null) {
       debugPrint(

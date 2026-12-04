@@ -4,7 +4,6 @@ abstract class DbConstants {
   static const String dbName = 'copramis_offline.db';
   static const String scopedDbPrefix = 'copramis_offline_';
   static const int dbVersion = 16;
-  static const String uploadLease = 'certification_upload_lease';
 
   // Table names
   static const String syncMetadata = 'sync_metadata';
