@@ -15,6 +15,7 @@ import 'package:copramis_tool/app/shared/widgets/forms/custom_text_field.dart';
 import 'package:copramis_tool/app/shared/widgets/forms/farmer_photo_capture_field.dart';
 import 'package:copramis_tool/app/shared/widgets/forms/multi_select_dropdown_field.dart';
 import 'package:copramis_tool/app/shared/widgets/forms/standard_dropdown_menu.dart';
+import 'package:copramis_tool/app/shared/widgets/modals/modal_sheet.dart';
 import 'package:flutter/material.dart';
 
 /// Captures one or more farms using the v2 `ProducerPatch.farms` contract.
@@ -29,6 +30,8 @@ class ProducerFarmStep extends StatefulWidget {
     required this.onChanged,
     this.initialDraft = const {},
     this.onInputChanged,
+    this.farmToEdit,
+    this.onCancelEditing,
   });
 
   final OfflineOperation operation;
@@ -39,6 +42,8 @@ class ProducerFarmStep extends StatefulWidget {
   final ValueChanged<List<ProducerFarmDraft>> onChanged;
   final Map<String, dynamic> initialDraft;
   final VoidCallback? onInputChanged;
+  final ProducerFarmDraft? farmToEdit;
+  final VoidCallback? onCancelEditing;
 
   @override
   State<ProducerFarmStep> createState() => _ProducerFarmStepState();
@@ -62,6 +67,8 @@ class _ProducerFarmStepState
   FileUploadResult? _farmPhoto;
   int _photoFieldVersion = 0;
   bool _showErrors = false;
+  bool _openingEdit = false;
+  final _fieldAnchors = <String, GlobalKey>{};
 
   @override
   Map<String, dynamic> get draftValues => {
@@ -86,7 +93,25 @@ class _ProducerFarmStepState
   @override
   void initState() {
     super.initState();
-    final draft = widget.initialDraft;
+    final farm = widget.farmToEdit;
+    final draft = farm == null
+        ? widget.initialDraft
+        : <String, dynamic>{
+            'name': farm.name,
+            'area': farm.areaValue.toString(),
+            'cultivatedArea': farm.cultivatedAreaValue?.toString() ?? '',
+            'wardId': farm.wardId,
+            'villageId': farm.villageId,
+            'landTenure': farm.landTenureCode,
+            'landTenureOther': farm.landTenureOther ?? '',
+            'farmingPractice': farm.farmingPractice,
+            'cropIds': [...farm.cropIds],
+            'boundary': farm.boundaryPoints,
+            'boundaryCaptureMethod': farm.boundaryCaptureMethod,
+            if (farm.surveyDocument != null)
+              'surveyDocument': farm.surveyDocument!.toJson(),
+            if (farm.farmPhoto != null) 'farmPhoto': farm.farmPhoto!.toJson(),
+          };
     _name.text = draft['name'] as String? ?? '';
     _area.text = draft['area'] as String? ?? '';
     _cultivatedArea.text = draft['cultivatedArea'] as String? ?? '';
@@ -99,7 +124,7 @@ class _ProducerFarmStepState
         .whereType<String>()
         .toList();
     _boundary = (draft['boundary'] as List? ?? const [])
-        .whereType<Map<String, dynamic>>()
+        .whereType<Map>()
         .map(
           (point) => BoundaryPoint(
             latitude: (point['latitude'] as num).toDouble(),
@@ -229,7 +254,7 @@ class _ProducerFarmStepState
       wardId: _wardId!,
       villageId: _villageId,
       areaValue: area!,
-      areaUnit: 'ACRES',
+      areaUnit: widget.farmToEdit?.areaUnit ?? 'ACRES',
       cultivatedAreaValue: cultivated,
       landTenureCode: _landTenure!,
       landTenureOther: _landTenure == 'OTHER'
@@ -237,7 +262,12 @@ class _ProducerFarmStepState
           : null,
       farmingPractice: _farmingPractice,
       cropIds: _cropIds,
-      locationIds: _locationIds,
+      locationIds:
+          widget.farmToEdit != null &&
+              _wardId == widget.farmToEdit!.wardId &&
+              _villageId == widget.farmToEdit!.villageId
+          ? Map<String, dynamic>.from(widget.farmToEdit!.locationIds)
+          : _locationIds,
       boundaryPoints: [
         for (final point in _boundary)
           {'latitude': point.latitude, 'longitude': point.longitude},
@@ -247,7 +277,39 @@ class _ProducerFarmStepState
       farmPhoto: _farmPhoto,
     );
     widget.onChanged([...widget.farms, farm]);
-    _reset();
+    if (widget.farmToEdit == null) _reset();
+  }
+
+  Future<void> _editFarm(int index) async {
+    if (_openingEdit) return;
+    _openingEdit = true;
+    final original = widget.farms[index];
+    try {
+      final updated = await showCustomBottomSheet<ProducerFarmDraft>(
+        context: context,
+        fixedHeight: MediaQuery.sizeOf(context).height * .9,
+        child: Builder(
+          builder: (sheetContext) => ProducerFarmStep(
+            operation: widget.operation,
+            crops: widget.crops,
+            villages: widget.villages,
+            wards: widget.wards,
+            farms: const [],
+            farmToEdit: original,
+            onChanged: (farms) => Navigator.of(sheetContext).pop(farms.single),
+            onCancelEditing: () => Navigator.of(sheetContext).pop(),
+          ),
+        ),
+      );
+      if (!mounted || updated == null) return;
+      final currentIndex = widget.farms.indexOf(original);
+      if (currentIndex < 0) return;
+      final farms = [...widget.farms];
+      farms[currentIndex] = updated;
+      widget.onChanged(farms);
+    } finally {
+      _openingEdit = false;
+    }
   }
 
   Map<String, dynamic> get _locationIds {
@@ -286,7 +348,7 @@ class _ProducerFarmStepState
   Widget build(BuildContext context) {
     super.build(context);
     final body = RegistrationStepBody(
-      title: 'Farm details',
+      title: widget.farmToEdit == null ? 'Farm details' : 'Edit farm',
       subtitle:
           'Add every farm for this producer. The farm must be in a ward assigned to your operation.',
       child: Column(
@@ -338,7 +400,8 @@ class _ProducerFarmStepState
               keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,
               ),
-              labelText: 'Farm area (acres)',
+              labelText:
+                  'Farm area (${(widget.farmToEdit?.areaUnit ?? 'ACRES').toLowerCase()})',
             ),
           ),
           const SizedBox(height: 14),
@@ -437,21 +500,32 @@ class _ProducerFarmStepState
             'site.add',
             child: SharedButton(
               onPressed: _addFarm,
-              leadingIcon: const Icon(Icons.add),
+              leadingIcon: Icon(
+                widget.farmToEdit == null ? Icons.add : Icons.save_outlined,
+              ),
               label: Text(
-                widget.farms.isEmpty ? 'Add farm' : 'Add another farm',
+                widget.farmToEdit != null
+                    ? 'Save changes'
+                    : widget.farms.isEmpty
+                    ? 'Add farm'
+                    : 'Add another farm',
               ),
               type: ButtonType.outlined,
               borderColor: Theme.of(context).colorScheme.primary,
               height: 52,
             ),
           ),
-          if (draftValues.isNotEmpty)
+          if (widget.farmToEdit != null)
+            TextButton(
+              onPressed: widget.onCancelEditing,
+              child: const Text('Cancel'),
+            ),
+          if (widget.farmToEdit == null && draftValues.isNotEmpty)
             TextButton(
               onPressed: _reset,
               child: const Text('Clear unfinished farm'),
             ),
-          if (widget.farms.isEmpty)
+          if (widget.farmToEdit == null && widget.farms.isEmpty)
             const Padding(
               padding: EdgeInsets.only(top: 10),
               child: Text(
@@ -478,13 +552,24 @@ class _ProducerFarmStepState
                         subtitle: Text(
                           '${widget.farms[index].areaValue} ${widget.farms[index].areaUnit} · ${widget.farms[index].cropIds.length} crop(s) · ${_practiceLabel(widget.farms[index].farmingPractice)}',
                         ),
-                        trailing: IconButton(
-                          icon: const Icon(Icons.delete_outline),
-                          tooltip: 'Remove farm',
-                          onPressed: () {
-                            final farms = [...widget.farms]..removeAt(index);
-                            widget.onChanged(farms);
-                          },
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              icon: const Icon(Icons.edit_outlined),
+                              tooltip: 'Edit farm',
+                              onPressed: () => _editFarm(index),
+                            ),
+                            IconButton(
+                              icon: const Icon(Icons.delete_outline),
+                              tooltip: 'Remove farm',
+                              onPressed: () {
+                                final farms = [...widget.farms]
+                                  ..removeAt(index);
+                                widget.onChanged(farms);
+                              },
+                            ),
+                          ],
                         ),
                       ),
                       if (widget.farms[index].farmingPractice
@@ -517,14 +602,15 @@ class _ProducerFarmStepState
       ),
     );
     final scope = RegistrationIssueScope.of(context);
-    if (scope == null) return body;
     return RegistrationIssueScope(
-      anchorFor: scope.anchorFor,
-      showAll: _showErrors || scope.showAll,
+      anchorFor:
+          scope?.anchorFor ??
+          (target) => _fieldAnchors.putIfAbsent(target, GlobalKey.new),
+      showAll: _showErrors || (scope?.showAll ?? false),
       issues: {
         if (_showErrors || draftValues.isNotEmpty || widget.farms.isEmpty)
           ...fieldIssues,
-        ...scope.issues,
+        ...?scope?.issues,
       },
       child: body,
     );
