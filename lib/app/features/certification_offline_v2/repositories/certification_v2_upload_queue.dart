@@ -126,18 +126,82 @@ class CertificationV2UploadQueue {
     String? clientItemId,
     bool automatic = false,
   }) async {
-    if (clientItemId == null) await _pollExistingBatches();
+    if (clientItemId == null && automatic) await _pollExistingBatches();
     var submitted = 0;
     var failed = 0;
     var blocked = 0;
     var corrections = 0;
+    var checked = 0;
     String? message;
+    final attemptedIds = <String>{};
+    final checkedBatches = <String>{};
+
+    if (!automatic && clientItemId == null) {
+      final candidates = await _local.pushableDrafts(operationId: operationId);
+      for (final draft in candidates) {
+        if (const [
+          'READY_TO_SYNC',
+          'REJECTED',
+          'NEEDS_CORRECTION',
+        ].contains(draft['status'])) {
+          continue;
+        }
+        final saved = await _local.uploadForDraft(
+          operationId: operationId,
+          clientItemId: draft['client_item_id'] as String,
+        );
+        if (saved == null) continue;
+        final batchId = saved['batch_id']?.toString();
+        if (batchId == null ||
+            batchId.isEmpty ||
+            !checkedBatches.add(batchId)) {
+          continue;
+        }
+        final envelope = _saved(saved);
+        final savedItems =
+            (envelope['_request'] as Map?)?['items'] ?? envelope['items'];
+        final relatedIds = (savedItems as List? ?? const [])
+            .whereType<Map>()
+            .map((item) => item['clientItemId'])
+            .toSet();
+        final related = candidates
+            .where(
+              (item) =>
+                  !const [
+                    'READY_TO_SYNC',
+                    'REJECTED',
+                    'NEEDS_CORRECTION',
+                  ].contains(item['status']) &&
+                  (item['client_batch_id'] == saved['client_batch_id'] ||
+                      relatedIds.contains(item['client_item_id']) ||
+                      item['client_item_id'] == draft['client_item_id']),
+            )
+            .toList();
+        attemptedIds.addAll(
+          related.map((item) => item['client_item_id'] as String),
+        );
+        try {
+          await _checkContext();
+          final response = await _upload.status(batchId);
+          await _storeResponse(saved, response);
+          checked += related.length;
+        } catch (error) {
+          await _refreshMessage(saved, _saved(saved), error);
+          failed += related.length;
+        }
+      }
+    }
 
     Future<void> send(Map<String, dynamic> saved) async {
       await _checkContext();
       final request = _saved(saved)['_request'] as Map?;
       if (request == null) return;
       final count = (request['items'] as List).length;
+      attemptedIds.addAll(
+        (request['items'] as List).whereType<Map>().map(
+          (item) => '${item['clientItemId']}',
+        ),
+      );
       try {
         await _sendSaved(saved);
         submitted += count;
@@ -197,13 +261,34 @@ class CertificationV2UploadQueue {
       }
     }
     final groups = <String, List<Map<String, dynamic>>>{};
-    for (final draft in await _local.readyDrafts(operationId: operationId)) {
+    final draftsToHandle = automatic || clientItemId != null
+        ? await _local.readyDrafts(operationId: operationId)
+        : await _local.pushableDrafts(operationId: operationId);
+    for (final draft in draftsToHandle) {
       if (clientItemId != null && draft['client_item_id'] != clientItemId) {
+        continue;
+      }
+      if (attemptedIds.contains(draft['client_item_id'])) continue;
+      if (const [
+        'PENDING',
+        'CLASSIFIED',
+        'FAILED',
+        'AWAITING_CONFIRMATION',
+        'UPLOAD_BLOCKED',
+      ].contains(draft['status'])) {
+        blocked++;
+        message ??=
+            'Some applications have no recoverable upload reference. Open View details for the issue.';
+        await _local.updateDraftMessage(
+          draft['client_item_id'] as String,
+          'The saved upload reference could not be found. Ask support to check the server record before uploading again.',
+        );
         continue;
       }
       final payload = draft['payload'] as Map<String, dynamic>;
       final party = payload['party'];
-      if (draft['registration_type'] == 'WAREHOUSE_OWNER' &&
+      if ((automatic || clientItemId != null) &&
+          draft['registration_type'] == 'WAREHOUSE_OWNER' &&
           party is Map &&
           (party['tinNumber']?.toString().trim() ?? '').isEmpty) {
         await _local.updateDraftStatus(
@@ -248,6 +333,7 @@ class CertificationV2UploadQueue {
       failed: failed,
       blocked: blocked,
       corrections: corrections,
+      checked: checked,
       message: message,
     );
   }
@@ -441,11 +527,13 @@ class CertificationV2QueueResult {
     this.failed = 0,
     this.blocked = 0,
     this.corrections = 0,
+    this.checked = 0,
     this.message,
   });
   final int submitted;
   final int failed;
   final int blocked;
   final int corrections;
+  final int checked;
   final String? message;
 }

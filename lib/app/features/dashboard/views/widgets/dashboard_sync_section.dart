@@ -312,21 +312,24 @@ class _DashboardSyncSectionState extends ConsumerState<DashboardSyncSection>
         if (operationId == null || operationId.isEmpty) {
           throw Exception('Select an operation before pushing data');
         }
-        notifier.updateProgress('Uploading ready offline registrations...', 20);
+        notifier.updateProgress(
+          'Uploading and checking offline registrations...',
+          20,
+        );
         v2Result = await CertificationV2UploadQueue().pushReadyDrafts(
           operationId: operationId,
         );
         ref.invalidate(certificationV2ReadyDraftCountProvider(operationId));
       }
       final message = v2Result == null
-          ? 'Nothing ready to push for this operation.'
+          ? 'No unsynced applications to push for this operation.'
           : v2Result.corrections > 0
           ? '${v2Result.submitted} submitted; ${v2Result.corrections} need correction. Open the registration details.'
           : v2Result.blocked > 0
           ? v2Result.message ??
                 '${v2Result.blocked} registration(s) were kept locally.'
           : v2Result.failed == 0
-          ? '${v2Result.submitted} registration(s) submitted for processing.'
+          ? '${v2Result.submitted} registration(s) submitted; ${v2Result.checked} checked for server updates.'
           : '${v2Result.submitted} submitted; ${v2Result.failed} awaiting confirmation. See View details.';
       notifier.endSync(message: message);
       pushNotifier.endSync(message: message);

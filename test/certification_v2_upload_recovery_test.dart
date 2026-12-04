@@ -66,6 +66,108 @@ void main() {
   });
 
   test(
+    'manual Push includes corrections and rejects, excluding only drafts and synced records',
+    () async {
+      for (final status in [
+        'READY_TO_SYNC',
+        'RETRY',
+        'REJECTED',
+        'NEEDS_CORRECTION',
+      ]) {
+        await draft(status, status: status);
+      }
+      for (final status in ['DRAFT', 'APPLIED', 'NEEDS_REVIEW']) {
+        await draft(status, status: status);
+      }
+      await draft('other-op', operation: 'op-2', status: 'REJECTED');
+      expect(await local.readyDraftCount(operationId: 'op-1'), 4);
+      server.onPost = (body) async => _response(
+        body,
+        List.filled((body['items'] as List).length, 'APPLIED'),
+      );
+      final result = await queue().pushReadyDrafts(operationId: 'op-1');
+      expect(result.submitted, 4);
+      expect(
+        (server.posts.single['items'] as List)
+            .map((item) => item['clientItemId'])
+            .toSet(),
+        {'READY_TO_SYNC', 'RETRY', 'REJECTED', 'NEEDS_CORRECTION'},
+      );
+      expect((await record('DRAFT'))['status'], 'DRAFT');
+      expect((await record('other-op'))['status'], 'REJECTED');
+    },
+  );
+
+  for (final status in ['PENDING', 'CLASSIFIED', 'FAILED']) {
+    test('manual Push includes $status through its existing batch', () async {
+      await draft('one');
+      server.onPost = (body) async =>
+          _response(body, [status], batch: 'RECEIVED');
+      await queue(polls: 0).pushReadyDrafts(operationId: 'op-1');
+      expect(await local.readyDraftCount(operationId: 'op-1'), 1);
+      server.onGet = (_) async => _response(server.posts.single, ['APPLIED']);
+      final result = await queue().pushReadyDrafts(operationId: 'op-1');
+      expect(result.checked, 1);
+      expect(server.posts, hasLength(1));
+      expect((await record('one'))['status'], 'APPLIED');
+    });
+  }
+
+  test(
+    'manual status checking covers every legacy item in one accepted batch',
+    () async {
+      await draft('one');
+      await draft('two');
+      server.onPost = (body) async =>
+          _response(body, ['PENDING', 'PENDING'], batch: 'RECEIVED');
+      await queue(polls: 0).pushReadyDrafts(operationId: 'op-1');
+      final db = await database.database;
+      await db.update(DbConstants.certificationV2Drafts, {
+        'client_batch_id': null,
+      });
+      server.onGet = (_) async => _response(server.posts.single, [
+        'PENDING',
+        'PENDING',
+      ], batch: 'PROCESSING');
+      final result = await queue().pushReadyDrafts(operationId: 'op-1');
+      expect(result.checked, 2);
+      expect(result.blocked, 0);
+      expect(server.gets, hasLength(1));
+      expect((await record('two'))['error_detail'], 'server explanation');
+    },
+  );
+
+  test(
+    'a failed recovery is not resubmitted in a new batch in the same push',
+    () async {
+      await draft('one');
+      server.onPost = (_) async => throw const SocketException('offline');
+      await queue().pushReadyDrafts(operationId: 'op-1');
+      server.onPost = (_) async => throw const CertificationV2UploadException(
+        400,
+        '{"message":"Add photo"}',
+      );
+      final result = await queue().pushReadyDrafts(operationId: 'op-1');
+      expect(server.posts, hasLength(2));
+      expect(server.posts.first, server.posts.last);
+      expect(result.corrections, 1);
+      expect((await record('one'))['status'], 'NEEDS_CORRECTION');
+    },
+  );
+
+  test(
+    'missing references are reported instead of silently skipping processing records',
+    () async {
+      await draft('one', status: 'PENDING');
+      expect(await local.readyDraftCount(operationId: 'op-1'), 1);
+      final result = await queue().pushReadyDrafts(operationId: 'op-1');
+      expect(result.blocked, 1);
+      expect((await record('one'))['error_detail'], contains('support'));
+      expect(server.posts, isEmpty);
+    },
+  );
+
+  test(
     'request is durable before POST; restart retries the exact original body',
     () async {
       await draft('one');

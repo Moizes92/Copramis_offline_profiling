@@ -12,10 +12,8 @@ class CertificationV2DashboardCounts {
   final int failed;
 }
 
-/// Counts fresh records and uncertain uploads recoverable by a manual push.
-/// Server-side
-/// processing records are deliberately excluded: they are polled globally but
-/// cannot be uploaded again.
+/// Counts all applications handled by manual Push, excluding Draft and Synced.
+/// Accepted applications are checked against their saved server batch.
 final certificationV2ReadyDraftCountProvider =
     FutureProvider.family<int, String?>((ref, operationId) {
       if (operationId == null || operationId.isEmpty) return 0;

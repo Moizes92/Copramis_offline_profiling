@@ -234,22 +234,22 @@ class CertificationV2LocalRepository {
         .toList();
   }
 
-  Future<int> readyDraftCount({required String operationId}) async {
-    final drafts = await readyDrafts(operationId: operationId);
-    final uploads = await pendingUploads();
-    final unresolved = uploads.where(
-      (upload) =>
-          upload['operation_id'] == operationId && upload['batch_id'] == null,
-    );
-    var count = drafts.length;
-    for (final upload in unresolved) {
-      final saved =
-          jsonDecode(upload['response_json'] as String? ?? '{}') as Map;
-      count +=
-          ((saved['_request'] as Map?)?['items'] as List? ?? const []).length;
-    }
-    return count;
-  }
+  /// Manual Push handles every application except drafts and synced outcomes.
+  /// Automatic upload still uses [readyDrafts] to avoid retrying corrections.
+  Future<List<Map<String, dynamic>>> pushableDrafts({
+    required String operationId,
+  }) async => (await loadDrafts(operationId: operationId))
+      .where(
+        (draft) => !const [
+          'DRAFT',
+          'APPLIED',
+          'NEEDS_REVIEW',
+        ].contains(draft['status']),
+      )
+      .toList();
+
+  Future<int> readyDraftCount({required String operationId}) async =>
+      (await pushableDrafts(operationId: operationId)).length;
 
   /// Includes records waiting for a server worker after their batch was accepted.
   Future<int> activeSyncCount() async {
