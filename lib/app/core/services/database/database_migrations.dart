@@ -21,7 +21,18 @@ class DatabaseMigrations {
     _createCropsTable(batch);
     _createCertificationV2Tables(batch);
     _createStockTraceabilityTables(batch);
+    _createUploadLease(batch);
     await batch.commit(noResult: true);
+  }
+
+  static void _createUploadLease(Batch batch) {
+    batch.execute('''
+      CREATE TABLE IF NOT EXISTS ${DbConstants.uploadLease} (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        owner TEXT NOT NULL,
+        expires_at INTEGER NOT NULL
+      )
+    ''');
   }
 
   static void _createSyncMetadataTable(Batch batch) {
@@ -552,6 +563,11 @@ class DatabaseMigrations {
     }
     if (oldVersion == 13) {
       await _migrateV13ToV14(db);
+    }
+    if (oldVersion < 16 && newVersion >= 16) {
+      final batch = db.batch();
+      _createUploadLease(batch);
+      await batch.commit(noResult: true);
     }
     if (oldVersion < 15) {
       final columns = await db.rawQuery(

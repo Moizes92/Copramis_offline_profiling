@@ -61,6 +61,7 @@ class _DashboardHomePageState extends ConsumerState<DashboardHomePage> {
 
   Future<void> _openInitialSheet() async {
     await _controller.restoreOperation();
+    certificationPushRequested.value++;
     final state = _controller.state;
     if (!mounted || state.isReady || _initialOperationSheetShown) return;
     _initialOperationSheetShown = true;

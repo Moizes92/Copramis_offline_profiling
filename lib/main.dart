@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'app/core/views/widgets/automatic_push_observer.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -61,13 +62,15 @@ class _CopramIsProfilingAppState extends ConsumerState<CopramIsProfilingApp> {
   @override
   Widget build(BuildContext context) {
     return AppLifecycleObserver(
-      child: MaterialApp.router(
-        title: 'COPRAMIS Profiling Tool',
-        debugShowCheckedModeBanner: false,
-        theme: AppTheme.lightTheme,
-        routerConfig: _router,
-        builder: (context, child) =>
-            DeviceSecurityGate(child: child ?? const SizedBox.shrink()),
+      child: AutomaticPushObserver(
+        child: MaterialApp.router(
+          title: 'COPRAMIS Profiling Tool',
+          debugShowCheckedModeBanner: false,
+          theme: AppTheme.lightTheme,
+          routerConfig: _router,
+          builder: (context, child) =>
+              DeviceSecurityGate(child: child ?? const SizedBox.shrink()),
+        ),
       ),
     );
   }

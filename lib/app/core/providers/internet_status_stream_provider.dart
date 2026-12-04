@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:copramis_tool/app/core/providers/app_lifecycle_provider.dart';
@@ -21,28 +21,31 @@ final _lastInternetStatusProvider =
     );
 
 /// Stream provider for internet status that is lifecycle-aware
-final internetStatusStreamProvider = StreamProvider<InternetStatus>((
-  ref,
-) async* {
+final internetStatusStreamProvider = StreamProvider<InternetStatus>((ref) {
   final lifecycleState = ref.watch(appLifecycleProvider);
 
   if (lifecycleState != AppLifecycleState.resumed) {
     final previousStatus = ref.read(_lastInternetStatusProvider);
 
     if (previousStatus == InternetStatus.connected) {
-      yield InternetStatus.pausedAfterConnected;
+      return Stream.value(InternetStatus.pausedAfterConnected);
     } else if (previousStatus == InternetStatus.disconnected) {
-      yield InternetStatus.pausedAfterDisconnected;
+      return Stream.value(InternetStatus.pausedAfterDisconnected);
     }
 
-    return;
+    return const Stream.empty();
   }
 
-  await for (final status
-      in ref.watch(internetConnectionCheckerProvider).onStatusChange) {
-    ref.read(_lastInternetStatusProvider.notifier).setStatus(status);
-    yield status;
-  }
+  // Return the mapped subscription directly so lifecycle changes cancel the
+  // checker immediately, even if its last status has not changed.
+  return ref.watch(internetConnectionCheckerProvider).onStatusChange.map((
+    status,
+  ) {
+    if (ref.mounted) {
+      ref.read(_lastInternetStatusProvider.notifier).setStatus(status);
+    }
+    return status;
+  });
 });
 
 /// Boolean provider for simple connectivity checks

@@ -108,11 +108,15 @@ class DatabaseService {
   Future<Database> _openConfiguredDatabase(String databasePath) {
     return openDatabase(
       databasePath,
+      // A headless WorkManager engine must own its own native connection;
+      // closing it must never close the foreground engine's database handle.
+      singleInstance: false,
       version: DbConstants.dbVersion,
       onCreate: DatabaseMigrations.onCreate,
       onUpgrade: DatabaseMigrations.onUpgrade,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
+        await db.execute('PRAGMA busy_timeout = 5000');
       },
     );
   }

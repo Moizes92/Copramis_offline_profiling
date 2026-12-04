@@ -12,6 +12,7 @@ import 'package:copramis_tool/app/features/dashboard/views/widgets/certification
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:copramis_tool/app/core/services/sync/upload_lease.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -454,6 +455,146 @@ void main() {
       );
     },
   );
+
+  test(
+    'automatic push uploads ready records only for the selected operation',
+    () async {
+      await draft('ready');
+      await draft('retry', status: 'RETRY');
+      await draft('unfinished', status: 'DRAFT');
+      await draft('correction', status: 'NEEDS_CORRECTION');
+      await draft('other', operation: 'op-2');
+      server.onPost = (body) async => _response(body, ['APPLIED', 'APPLIED']);
+      await queue().pushReadyDrafts(operationId: 'op-1', automatic: true);
+      expect(server.posts.single['items'], hasLength(2));
+      expect((await record('ready'))['status'], 'APPLIED');
+      expect((await record('retry'))['status'], 'APPLIED');
+      expect((await record('unfinished'))['status'], 'DRAFT');
+      expect((await record('correction'))['status'], 'NEEDS_CORRECTION');
+      expect((await record('other'))['status'], 'READY_TO_SYNC');
+    },
+  );
+
+  test(
+    'automatic recovery preserves uncertain request; blocked retry stays manual',
+    () async {
+      await draft('one');
+      server.onPost = (_) async => throw const SocketException('reply lost');
+      await queue().pushReadyDrafts(operationId: 'op-1', automatic: true);
+      final original = jsonEncode(server.posts.single);
+      server.onPost = (_) async =>
+          throw const CertificationV2UploadException(403, '{}');
+      await queue().pushReadyDrafts(operationId: 'op-1', automatic: true);
+      expect(jsonEncode(server.posts.last), original);
+      expect((await record('one'))['status'], 'UPLOAD_BLOCKED');
+      await queue().pushReadyDrafts(operationId: 'op-1', automatic: true);
+      expect(server.posts, hasLength(2));
+      server.onPost = (body) async => _response(body, ['APPLIED']);
+      await queue().pushReadyDrafts(operationId: 'op-1');
+      expect(server.posts, hasLength(3));
+      expect(jsonEncode(server.posts.last), original);
+    },
+  );
+
+  test('a changed account context prevents POST and response writes', () async {
+    await draft('one');
+    var valid = true;
+    server.onPost = (body) async {
+      valid = false;
+      return _response(body, ['APPLIED']);
+    };
+    final guarded = CertificationV2UploadQueue(
+      local: local,
+      upload: server,
+      validateContext: () async {
+        if (!valid) throw StateError('account changed');
+      },
+    );
+    await expectLater(
+      guarded.pushReadyDrafts(operationId: 'op-1', automatic: true),
+      throwsStateError,
+    );
+    expect((await record('one'))['status'], 'AWAITING_CONFIRMATION');
+    await expectLater(
+      guarded.pushReadyDrafts(operationId: 'op-1', automatic: true),
+      throwsStateError,
+    );
+    expect(server.posts, hasLength(1));
+  });
+
+  test(
+    'independent database connections cannot own the upload lease together',
+    () async {
+      final second = DatabaseService.forTesting(
+        databaseDirectory: directory.path,
+      );
+      await second.activateWorkspace(List.filled(64, 'a').join());
+      try {
+        final firstDb = await database.database;
+        final secondDb = await second.database;
+        final entered = Completer<void>();
+        final release = Completer<void>();
+        final first = UploadLease(firstDb).run((check) async {
+          entered.complete();
+          await release.future;
+          await check();
+        });
+        await entered.future;
+        await expectLater(
+          UploadLease(secondDb).run((_) async {}),
+          throwsA(isA<UploadBusyException>()),
+        );
+        release.complete();
+        await first;
+        await UploadLease(secondDb).run((check) => check());
+        // Closing the worker connection must not close the foreground handle.
+        await second.close();
+        expect(await firstDb.rawQuery('SELECT 1'), isNotEmpty);
+      } finally {
+        await second.deactivateWorkspace();
+      }
+    },
+  );
+
+  test('expired lease is recoverable and fences the previous owner', () async {
+    final db = await database.database;
+    await UploadLease(db).run((oldCheck) async {
+      await db.update(DbConstants.uploadLease, {'expires_at': 0});
+      await UploadLease(db).run((newCheck) async {
+        await expectLater(oldCheck(), throwsA(isA<UploadBusyException>()));
+        await newCheck();
+      });
+    });
+  });
+
+  test(
+    'automatic status refresh adopts backend result without resubmitting',
+    () async {
+      await draft('one');
+      server.onPost = (body) async =>
+          _response(body, ['PENDING'], batch: 'RECEIVED');
+      await queue(
+        polls: 0,
+      ).pushReadyDrafts(operationId: 'op-1', automatic: true);
+      expect((await record('one'))['status'], 'PENDING');
+      await database.close();
+      server.onGet = (_) async => _response(server.posts.single, ['APPLIED']);
+      await queue(
+        polls: 0,
+      ).pushReadyDrafts(operationId: 'op-1', automatic: true);
+      expect(server.posts, hasLength(1));
+      expect((await record('one'))['status'], 'APPLIED');
+    },
+  );
+
+  test('v15 upgrade adds upload coordination without losing drafts', () async {
+    final db = await database.database;
+    await draft('one');
+    await db.execute('DROP TABLE ${DbConstants.uploadLease}');
+    await DatabaseMigrations.onUpgrade(db, 15, 16);
+    await UploadLease(db).run((check) => check());
+    expect((await record('one'))['status'], 'READY_TO_SYNC');
+  });
 
   testWidgets(
     'badges reflect server statuses and distinguish local upload issues',
