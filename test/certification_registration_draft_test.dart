@@ -1,7 +1,7 @@
 import 'package:copramis_tool/app/features/certification_offline_v2/models/offline_operation.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/repositories/certification_v2_local_repository.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/views/pages/certification_registration_setup_page.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 

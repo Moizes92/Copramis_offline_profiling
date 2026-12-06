@@ -7,7 +7,7 @@ import 'package:copramis_tool/app/features/certification_offline_v2/views/widget
 import 'package:copramis_tool/app/features/certification_offline_v2/views/widgets/registration_stepper/reference_option.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/views/widgets/registration_stepper/step_layout.dart';
 import 'package:copramis_tool/app/shared/widgets/forms/farmer_photo_capture_field.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class RegistrationOperationDetailsStep extends StatelessWidget {
   const RegistrationOperationDetailsStep({
@@ -92,8 +92,8 @@ class RegistrationOperationDetailsStep extends StatelessWidget {
           RegistrationField(
             'details.photo',
             child: FarmerPhotoCaptureField(
-              labelText: 'Producer photo',
-              required: true,
+              labelText: 'Producer photo / Picha ya mkulima',
+              required: false,
               initialFile: producerPhoto,
               onFileChanged: onProducerPhotoChanged,
             ),

@@ -32,7 +32,7 @@ import '../widgets/registration_stepper/registration_issue.dart';
 import '../widgets/registration_stepper/registration_issues_sheet.dart';
 import 'package:copramis_tool/app/shared/state/stepper_state.dart';
 import 'package:copramis_tool/app/shared/widgets/navigation/horizontal_stepper_widget.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Coordinates the registration stepper; individual steps live in focused widgets.
@@ -936,9 +936,7 @@ class _CertificationRegistrationSetupPageState
       }
       check(validateFileSize(farm.surveyDocument?.fileSize));
       check(
-        farm.farmPhoto == null
-            ? 'Add a farm photo.'
-            : validateFileSize(farm.farmPhoto!.fileSize),
+        validateFileSize(farm.farmPhoto?.fileSize),
       );
     }
     for (var index = 0; index < _warehouses.length; index++) {
@@ -970,9 +968,6 @@ class _CertificationRegistrationSetupPageState
       if (!const ['PRIVATE', 'GOVERNMENT'].contains(warehouse.ownershipType)) {
         check('Select the warehouse ownership.');
       }
-    }
-    if (_isProducer && _producerPhoto == null) {
-      add(3, 'details.photo', 'Add a producer photo.');
     }
     if (_producerPhoto != null) {
       add(3, 'details.photo', validateFileSize(_producerPhoto!.fileSize));

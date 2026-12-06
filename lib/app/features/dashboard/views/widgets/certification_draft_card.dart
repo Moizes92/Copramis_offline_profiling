@@ -2,7 +2,7 @@ import 'package:copramis_tool/app/core/themes/app_theme.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/models/certification_draft_action.dart';
 import 'package:copramis_tool/app/features/dashboard/views/widgets/certification_draft_status_badge.dart';
 import 'package:copramis_tool/app/features/stock_traceability/views/widgets/stock_context_menu.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class CertificationDraftCard extends StatelessWidget {
   const CertificationDraftCard({

@@ -12,7 +12,7 @@ import 'package:copramis_tool/app/shared/widgets/forms/farmer_photo_capture_fiel
 import 'package:copramis_tool/app/shared/widgets/forms/multi_select_dropdown_field.dart';
 import 'package:copramis_tool/app/shared/widgets/forms/standard_dropdown_menu.dart';
 import 'package:copramis_tool/app/features/grower_registration/views/widgets/farm_boundary_card.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const _png =

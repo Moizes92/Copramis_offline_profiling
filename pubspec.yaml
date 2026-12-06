@@ -87,6 +87,7 @@ dependencies:
   uuid: ^4.3.3
   crypto: ^3.0.6
 
+  material_ui: any
 dev_dependencies:
   flutter_test:
     sdk: flutter

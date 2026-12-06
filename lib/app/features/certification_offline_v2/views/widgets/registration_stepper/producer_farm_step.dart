@@ -16,7 +16,7 @@ import 'package:copramis_tool/app/shared/widgets/forms/farmer_photo_capture_fiel
 import 'package:copramis_tool/app/shared/widgets/forms/multi_select_dropdown_field.dart';
 import 'package:copramis_tool/app/shared/widgets/forms/standard_dropdown_menu.dart';
 import 'package:copramis_tool/app/shared/widgets/modals/modal_sheet.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Captures one or more farms using the v2 `ProducerPatch.farms` contract.
 class ProducerFarmStep extends StatefulWidget {
@@ -213,9 +213,7 @@ class _ProducerFarmStepState
     }
     check(
       'site.photo',
-      _farmPhoto == null
-          ? 'Add a farm photo.'
-          : validateFileSize(_farmPhoto!.fileSize),
+      validateFileSize(_farmPhoto?.fileSize),
     );
     return issues;
   }
@@ -489,8 +487,8 @@ class _ProducerFarmStepState
             'site.photo',
             child: FarmerPhotoCaptureField(
               key: ValueKey('farm-photo-$_photoFieldVersion'),
-              labelText: 'Farm photo',
-              required: true,
+              labelText: 'Farm photo / Picha ya shamba',
+              required: false,
               initialFile: _farmPhoto,
               onFileChanged: (photo) => _updateEditor(() => _farmPhoto = photo),
             ),

@@ -14,7 +14,7 @@ import 'package:copramis_tool/app/features/dashboard/views/widgets/dashboard_fab
 import 'package:copramis_tool/app/features/dashboard/views/widgets/dashboard_operation_selector.dart';
 import 'package:copramis_tool/app/features/dashboard/views/widgets/dashboard_shell.dart';
 import 'package:copramis_tool/app/features/dashboard/views/widgets/dashboard_sync_section.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
