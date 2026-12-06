@@ -1,0 +1,5 @@
+# Exclude bundled GeoRoots web assets from GitHub language statistics.
+assets/georoot/** linguist-vendored=true
+
+# Exclude generated Android build output from GitHub language statistics.
+android/build/** linguist-generated=true
