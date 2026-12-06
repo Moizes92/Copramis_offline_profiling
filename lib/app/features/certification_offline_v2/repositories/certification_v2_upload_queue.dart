@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
+import 'package:sqflite/sqflite.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/models/certification_draft_action.dart';
 
 import 'package:copramis_tool/app/features/certification_offline_v2/repositories/certification_v2_local_repository.dart';
@@ -215,6 +217,10 @@ class CertificationV2UploadQueue {
                 'the same upload reference. $detail',
           );
         }
+      } on DatabaseException {
+        rethrow;
+      } on FileSystemException {
+        rethrow;
       } catch (error) {
         failed += count;
         await _setRequestStatus(
@@ -228,7 +234,7 @@ class CertificationV2UploadQueue {
 
     // Recover only this operation's uncertain requests. Background checks never
     // replay POSTs; accepted batches are always checked by their server ID.
-    for (final saved in await _local.pendingUploads()) {
+    for (final saved in await _local.pendingUploads(operationId: operationId)) {
       final requestItems =
           (_saved(saved)['_request'] as Map?)?['items'] as List? ?? const [];
       if (saved['operation_id'] == operationId &&
@@ -408,6 +414,11 @@ class CertificationV2UploadQueue {
     if (batchId == null || batchId.isEmpty) {
       throw const FormatException('Upload response did not include a batch ID');
     }
+    await _local.recordUploadReceipt(
+      clientBatchId: saved['client_batch_id'] as String,
+      batchId: batchId,
+      status: 'RECEIVED',
+    );
     await _storeResponse(saved, response);
     final accepted = {...saved, 'batch_id': batchId};
     await _poll(accepted, response);

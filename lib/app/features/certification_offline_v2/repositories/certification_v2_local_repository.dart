@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'certification_payload_store.dart';
 
 import 'package:copramis_tool/app/core/services/database/database_constants.dart';
 import 'package:copramis_tool/app/core/services/database/database_service.dart';
@@ -13,10 +14,12 @@ class CertificationV2LocalRepository {
     : _database = database ?? DatabaseService();
 
   final DatabaseService _database;
+  final _payloads = CertificationPayloadStore();
 
   Future<void> saveOperations(List<OfflineOperation> operations) async {
     final database = await _database.database;
-    final existing = await database.query(
+    final existing = await _payloads.query(
+      database,
       DbConstants.certificationV2Operations,
       columns: ['id', 'raw_json'],
     );
@@ -58,7 +61,8 @@ class CertificationV2LocalRepository {
 
   Future<List<OfflineOperation>> loadOperations() async {
     final database = await _database.database;
-    final rows = await database.query(
+    final rows = await _payloads.query(
+      database,
       DbConstants.certificationV2Operations,
       orderBy: 'name COLLATE NOCASE',
     );
@@ -80,13 +84,14 @@ class CertificationV2LocalRepository {
     await database.insert(DbConstants.certificationV2ReferenceData, {
       'operation_id': operationId,
       'kind': kind,
-      'payload_json': jsonEncode(payload),
+      'payload_json': await _payloads.encode(database, jsonEncode(payload)),
     }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   Future<bool> isOperationReady(String operationId) async {
     final database = await _database.database;
-    final operations = await database.query(
+    final operations = await _payloads.query(
+      database,
       DbConstants.certificationV2Operations,
       columns: ['registration_type'],
       where: 'id = ?',
@@ -94,7 +99,8 @@ class CertificationV2LocalRepository {
       limit: 1,
     );
     if (operations.isEmpty) return false;
-    final rows = await database.query(
+    final rows = await _payloads.query(
+      database,
       DbConstants.certificationV2ReferenceData,
       columns: ['kind'],
       where: 'operation_id = ?',
@@ -119,7 +125,8 @@ class CertificationV2LocalRepository {
     required String kind,
   }) async {
     final database = await _database.database;
-    final rows = await database.query(
+    final rows = await _payloads.query(
+      database,
       DbConstants.certificationV2ReferenceData,
       columns: ['payload_json'],
       where: 'operation_id = ? AND kind = ?',
@@ -197,7 +204,7 @@ class CertificationV2LocalRepository {
       'client_item_id': draftId,
       'operation_id': operationId,
       'registration_type': registrationType,
-      'payload_json': jsonEncode(payload),
+      'payload_json': await _payloads.encode(database, jsonEncode(payload)),
       'status': status,
     }, conflictAlgorithm: ConflictAlgorithm.replace);
     return draftId;
@@ -209,7 +216,8 @@ class CertificationV2LocalRepository {
     required String operationId,
   }) async {
     final database = await _database.database;
-    final rows = await database.query(
+    final rows = await _payloads.query(
+      database,
       DbConstants.certificationV2Drafts,
       where: 'operation_id = ? AND status IN (?, ?)',
       whereArgs: [operationId, 'READY_TO_SYNC', 'RETRY'],
@@ -239,8 +247,17 @@ class CertificationV2LocalRepository {
       )
       .toList();
 
-  Future<int> readyDraftCount({required String operationId}) async =>
-      (await pushableDrafts(operationId: operationId)).length;
+  Future<int> readyDraftCount({required String operationId}) async {
+    final database = await _database.database;
+    return Sqflite.firstIntValue(
+          await database.rawQuery(
+            'SELECT COUNT(*) FROM ${DbConstants.certificationV2Drafts} '
+            "WHERE operation_id = ? AND status NOT IN ('DRAFT', 'APPLIED', 'NEEDS_REVIEW')",
+            [operationId],
+          ),
+        ) ??
+        0;
+  }
 
   /// Includes records waiting for a server worker after their batch was accepted.
   Future<int> activeSyncCount() async {
@@ -293,7 +310,8 @@ class CertificationV2LocalRepository {
   /// registrations and must be shown from the active account workspace.
   Future<List<Map<String, dynamic>>> loadDrafts({String? operationId}) async {
     final database = await _database.database;
-    final rows = await database.query(
+    final rows = await _payloads.query(
+      database,
       DbConstants.certificationV2Drafts,
       where: operationId == null ? null : 'operation_id = ?',
       whereArgs: operationId == null ? null : [operationId],
@@ -335,7 +353,8 @@ class CertificationV2LocalRepository {
     Map<String, dynamic>? response,
   }) async {
     final database = await _database.database;
-    final existing = await database.query(
+    final existing = await _payloads.query(
+      database,
       DbConstants.certificationV2Uploads,
       where: 'client_batch_id = ?',
       whereArgs: [clientBatchId],
@@ -357,7 +376,7 @@ class CertificationV2LocalRepository {
       'operation_id': operationId,
       'batch_id': batchId,
       'status': status,
-      'response_json': jsonEncode(saved),
+      'response_json': await _payloads.encode(database, jsonEncode(saved)),
       'updated_at': DateTime.now().toUtc().toIso8601String(),
     }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
@@ -369,15 +388,16 @@ class CertificationV2LocalRepository {
     required String registrationType,
   }) async {
     final database = await _database.database;
+    final storedRequest = await _payloads.encode(
+      database,
+      jsonEncode({'_request': body, '_registrationType': registrationType}),
+    );
     await database.transaction((txn) async {
       await txn.insert(DbConstants.certificationV2Uploads, {
         'client_batch_id': body['clientBatchId'],
         'operation_id': body['operationId'],
         'status': 'UNCONFIRMED',
-        'response_json': jsonEncode({
-          '_request': body,
-          '_registrationType': registrationType,
-        }),
+        'response_json': storedRequest,
         'updated_at': DateTime.now().toUtc().toIso8601String(),
       });
       for (final item in body['items'] as List) {
@@ -436,13 +456,17 @@ class CertificationV2LocalRepository {
     );
   }
 
-  Future<List<Map<String, dynamic>>> pendingUploads() async {
+  Future<List<Map<String, dynamic>>> pendingUploads({
+    String? operationId,
+  }) async {
     final database = await _database.database;
-    return database.query(
+    return _payloads.query(
+      database,
       DbConstants.certificationV2Uploads,
       // Review and system-failure outcomes may later change on the server.
-      where: 'status IN (?, ?, ?, ?, ?, ?, ?, ?)',
-      whereArgs: const [
+      where:
+          'status IN (?, ?, ?, ?, ?, ?, ?, ?)${operationId == null ? '' : ' AND operation_id = ?'}',
+      whereArgs: [
         'UNCONFIRMED',
         'UPLOAD_BLOCKED',
         'RECEIVED',
@@ -451,7 +475,27 @@ class CertificationV2LocalRepository {
         'FAILED',
         'FAILED_HANDLED',
         'FOLLOW_UP',
+        ?operationId,
       ],
+    );
+  }
+
+  /// Persist server receipt before reading/writing attachment-bearing content.
+  Future<void> recordUploadReceipt({
+    required String clientBatchId,
+    required String batchId,
+    required String status,
+  }) async {
+    final database = await _database.database;
+    await database.update(
+      DbConstants.certificationV2Uploads,
+      {
+        'batch_id': batchId,
+        'status': status,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      },
+      where: 'client_batch_id = ?',
+      whereArgs: [clientBatchId],
     );
   }
 
@@ -462,14 +506,16 @@ class CertificationV2LocalRepository {
     required String clientItemId,
   }) async {
     final database = await _database.database;
-    final drafts = await database.query(
+    final drafts = await _payloads.query(
+      database,
       DbConstants.certificationV2Drafts,
       where: 'operation_id = ? AND client_item_id = ?',
       whereArgs: [operationId, clientItemId],
     );
     if (drafts.isEmpty) return null;
     final clientBatchId = drafts.single['client_batch_id'];
-    final uploads = await database.query(
+    final uploads = await _payloads.query(
+      database,
       DbConstants.certificationV2Uploads,
       where:
           'operation_id = ?${clientBatchId == null ? '' : ' AND client_batch_id = ?'}',
@@ -506,7 +552,8 @@ class CertificationV2LocalRepository {
 
   Future<List<Map<String, dynamic>>> rejectedDrafts(String operationId) async {
     final database = await _database.database;
-    final rows = await database.query(
+    final rows = await _payloads.query(
+      database,
       DbConstants.certificationV2Drafts,
       where: 'operation_id = ? AND status = ?',
       whereArgs: [operationId, 'REJECTED'],
