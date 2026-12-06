@@ -93,7 +93,7 @@ class RegistrationOperationDetailsStep extends StatelessWidget {
             'details.photo',
             child: FarmerPhotoCaptureField(
               labelText: 'Producer photo / Picha ya mkulima',
-              required: false,
+              required: true,
               initialFile: producerPhoto,
               onFileChanged: onProducerPhotoChanged,
             ),

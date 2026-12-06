@@ -936,7 +936,9 @@ class _CertificationRegistrationSetupPageState
       }
       check(validateFileSize(farm.surveyDocument?.fileSize));
       check(
-        validateFileSize(farm.farmPhoto?.fileSize),
+        farm.farmPhoto == null
+            ? 'Add a farm photo.'
+            : validateFileSize(farm.farmPhoto!.fileSize),
       );
     }
     for (var index = 0; index < _warehouses.length; index++) {
@@ -968,6 +970,9 @@ class _CertificationRegistrationSetupPageState
       if (!const ['PRIVATE', 'GOVERNMENT'].contains(warehouse.ownershipType)) {
         check('Select the warehouse ownership.');
       }
+    }
+    if (_isProducer && _producerPhoto == null) {
+      add(3, 'details.photo', 'Add a producer photo.');
     }
     if (_producerPhoto != null) {
       add(3, 'details.photo', validateFileSize(_producerPhoto!.fileSize));

@@ -213,7 +213,9 @@ class _ProducerFarmStepState
     }
     check(
       'site.photo',
-      validateFileSize(_farmPhoto?.fileSize),
+      _farmPhoto == null
+          ? 'Add a farm photo.'
+          : validateFileSize(_farmPhoto!.fileSize),
     );
     return issues;
   }
@@ -488,7 +490,7 @@ class _ProducerFarmStepState
             child: FarmerPhotoCaptureField(
               key: ValueKey('farm-photo-$_photoFieldVersion'),
               labelText: 'Farm photo / Picha ya shamba',
-              required: false,
+              required: true,
               initialFile: _farmPhoto,
               onFileChanged: (photo) => _updateEditor(() => _farmPhoto = photo),
             ),
