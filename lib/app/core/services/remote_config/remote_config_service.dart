@@ -1,3 +1,4 @@
+import 'package:copramis_tool/app/core/config/environment_config.dart';
 import 'package:copramis_tool/app/core/services/remote_config/app_update_config.dart';
 import 'package:copramis_tool/app/core/services/third_party/firebase_service.dart';
 import 'package:firebase_remote_config/firebase_remote_config.dart';
@@ -27,6 +28,13 @@ class ProfilingRemoteConfigService {
   static bool _configured = false;
 
   static Future<AppUpdateConfig> getAppUpdateConfig() async {
+    if (!EnvironmentConfig.isLive) {
+      debugPrint(
+        '[RemoteConfig] Skipping update and maintenance checks for DEMO',
+      );
+      return _fallback();
+    }
+
     final info = await PackageInfo.fromPlatform();
     final currentBuild = int.tryParse(info.buildNumber) ?? 0;
     debugPrint(
