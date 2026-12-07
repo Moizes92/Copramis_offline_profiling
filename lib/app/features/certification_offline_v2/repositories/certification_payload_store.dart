@@ -6,6 +6,7 @@ import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 import 'package:uuid/uuid.dart';
+import 'package:copramis_tool/app/core/services/database/database_constants.dart';
 
 /// Keeps attachment-bearing JSON outside Android's CursorWindow. Old inline
 /// values are recovered in bounded byte chunks, never by selecting the row.
@@ -13,6 +14,47 @@ class CertificationPayloadStore {
   static const chunkBytes = 64 * 1024;
   static const _marker = '__copramis_payload_v1';
   static const _columns = {'payload_json', 'response_json', 'raw_json'};
+  // Keep projections explicit. An empty list passed to sqflite.query silently
+  // becomes SELECT *, which would load legacy attachment JSON into a cursor.
+  static const _tableColumns = <String, List<String>>{
+    DbConstants.certificationV2Operations: [
+      'id',
+      'code',
+      'name',
+      'registration_type',
+      'operation_type',
+      'ward_ids_json',
+      'raw_json',
+      'updated_at',
+    ],
+    DbConstants.certificationV2ReferenceData: [
+      'id',
+      'operation_id',
+      'kind',
+      'payload_json',
+    ],
+    DbConstants.certificationV2Drafts: [
+      'id',
+      'client_item_id',
+      'operation_id',
+      'registration_type',
+      'payload_json',
+      'status',
+      'client_batch_id',
+      'error_detail',
+      'created_at',
+      'updated_at',
+    ],
+    DbConstants.certificationV2Uploads: [
+      'id',
+      'client_batch_id',
+      'operation_id',
+      'batch_id',
+      'status',
+      'response_json',
+      'updated_at',
+    ],
+  };
 
   Directory directory(Database db) => Directory('${db.path}.payloads');
 
@@ -88,28 +130,31 @@ class CertificationPayloadStore {
     String? orderBy,
     int? limit,
   }) {
-    if (columns != null && !columns.any(_columns.contains)) {
-      return db.query(
-        table,
-        columns: columns,
-        where: where,
-        whereArgs: whereArgs,
-        orderBy: orderBy,
-        limit: limit,
+    final names = _tableColumns[table];
+    if (names == null) {
+      throw ArgumentError.value(table, 'table', 'Unsupported payload table');
+    }
+    final requested = List<String>.of(columns ?? names);
+    if (requested.isEmpty || requested.any((name) => !names.contains(name))) {
+      throw ArgumentError.value(
+        columns,
+        'columns',
+        'Expected known, nonempty columns',
       );
     }
+    final large = requested.where(_columns.contains).toList();
+    final metadata = requested
+        .where((name) => !_columns.contains(name))
+        .toSet();
+    if (large.isNotEmpty) metadata.add('id');
+    final sql =
+        'SELECT ${metadata.join(', ')} FROM $table'
+        '${where == null ? '' : ' WHERE $where'}'
+        '${orderBy == null ? '' : ' ORDER BY $orderBy'}'
+        '${limit == null ? '' : ' LIMIT $limit'}';
+    if (large.isEmpty) return db.rawQuery(sql, whereArgs);
     return db.transaction((txn) async {
-      final schema = await txn.rawQuery('PRAGMA table_info($table)');
-      final names = schema.map((column) => column['name'] as String).toList();
-      final large = names.where(_columns.contains).toList();
-      final rows = await txn.query(
-        table,
-        columns: names.where((name) => !large.contains(name)).toList(),
-        where: where,
-        whereArgs: whereArgs,
-        orderBy: orderBy,
-        limit: limit,
-      );
+      final rows = await txn.rawQuery(sql, whereArgs);
       final result = <Map<String, dynamic>>[];
       for (final row in rows) {
         final restored = Map<String, dynamic>.from(row);
@@ -150,7 +195,7 @@ class CertificationPayloadStore {
           }
           restored[column] = value;
         }
-        result.add(restored);
+        result.add({for (final name in requested) name: restored[name]});
       }
       return result;
     });

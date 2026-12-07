@@ -73,6 +73,97 @@ void main() {
         }),
       });
 
+  test('invalid projections fail before executing any SQL', () {
+    final recorded = _RecordedDatabase(db);
+    for (final columns in <List<String>>[
+      [],
+      ['*'],
+      ['unknown_column'],
+    ]) {
+      expect(
+        () => store.query(
+          recorded,
+          DbConstants.certificationV2Uploads,
+          columns: columns,
+        ),
+        throwsArgumentError,
+      );
+    }
+    expect(() => store.query(recorded, 'unknown_table'), throwsArgumentError);
+    expect(recorded.statements, isEmpty);
+  });
+
+  for (final specificBatch in [false, true]) {
+    test(
+      'legacy upload SQL stays bounded for ${specificBatch ? 'batch lookup' : 'pending uploads'}',
+      () async {
+        await inlineUpload();
+        if (!specificBatch) {
+          for (var index = 1; index < 3; index++) {
+            await db.insert(DbConstants.certificationV2Uploads, {
+              'client_batch_id': 'other-$index',
+              'operation_id': 'op',
+              'status': 'UNCONFIRMED',
+              'response_json': jsonEncode({'_request': body()}),
+            });
+          }
+        }
+        final recorded = _RecordedDatabase(db);
+        final rows = await store.query(
+          recorded,
+          DbConstants.certificationV2Uploads,
+          where: specificBatch
+              ? 'operation_id = ? AND client_batch_id = ?'
+              : 'status IN (?)',
+          whereArgs: specificBatch ? ['op', 'original-batch'] : ['UNCONFIRMED'],
+          orderBy: specificBatch ? 'id DESC' : null,
+        );
+        expect(rows, hasLength(specificBatch ? 1 : 3));
+        for (final row in rows) {
+          expect(
+            jsonDecode(row['response_json'] as String)['_request'],
+            body(),
+          );
+        }
+        expect(recorded.statements, isNotEmpty);
+        for (final sql in recorded.statements) {
+          expect(sql, isNot(matches(r'SELECT\s+\*')));
+          expect(sql, isNot(contains('PRAGMA')));
+          expect(sql, isNot(matches(r'SELECT\s+response_json\b')));
+        }
+        expect(
+          recorded.statements.any(
+            (sql) => sql.contains('substr(CAST(response_json AS BLOB), ?, ?)'),
+          ),
+          isTrue,
+        );
+      },
+    );
+  }
+
+  test(
+    'payload-only and metadata-only projections return requested columns',
+    () async {
+      await inlineUpload();
+      final payload = await store.query(
+        db,
+        DbConstants.certificationV2Uploads,
+        columns: ['response_json'],
+      );
+      expect(payload.single.keys, ['response_json']);
+      expect(
+        jsonDecode(payload.single['response_json'] as String)['_request'],
+        body(),
+      );
+      final metadata = await store.query(
+        db,
+        DbConstants.certificationV2Uploads,
+        columns: ['status'],
+      );
+      expect(metadata.single, {'status': 'UNCONFIRMED'});
+    },
+  );
+
   test(
     'new large drafts use small database references and preserve every field',
     () async {
@@ -423,6 +514,60 @@ void main() {
       },
     );
   }
+}
+
+// Exercise the production reader against real SQLite while recording every
+// read. A wildcard or whole-payload query must fail this regression test even
+// though desktop SQLite itself does not enforce Android's CursorWindow limit.
+class _RecordedDatabase implements Database {
+  _RecordedDatabase(this.inner);
+  final Database inner;
+  final statements = <String>[];
+  @override
+  String get path => inner.path;
+  @override
+  Future<T> transaction<T>(
+    Future<T> Function(Transaction txn) action, {
+    bool? exclusive,
+  }) => inner.transaction(
+    (txn) => action(_RecordedTransaction(txn, statements)),
+    exclusive: exclusive,
+  );
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      throw UnsupportedError('${invocation.memberName}');
+}
+
+class _RecordedTransaction implements Transaction {
+  _RecordedTransaction(this.inner, this.statements);
+  final Transaction inner;
+  final List<String> statements;
+  @override
+  Future<List<Map<String, Object?>>> rawQuery(
+    String sql, [
+    List<Object?>? arguments,
+  ]) {
+    statements.add(sql);
+    return inner.rawQuery(sql, arguments);
+  }
+
+  @override
+  Future<int> update(
+    String table,
+    Map<String, Object?> values, {
+    String? where,
+    List<Object?>? whereArgs,
+    ConflictAlgorithm? conflictAlgorithm,
+  }) => inner.update(
+    table,
+    values,
+    where: where,
+    whereArgs: whereArgs,
+    conflictAlgorithm: conflictAlgorithm,
+  );
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      throw UnsupportedError('${invocation.memberName}');
 }
 
 class _Server extends CertificationV2UploadRepository {
