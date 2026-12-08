@@ -14,6 +14,7 @@ class CertificationDraftList extends StatelessWidget {
     required this.onEdit,
     this.onSyncAction,
     this.syncingDraftId,
+    this.loadError,
     super.key,
   });
   final bool isLoading;
@@ -25,10 +26,25 @@ class CertificationDraftList extends StatelessWidget {
   final ValueChanged<Map<String, dynamic>> onEdit;
   final ValueChanged<Map<String, dynamic>>? onSyncAction;
   final String? syncingDraftId;
+  final String? loadError;
 
   @override
   Widget build(BuildContext context) {
     if (isLoading) return const Center(child: CircularProgressIndicator());
+    if (loadError != null) {
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.error_outline),
+            const SizedBox(height: 12),
+            Text(loadError!, textAlign: TextAlign.center),
+            const SizedBox(height: 8),
+            TextButton(onPressed: onRefresh, child: const Text('Retry')),
+          ],
+        ),
+      );
+    }
     if (drafts.isEmpty) {
       return DashboardEmptyState(
         subjectPlural:
@@ -45,7 +61,7 @@ class CertificationDraftList extends StatelessWidget {
         message: isReady
             ? null
             : operation == null
-            ? 'Tap Sync operation to choose an assigned operation. If none are available, ask your administrator to check your operation assignments in backoffice.'
+            ? 'Select an operation to view saved applications.'
             : 'Tap Pull Data to download reference data for this operation before starting registrations.',
       );
     }

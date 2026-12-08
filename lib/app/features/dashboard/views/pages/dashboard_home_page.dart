@@ -62,7 +62,12 @@ class _DashboardHomePageState extends ConsumerState<DashboardHomePage> {
   Future<void> _openInitialSheet() async {
     await _controller.restoreOperation();
     final state = _controller.state;
-    if (!mounted || state.isReady || _initialOperationSheetShown) return;
+    if (!mounted ||
+        state.loadError != null ||
+        state.isReady ||
+        _initialOperationSheetShown) {
+      return;
+    }
     _initialOperationSheetShown = true;
     await _showOperationSync();
   }
@@ -232,10 +237,11 @@ class _DashboardHomePageState extends ConsumerState<DashboardHomePage> {
       loadingDrafts: state.isLoadingDrafts,
       switchingOperation: state.isSwitching,
       drafts: state.drafts,
+      loadError: state.loadError,
       onShowOperationSync: _showOperationSync,
       onPullCertificationData: _pullOperation,
       onOpenRegistration: _openRegistration,
-      onRefreshDrafts: _controller.loadDrafts,
+      onRefreshDrafts: _controller.restoreOperation,
       onViewDraft: _viewDraft,
       onEditDraft: _continueDraft,
       onDraftSyncAction: _runDraftSyncAction,

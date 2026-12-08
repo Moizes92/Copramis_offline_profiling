@@ -153,7 +153,7 @@ class SecureStorageService {
       iOptions: _iosOptions,
     );
   }
-
+    // this is used to get the active local user id and workspace id for offline access
   Future<String?> getActiveLocalUserId() async {
     return _storage.read(
       key: _StorageKeys.activeLocalUserId,
@@ -215,7 +215,12 @@ class SecureStorageService {
   }
 
   Future<String> _selectedCertificationOperationKey() async {
-    final userId = await getUserId();
+    // API credentials may be cleared while offline access and saved records
+    // remain available. Use the same durable identity as workspace restoration.
+    final localUserId = await getActiveLocalUserId();
+    final userId = localUserId?.trim().isNotEmpty == true
+        ? localUserId!.trim()
+        : await getUserId();
     return userId == null || userId.isEmpty
         ? _StorageKeys.selectedCertificationOperationId
         : '${_StorageKeys.selectedCertificationOperationId}_$userId';

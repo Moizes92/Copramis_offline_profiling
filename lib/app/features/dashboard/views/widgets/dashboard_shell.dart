@@ -29,6 +29,7 @@ class DashboardShell extends ConsumerWidget {
     required this.onEditDraft,
     this.onDraftSyncAction,
     this.syncingDraftId,
+    this.loadError,
     super.key,
   });
 
@@ -46,6 +47,7 @@ class DashboardShell extends ConsumerWidget {
   final ValueChanged<Map<String, dynamic>> onEditDraft;
   final ValueChanged<Map<String, dynamic>>? onDraftSyncAction;
   final String? syncingDraftId;
+  final String? loadError;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -70,7 +72,7 @@ class DashboardShell extends ConsumerWidget {
               const SizedBox(height: 24),
               DashboardListHeader(
                 operation: operation,
-                loadingDrafts: loadingDrafts,
+                loadingDrafts: loadingDrafts || loadError != null,
                 draftCount: drafts.length,
               ),
               Expanded(
@@ -84,6 +86,7 @@ class DashboardShell extends ConsumerWidget {
                   onEdit: onEditDraft,
                   onSyncAction: onDraftSyncAction,
                   syncingDraftId: syncingDraftId,
+                  loadError: loadError,
                 ),
               ),
             ],

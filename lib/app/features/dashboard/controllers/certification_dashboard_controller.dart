@@ -31,7 +31,7 @@ class CertificationDashboardController extends ChangeNotifier {
       _state.copyWith(
         isSwitching: true,
         isLoadingDrafts: true,
-        drafts: const [],
+        clearLoadError: true,
       ),
     );
     try {
@@ -48,10 +48,22 @@ class CertificationDashboardController extends ChangeNotifier {
         return;
       }
       final isReady = await _sync.isOperationReady(operationId);
-      _set(_state.copyWith(operation: operation, isReady: isReady));
+      _set(
+        _state.copyWith(
+          operation: operation,
+          isReady: isReady,
+          drafts: _state.operation?.id == operation.id ? null : const [],
+        ),
+      );
       await loadDrafts();
+    } catch (_) {
+      _set(
+        _state.copyWith(
+          loadError: 'Could not load saved applications. Please try again.',
+        ),
+      );
     } finally {
-      _set(_state.copyWith(isSwitching: false));
+      _set(_state.copyWith(isSwitching: false, isLoadingDrafts: false));
     }
   }
 
@@ -61,10 +73,16 @@ class CertificationDashboardController extends ChangeNotifier {
       _set(_state.copyWith(isLoadingDrafts: false, drafts: const []));
       return;
     }
-    _set(_state.copyWith(isLoadingDrafts: true));
+    _set(_state.copyWith(isLoadingDrafts: true, clearLoadError: true));
     try {
       final drafts = await _local.loadDrafts(operationId: operationId);
       _set(_state.copyWith(drafts: drafts));
+    } catch (_) {
+      _set(
+        _state.copyWith(
+          loadError: 'Could not load saved applications. Please try again.',
+        ),
+      );
     } finally {
       _set(_state.copyWith(isLoadingDrafts: false));
     }

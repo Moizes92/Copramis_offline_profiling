@@ -7,6 +7,7 @@ class CertificationDashboardState {
     this.isSwitching = false,
     this.isLoadingDrafts = true,
     this.drafts = const [],
+    this.loadError,
   });
 
   final OfflineOperation? operation;
@@ -14,6 +15,7 @@ class CertificationDashboardState {
   final bool isSwitching;
   final bool isLoadingDrafts;
   final List<Map<String, dynamic>> drafts;
+  final String? loadError;
 
   CertificationDashboardState copyWith({
     OfflineOperation? operation,
@@ -21,12 +23,15 @@ class CertificationDashboardState {
     bool? isSwitching,
     bool? isLoadingDrafts,
     List<Map<String, dynamic>>? drafts,
+    String? loadError,
+    bool clearLoadError = false,
   }) => CertificationDashboardState(
     operation: operation ?? this.operation,
     isReady: isReady ?? this.isReady,
     isSwitching: isSwitching ?? this.isSwitching,
     isLoadingDrafts: isLoadingDrafts ?? this.isLoadingDrafts,
     drafts: drafts ?? this.drafts,
+    loadError: clearLoadError ? null : loadError ?? this.loadError,
   );
 
   CertificationDashboardState withoutOperation() =>
