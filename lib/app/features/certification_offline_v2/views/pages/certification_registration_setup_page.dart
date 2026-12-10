@@ -92,7 +92,6 @@ class _CertificationRegistrationSetupPageState
   final _identityNumber = TextEditingController();
   final _fullName = TextEditingController();
   final _profilePhone = TextEditingController();
-  final _lastName = TextEditingController();
   final _businessName = TextEditingController();
   final _tradingName = TextEditingController();
   final _tinNumber = TextEditingController();
@@ -179,7 +178,6 @@ class _CertificationRegistrationSetupPageState
     'accountLastName': _accountLastName,
     'identityNumber': _identityNumber,
     'fullName': _fullName,
-    'lastName': _lastName,
     'businessName': _businessName,
     'tradingName': _tradingName,
     'tinNumber': _tinNumber,
@@ -253,11 +251,9 @@ class _CertificationRegistrationSetupPageState
       _identityNumber.clear();
     }
     _partyType = party['partyType']?.toString() ?? 'INDIVIDUAL';
-    // The profile form deliberately uses user-facing Full name and Business
-    // name labels. They map directly to the party contract; never split a
-    // legal name into synthetic first/last-name values here.
+    // Individuals enter one full name, used for both backend name fields.
+    // Company legal and trading names are restored independently.
     _fullName.text = party['legalName']?.toString() ?? '';
-    _lastName.text = party['tradingName']?.toString() ?? '';
     _businessName.text = party['legalName']?.toString() ?? '';
     _tradingName.text = party['tradingName']?.toString() ?? '';
     _tinNumber.text = party['tinNumber']?.toString() ?? '';
@@ -802,7 +798,6 @@ class _CertificationRegistrationSetupPageState
           'profile.firstName',
           validateName(_fullName.text, label: 'Full name'),
         );
-        add(1, 'profile.lastName', validateBusinessName(_lastName.text));
         add(
           1,
           'profile.ninNumber',
@@ -1164,7 +1159,7 @@ class _CertificationRegistrationSetupPageState
         : _fullName.text.trim(),
     'tradingName': _partyType == 'COMPANY'
         ? _tradingName.text.trim()
-        : _lastName.text.trim(),
+        : _fullName.text.trim(),
     if (_partyType == 'COMPANY')
       'businessRegistrationNumber': _brelaNumber.text.trim(),
     if (_profileEmail.text.trim().isNotEmpty)
@@ -1390,7 +1385,6 @@ class _CertificationRegistrationSetupPageState
     identityNumber: _identityNumber,
     partyType: _partyType,
     firstName: _fullName,
-    lastName: _lastName,
     businessName: _businessName,
     tradingName: _tradingName,
     tinNumber: _tinNumber,

@@ -22,7 +22,6 @@ class RegistrationProfileStep extends StatelessWidget {
     required this.identityNumber,
     required this.partyType,
     required this.firstName,
-    required this.lastName,
     required this.businessName,
     required this.tradingName,
     required this.tinNumber,
@@ -56,7 +55,6 @@ class RegistrationProfileStep extends StatelessWidget {
   final TextEditingController identityNumber;
   final String partyType;
   final TextEditingController firstName;
-  final TextEditingController lastName;
   final TextEditingController businessName;
   final TextEditingController tradingName;
   final TextEditingController tinNumber;
@@ -214,14 +212,6 @@ class RegistrationProfileStep extends StatelessWidget {
             child: CustomTextField(
               controller: firstName,
               labelText: 'Full name',
-            ),
-          ),
-          const SizedBox(height: 14),
-          RegistrationField(
-            'profile.lastName',
-            child: CustomTextField(
-              controller: lastName,
-              labelText: 'Business name',
             ),
           ),
           const SizedBox(height: 14),
