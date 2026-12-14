@@ -368,6 +368,7 @@ class _BoundaryMapCaptureSheetState extends State<BoundaryMapCaptureSheet> {
   // ── capture ───────────────────────────────────────────────────────────────
 
   Future<void> _capturePoint() async {
+    if (!mounted || _isCapturing || _isLoadingLocation) return;
     HapticFeedback.mediumImpact();
     setState(() {
       _isCapturing = true;
@@ -418,13 +419,23 @@ class _BoundaryMapCaptureSheetState extends State<BoundaryMapCaptureSheet> {
           return;
         }
       } catch (_) {}
-      setState(() => _error = 'Failed to capture point');
+      if (mounted) setState(() => _error = 'Failed to capture point');
     } finally {
       if (mounted) setState(() => _isCapturing = false);
     }
   }
 
   void _addCapturedPoint(double latitude, double longitude) {
+    if (!mounted) return;
+    final duplicate = _points.any(
+      (point) => point.latitude == latitude && point.longitude == longitude,
+    );
+    if (duplicate) {
+      setState(() {
+        _error = 'These coordinates have already been captured.';
+      });
+      return;
+    }
     final newPoint = BoundaryPoint(
       latitude: latitude,
       longitude: longitude,
@@ -440,7 +451,10 @@ class _BoundaryMapCaptureSheetState extends State<BoundaryMapCaptureSheet> {
   void _undoLastPoint() {
     if (_points.isEmpty) return;
     HapticFeedback.lightImpact();
-    setState(() => _points.removeLast());
+    setState(() {
+      _points.removeLast();
+      _error = null;
+    });
   }
 
   bool get _isValid => _points.length >= 3;
@@ -571,7 +585,7 @@ class _BoundaryMapCaptureSheetState extends State<BoundaryMapCaptureSheet> {
               (p) => Marker(
                 point: p.toLatLng(),
                 width: 140,
-                height: 60,
+                height: 72,
                 child: _NumberedMarker(
                   number: p.index,
                   latitude: p.latitude,

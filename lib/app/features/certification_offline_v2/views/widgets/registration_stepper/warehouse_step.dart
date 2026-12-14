@@ -11,6 +11,7 @@ import 'package:copramis_tool/app/shared/widgets/buttons/shared_button.dart';
 import 'package:copramis_tool/app/shared/widgets/forms/custom_text_field.dart';
 import 'package:copramis_tool/app/shared/widgets/forms/standard_dropdown_menu.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:copramis_tool/app/shared/widgets/modals/modal_sheet.dart';
 
 /// Captures `WarehousePatch.rows` with the same reusable controls as farms.
 class WarehouseStep extends StatefulWidget {
@@ -23,6 +24,8 @@ class WarehouseStep extends StatefulWidget {
     required this.onChanged,
     this.initialDraft = const {},
     this.onInputChanged,
+    this.warehouseToEdit,
+    this.onCancelEditing,
   });
 
   final List<RegistrationReferenceOption> wards;
@@ -32,6 +35,8 @@ class WarehouseStep extends StatefulWidget {
   final ValueChanged<List<WarehouseDraft>> onChanged;
   final Map<String, dynamic> initialDraft;
   final VoidCallback? onInputChanged;
+  final WarehouseDraft? warehouseToEdit;
+  final VoidCallback? onCancelEditing;
 
   @override
   State<WarehouseStep> createState() => _WarehouseStepState();
@@ -51,6 +56,8 @@ class _WarehouseStepState extends RegistrationSiteEditorState<WarehouseStep>
   double? _latitude;
   double? _longitude;
   bool _showErrors = false;
+  bool _openingEdit = false;
+  final _fieldAnchors = <String, GlobalKey>{};
 
   @override
   Map<String, dynamic> get draftValues => {
@@ -70,7 +77,35 @@ class _WarehouseStepState extends RegistrationSiteEditorState<WarehouseStep>
   @override
   void initState() {
     super.initState();
-    final draft = widget.initialDraft;
+    final warehouse = widget.warehouseToEdit;
+    final matchingVillages = widget.villages
+        .where(
+          (village) =>
+              (village.wardId == null || village.wardId == warehouse?.wardId) &&
+              village.label == warehouse?.locationSnapshot,
+        )
+        .toList();
+    final matchingActivities = widget.activities.where(
+      (activity) => activity.id == warehouse?.warehouseDomainActivityId,
+    );
+    final draft = warehouse == null
+        ? widget.initialDraft
+        : <String, dynamic>{
+            'name': warehouse.warehouseName,
+            'address': warehouse.physicalAddress,
+            'capacity': warehouse.capacityMt.toString(),
+            'wardId': warehouse.wardId,
+            if (matchingVillages.length == 1)
+              'villageId': matchingVillages.single.id,
+            'ownershipType': warehouse.ownershipType,
+            if (matchingActivities.isNotEmpty)
+              'domainId': matchingActivities.first.data['domainId']?.toString(),
+            'activityId': warehouse.warehouseDomainActivityId,
+            'registeredWithOtherAuthority':
+                warehouse.registeredWithOtherAuthority,
+            'latitude': warehouse.latitude,
+            'longitude': warehouse.longitude,
+          };
     _name.text = draft['name'] as String? ?? '';
     _address.text = draft['address'] as String? ?? '';
     _capacity.text = draft['capacity'] as String? ?? '';
@@ -195,11 +230,53 @@ class _WarehouseStepState extends RegistrationSiteEditorState<WarehouseStep>
         ownershipType: _ownershipType!,
         warehouseDomainActivityId: _activityId!,
         registeredWithOtherAuthority: _registeredWithOtherAuthority,
-        regionId: location['regionId']?.toString(),
-        districtId: location['districtId']?.toString(),
+        regionId:
+            location['regionId']?.toString() ??
+            (_sameLocation(snapshot) ? widget.warehouseToEdit?.regionId : null),
+        districtId:
+            location['districtId']?.toString() ??
+            (_sameLocation(snapshot)
+                ? widget.warehouseToEdit?.districtId
+                : null),
       ),
     ]);
-    _reset();
+    if (widget.warehouseToEdit == null) _reset();
+  }
+
+  bool _sameLocation(String snapshot) =>
+      _wardId == widget.warehouseToEdit?.wardId &&
+      snapshot == widget.warehouseToEdit?.locationSnapshot;
+
+  Future<void> _editWarehouse(int index) async {
+    if (_openingEdit) return;
+    _openingEdit = true;
+    final original = widget.warehouses[index];
+    try {
+      final updated = await showCustomBottomSheet<WarehouseDraft>(
+        context: context,
+        fixedHeight: MediaQuery.sizeOf(context).height * .9,
+        child: Builder(
+          builder: (sheetContext) => WarehouseStep(
+            wards: widget.wards,
+            villages: widget.villages,
+            activities: widget.activities,
+            warehouses: const [],
+            warehouseToEdit: original,
+            onChanged: (warehouses) =>
+                Navigator.of(sheetContext).pop(warehouses.single),
+            onCancelEditing: () => Navigator.of(sheetContext).pop(),
+          ),
+        ),
+      );
+      if (!mounted || updated == null) return;
+      final currentIndex = widget.warehouses.indexOf(original);
+      if (currentIndex < 0) return;
+      final warehouses = [...widget.warehouses];
+      warehouses[currentIndex] = updated;
+      widget.onChanged(warehouses);
+    } finally {
+      _openingEdit = false;
+    }
   }
 
   void _reset() => _updateEditor(() {
@@ -221,30 +298,14 @@ class _WarehouseStepState extends RegistrationSiteEditorState<WarehouseStep>
   Widget build(BuildContext context) {
     super.build(context);
     final body = RegistrationStepBody(
-      title: 'Warehouse details',
+      title: widget.warehouseToEdit == null
+          ? 'Warehouse details'
+          : 'Edit warehouse',
       subtitle:
           'Add every warehouse for this owner. Each warehouse must be in a ward assigned to your operation.',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ...widget.warehouses.asMap().entries.map(
-            (entry) => RegistrationField(
-              'site.warehouse.${entry.key}',
-              child: _WarehouseSummary(
-                index: entry.key,
-                warehouse: entry.value,
-                wardLabel: _labelFor(widget.wards, entry.value.wardId),
-                activityLabel: _labelFor(
-                  widget.activities,
-                  entry.value.warehouseDomainActivityId,
-                ),
-                onRemove: () => widget.onChanged([
-                  ...widget.warehouses.where((item) => item != entry.value),
-                ]),
-              ),
-            ),
-          ),
-          if (widget.warehouses.isNotEmpty) const SizedBox(height: 20),
           RegistrationField(
             'site.name',
             child: CustomTextField(
@@ -381,12 +442,15 @@ class _WarehouseStepState extends RegistrationSiteEditorState<WarehouseStep>
             ),
           ),
           const SizedBox(height: 8),
-          SwitchListTile.adaptive(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Registered with another authority'),
-            value: _registeredWithOtherAuthority,
-            onChanged: (value) =>
-                _updateEditor(() => _registeredWithOtherAuthority = value),
+          Material(
+            type: MaterialType.transparency,
+            child: SwitchListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Registered with another authority'),
+              value: _registeredWithOtherAuthority,
+              onChanged: (value) =>
+                  _updateEditor(() => _registeredWithOtherAuthority = value),
+            ),
           ),
           const SizedBox(height: 8),
           RegistrationField(
@@ -406,9 +470,15 @@ class _WarehouseStepState extends RegistrationSiteEditorState<WarehouseStep>
           RegistrationField(
             'site.add',
             child: SharedButton(
-              leadingIcon: const Icon(Icons.add),
+              leadingIcon: Icon(
+                widget.warehouseToEdit == null
+                    ? Icons.add
+                    : Icons.save_outlined,
+              ),
               label: Text(
-                widget.warehouses.isEmpty
+                widget.warehouseToEdit != null
+                    ? 'Save changes'
+                    : widget.warehouses.isEmpty
                     ? 'Add warehouse'
                     : 'Add another warehouse',
               ),
@@ -418,23 +488,57 @@ class _WarehouseStepState extends RegistrationSiteEditorState<WarehouseStep>
               height: 52,
             ),
           ),
-          if (draftValues.isNotEmpty)
+          if (widget.warehouseToEdit != null)
+            TextButton(
+              onPressed: widget.onCancelEditing,
+              child: const Text('Cancel'),
+            ),
+          if (widget.warehouseToEdit == null && draftValues.isNotEmpty)
             TextButton(
               onPressed: _reset,
               child: const Text('Clear unfinished warehouse'),
             ),
+          if (widget.warehouses.isNotEmpty) ...[
+            const SizedBox(height: 24),
+            Text(
+              'Added warehouses (${widget.warehouses.length})',
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 8),
+            ...widget.warehouses.asMap().entries.map(
+              (entry) => RegistrationField(
+                'site.warehouse.${entry.key}',
+                child: _WarehouseSummary(
+                  index: entry.key,
+                  warehouse: entry.value,
+                  wardLabel: _labelFor(widget.wards, entry.value.wardId),
+                  activityLabel: _labelFor(
+                    widget.activities,
+                    entry.value.warehouseDomainActivityId,
+                  ),
+                  onEdit: () => _editWarehouse(entry.key),
+                  onRemove: () {
+                    final warehouses = [...widget.warehouses]
+                      ..removeAt(entry.key);
+                    widget.onChanged(warehouses);
+                  },
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );
     final scope = RegistrationIssueScope.of(context);
-    if (scope == null) return body;
     return RegistrationIssueScope(
-      anchorFor: scope.anchorFor,
-      showAll: _showErrors || scope.showAll,
+      anchorFor:
+          scope?.anchorFor ??
+          (target) => _fieldAnchors.putIfAbsent(target, GlobalKey.new),
+      showAll: _showErrors || (scope?.showAll ?? false),
       issues: {
         if (_showErrors || draftValues.isNotEmpty || widget.warehouses.isEmpty)
           ...fieldIssues,
-        ...scope.issues,
+        ...?scope?.issues,
       },
       child: body,
     );
@@ -455,6 +559,7 @@ class _WarehouseSummary extends StatelessWidget {
     required this.wardLabel,
     required this.activityLabel,
     required this.onRemove,
+    required this.onEdit,
   });
 
   final int index;
@@ -462,6 +567,7 @@ class _WarehouseSummary extends StatelessWidget {
   final String wardLabel;
   final String activityLabel;
   final VoidCallback onRemove;
+  final VoidCallback onEdit;
 
   @override
   Widget build(BuildContext context) => Card(
@@ -471,10 +577,20 @@ class _WarehouseSummary extends StatelessWidget {
       subtitle: Text(
         '${warehouse.capacityMt} MT · ${warehouse.locationSnapshot}',
       ),
-      trailing: IconButton(
-        tooltip: 'Remove warehouse ${index + 1}',
-        icon: const Icon(Icons.delete_outline),
-        onPressed: onRemove,
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          IconButton(
+            tooltip: 'Edit warehouse',
+            icon: const Icon(Icons.edit_outlined),
+            onPressed: onEdit,
+          ),
+          IconButton(
+            tooltip: 'Remove warehouse ${index + 1}',
+            icon: const Icon(Icons.delete_outline),
+            onPressed: onRemove,
+          ),
+        ],
       ),
       childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
       children: [
