@@ -1,4 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
+import 'package:copramis_tool/app/features/certification_offline_v2/repositories/certification_v2_correction_sync.dart';
+import 'package:copramis_tool/app/features/certification_offline_v2/providers/certification_v2_correction_sync_state.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:copramis_tool/app/features/auth/data/repositories/keycloak_repository.dart';
 import 'package:copramis_tool/app/core/config/environment_config.dart';
@@ -60,6 +64,7 @@ class AuthNotifier extends Notifier<AuthState> {
     debugPrint('[Auth] STARTING PARALLEL REALM LOGIN FLOW');
     debugPrint('[Auth] ==========================================');
     state = AuthLoading();
+    resetCorrectionSyncStatus();
 
     try {
       SessionExpirationService.instance.reset();
@@ -110,6 +115,9 @@ class AuthNotifier extends Notifier<AuthState> {
 
       // Staff/BBT authorization is validated by protected backoffice sync endpoints.
       state = AuthAuthenticated(accessToken: response.accessToken);
+      // Fetch independently of the user's next action without holding the login
+      // screen open while the server or network is unavailable. Never upload.
+      unawaited(_refreshCorrections());
       debugPrint('[Auth] ==========================================');
       debugPrint('[Auth] LOGIN COMPLETE - User authenticated!');
       debugPrint('[Auth] ==========================================');
@@ -123,8 +131,19 @@ class AuthNotifier extends Notifier<AuthState> {
     }
   }
 
+  Future<void> _refreshCorrections() async {
+    try {
+      await CertificationV2CorrectionSync().refresh();
+    } catch (error) {
+      debugPrint(
+        '[Auth] Correction check failed; use Retry or manual sync: $error',
+      );
+    }
+  }
+
   /// Logout
   Future<void> logout() async {
+    resetCorrectionSyncStatus();
     try {
       final refreshToken = await _storage.getRefreshToken();
       if (refreshToken != null) {
@@ -134,7 +153,7 @@ class AuthNotifier extends Notifier<AuthState> {
       debugPrint('[Auth] Logout error: $e');
     } finally {
       await _workspace.deactivate();
-      await _storage.clearDeviceAccess();
+      await _storage.clearForLogout();
       await ref.read(appModeProvider.notifier).clearMode();
 
       invalidateAccountScopedProviders(ref);

@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:sqflite/sqflite.dart';
+
 import 'database_constants.dart';
 
 /// Database migrations for version control
@@ -20,8 +21,19 @@ class DatabaseMigrations {
     _createRegistrationSessionsTable(batch);
     _createCropsTable(batch);
     _createCertificationV2Tables(batch);
+    _createCorrectionTable(batch);
     _createStockTraceabilityTables(batch);
     await batch.commit(noResult: true);
+  }
+
+  static void _createCorrectionTable(Batch batch) {
+    batch.execute(
+      '''CREATE TABLE IF NOT EXISTS ${DbConstants.certificationV2Corrections} (
+      id TEXT PRIMARY KEY, operation_id TEXT NOT NULL, client_item_id TEXT NOT NULL,
+      batch_id TEXT NOT NULL, participant_id TEXT NOT NULL, raw_json TEXT NOT NULL,
+      correction_status TEXT NOT NULL, delivered_at TEXT, ack_pending INTEGER NOT NULL DEFAULT 1
+    )''',
+    );
   }
 
   static void _createSyncMetadataTable(Batch batch) {
@@ -514,6 +526,11 @@ class DatabaseMigrations {
     int oldVersion,
     int newVersion,
   ) async {
+    if (oldVersion < 17 && newVersion >= 17) {
+      final batch = db.batch();
+      _createCorrectionTable(batch);
+      await batch.commit(noResult: true);
+    }
     if (oldVersion < 2) {
       await _migrateV1ToV2(db);
     }

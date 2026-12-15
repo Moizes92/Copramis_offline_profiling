@@ -1,4 +1,5 @@
 import 'package:copramis_tool/app/core/services/storage/secure_storage_service.dart';
+import 'package:copramis_tool/app/features/certification_offline_v2/repositories/certification_v2_correction_sync.dart';
 import 'package:copramis_tool/app/core/themes/app_colors.dart';
 import 'package:copramis_tool/app/core/themes/app_theme.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/models/offline_operation.dart';
@@ -110,6 +111,11 @@ class _CertificationOperationSyncSheetState
     await _storage.saveSelectedCertificationOperationId(operation.id);
     _savedOperationId = operation.id;
     certificationOperationChanged.value++;
+    try {
+      await CertificationV2CorrectionSync().refresh(operationId: operation.id);
+    } catch (_) {
+      // Cached work remains available; the dashboard retries when online.
+    }
     if (mounted) Navigator.pop(context, operation.name);
   }
 
@@ -245,7 +251,8 @@ class _CertificationOperationSyncSheetState
                                         ),
                                         const SizedBox(height: 4),
                                         Text(
-                                          '${_typeLabel(operation)} • ${operation.wardIds.length} wards',
+                                          '${_typeLabel(operation)} • ${operation.wardIds.length} wards'
+                                          '${operation.pendingCorrectionCount > 0 ? ' • ${operation.pendingCorrectionCount} corrections' : ''}',
                                           style: const TextStyle(
                                             fontSize: 12,
                                             color: AppTheme.textSecondary,

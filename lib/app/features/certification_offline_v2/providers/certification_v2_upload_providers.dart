@@ -38,7 +38,8 @@ final certificationV2DashboardCountsProvider =
             count('AWAITING_CONFIRMATION') +
             count('UPLOAD_BLOCKED') +
             count('PENDING') +
-            count('CLASSIFIED'),
+            count('CLASSIFIED') +
+            count('WAITING_FOR_ACCOUNT'),
         synced: count('APPLIED') + count('NEEDS_REVIEW'),
         failed: count('REJECTED') + count('FAILED') + count('NEEDS_CORRECTION'),
       );

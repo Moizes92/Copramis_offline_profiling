@@ -1,4 +1,5 @@
 import 'dart:convert';
+
 import 'certification_payload_store.dart';
 
 import 'package:copramis_tool/app/core/services/database/database_constants.dart';
@@ -15,6 +16,163 @@ class CertificationV2LocalRepository {
 
   final DatabaseService _database;
   final _payloads = CertificationPayloadStore();
+
+  String? get activeWorkspaceId => _database.activeWorkspaceId;
+
+  /// Import each server attempt once. Delivery repeats never replace local edits.
+  Future<void> importCorrection({
+    required OfflineOperation operation,
+    required Map<String, dynamic> correction,
+  }) async {
+    String requiredId(String key) {
+      final value = correction[key];
+      if (value is! String || value.isEmpty) {
+        throw FormatException('Missing correction $key');
+      }
+      return value;
+    }
+
+    final id = requiredId('id');
+    final clientItemId = requiredId('clientItemId');
+    final batchId = requiredId('batchId');
+    final participantId = requiredId('participantId');
+    if (correction['operationId'] != operation.id ||
+        correction['status'] != 'REJECTED' ||
+        !const [
+          'AWAITING_DELIVERY',
+          'DELIVERED',
+        ].contains(correction['correctionStatus']) ||
+        correction['supersededByItemId'] != null) {
+      throw const FormatException(
+        'Not a current correction for this operation',
+      );
+    }
+    final database = await _database.database;
+    final raw = await _payloads.encode(database, jsonEncode(correction));
+    final payload = correction['payload'];
+    final encodedPayload = payload is Map
+        ? await _payloads.encode(database, jsonEncode(payload))
+        : null;
+    final emptyPayload = await _payloads.encode(database, '{}');
+    await database.transaction((txn) async {
+      final saved = await txn.query(
+        DbConstants.certificationV2Corrections,
+        columns: ['id'],
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+      final drafts = await txn.query(
+        DbConstants.certificationV2Drafts,
+        columns: ['operation_id', 'status', 'client_batch_id'],
+        where: 'client_item_id = ?',
+        whereArgs: [clientItemId],
+      );
+      if (drafts.isNotEmpty && drafts.single['operation_id'] != operation.id) {
+        throw const FormatException(
+          'Correction identity belongs to another operation',
+        );
+      }
+      if (saved.isNotEmpty && drafts.isNotEmpty) return;
+      // The correction is also proof that its original request was received.
+      // Recover a lost receipt rather than replaying that request on Push.
+      if (drafts.isNotEmpty &&
+          drafts.single['client_batch_id'] != null &&
+          !const ['DRAFT', 'READY_TO_SYNC'].contains(drafts.single['status'])) {
+        await txn.update(
+          DbConstants.certificationV2Uploads,
+          {'batch_id': batchId, 'status': 'PARTIAL'},
+          where: 'client_batch_id = ? AND batch_id IS NULL',
+          whereArgs: [drafts.single['client_batch_id']],
+        );
+      }
+      // Preserve unsent edits. A newly discovered server rejection resolves an
+      // uncertain receipt and must not remain eligible for request replay.
+      final preserve =
+          drafts.isNotEmpty &&
+          const ['DRAFT', 'READY_TO_SYNC'].contains(drafts.single['status']);
+      if (!preserve) {
+        final note =
+            correction['errorDetail']?.toString() ??
+            'Correct the returned registration.';
+        final values = <String, Object?>{
+          'status': 'NEEDS_CORRECTION',
+          'client_batch_id': null,
+          'error_detail': encodedPayload == null && drafts.isEmpty
+              ? '$note\nThe original payload is unavailable. Re-enter the registration details using this existing correction.'
+              : note,
+          'updated_at': DateTime.now().toUtc().toIso8601String(),
+          'payload_json': ?encodedPayload,
+        };
+        if (drafts.isEmpty) {
+          await txn.insert(DbConstants.certificationV2Drafts, {
+            ...values,
+            'client_item_id': clientItemId,
+            'operation_id': operation.id,
+            'registration_type':
+                operation.registrationType ==
+                    OfflineRegistrationType.warehouseOwner
+                ? 'WAREHOUSE_OWNER'
+                : 'PRODUCER',
+            'payload_json': encodedPayload ?? emptyPayload,
+          });
+        } else {
+          await txn.update(
+            DbConstants.certificationV2Drafts,
+            values,
+            where: 'client_item_id = ?',
+            whereArgs: [clientItemId],
+          );
+        }
+      }
+      await txn.insert(DbConstants.certificationV2Corrections, {
+        'id': id,
+        'operation_id': operation.id,
+        'client_item_id': clientItemId,
+        'batch_id': batchId,
+        'participant_id': participantId,
+        'raw_json': raw,
+        'correction_status': correction['correctionStatus'],
+        'delivered_at': correction['correctionDeliveredAt'],
+        'ack_pending': correction['correctionStatus'] == 'DELIVERED' ? 0 : 1,
+      }, conflictAlgorithm: ConflictAlgorithm.ignore);
+    });
+  }
+
+  Future<List<Map<String, Object?>>> pendingCorrectionAcknowledgements() async {
+    final database = await _database.database;
+    return database.query(
+      DbConstants.certificationV2Corrections,
+      columns: ['id', 'operation_id', 'client_item_id'],
+      where: 'ack_pending = 1',
+    );
+  }
+
+  Future<void> recordCorrectionAcknowledgement(
+    Map<String, dynamic> response,
+  ) async {
+    if (response['itemId'] is! String ||
+        !const [
+          'DELIVERED',
+          'RESUBMITTED',
+        ].contains(response['correctionStatus'])) {
+      throw const FormatException('Invalid correction acknowledgement');
+    }
+    final database = await _database.database;
+    await database.update(
+      DbConstants.certificationV2Corrections,
+      {
+        'correction_status': response['correctionStatus'],
+        'delivered_at': response['correctionDeliveredAt'],
+        'ack_pending': 0,
+      },
+      where: 'id = ? AND operation_id = ? AND client_item_id = ?',
+      whereArgs: [
+        response['itemId'],
+        response['operationId'],
+        response['clientItemId'],
+      ],
+    );
+  }
 
   Future<void> saveOperations(List<OfflineOperation> operations) async {
     final database = await _database.database;
@@ -200,13 +358,29 @@ class CertificationV2LocalRepository {
   }) async {
     final database = await _database.database;
     final draftId = clientItemId ?? const Uuid().v4();
-    await database.insert(DbConstants.certificationV2Drafts, {
-      'client_item_id': draftId,
+    final values = <String, Object?>{
       'operation_id': operationId,
       'registration_type': registrationType,
       'payload_json': await _payloads.encode(database, jsonEncode(payload)),
       'status': status,
-    }, conflictAlgorithm: ConflictAlgorithm.replace);
+      // Editing detaches the draft from its immutable earlier request.
+      'client_batch_id': null,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    };
+    await database.transaction((txn) async {
+      final changed = await txn.update(
+        DbConstants.certificationV2Drafts,
+        values,
+        where: 'client_item_id = ? AND operation_id = ?',
+        whereArgs: [draftId, operationId],
+      );
+      if (changed == 0) {
+        await txn.insert(DbConstants.certificationV2Drafts, {
+          ...values,
+          'client_item_id': draftId,
+        });
+      }
+    });
     return draftId;
   }
 
@@ -233,26 +407,31 @@ class CertificationV2LocalRepository {
         .toList();
   }
 
-  /// Manual Push handles every application except drafts and synced outcomes.
+  /// Manual Push uploads ready work and checks recoverable server outcomes.
+  /// Rejected/downloaded corrections require an explicit edit and ready save.
   /// Individual card actions use [readyDrafts] for their upload eligibility.
   Future<List<Map<String, dynamic>>> pushableDrafts({
     required String operationId,
-  }) async => (await loadDrafts(operationId: operationId))
-      .where(
-        (draft) => !const [
-          'DRAFT',
-          'APPLIED',
-          'NEEDS_REVIEW',
-        ].contains(draft['status']),
-      )
-      .toList();
+  }) async =>
+      (await loadDrafts(operationId: operationId))
+          .where(
+            (draft) => !const [
+              'DRAFT',
+              'APPLIED',
+              'NEEDS_REVIEW',
+              'REJECTED',
+              'NEEDS_CORRECTION',
+            ].contains(draft['status']),
+          )
+          .toList()
+        ..sort((a, b) => (a['id'] as int).compareTo(b['id'] as int));
 
   Future<int> readyDraftCount({required String operationId}) async {
     final database = await _database.database;
     return Sqflite.firstIntValue(
           await database.rawQuery(
             'SELECT COUNT(*) FROM ${DbConstants.certificationV2Drafts} '
-            "WHERE operation_id = ? AND status NOT IN ('DRAFT', 'APPLIED', 'NEEDS_REVIEW')",
+            "WHERE operation_id = ? AND status NOT IN ('DRAFT', 'APPLIED', 'NEEDS_REVIEW', 'REJECTED', 'NEEDS_CORRECTION')",
             [operationId],
           ),
         ) ??
@@ -264,12 +443,13 @@ class CertificationV2LocalRepository {
     final database = await _database.database;
     final result = await database.rawQuery(
       'SELECT COUNT(*) AS total FROM ${DbConstants.certificationV2Drafts} '
-      'WHERE status IN (?, ?, ?, ?, ?, ?)',
+      'WHERE status IN (?, ?, ?, ?, ?, ?, ?)',
       const [
         'READY_TO_SYNC',
         'RETRY',
         'PENDING',
         'CLASSIFIED',
+        'WAITING_FOR_ACCOUNT',
         'AWAITING_CONFIRMATION',
         'UPLOAD_BLOCKED',
       ],

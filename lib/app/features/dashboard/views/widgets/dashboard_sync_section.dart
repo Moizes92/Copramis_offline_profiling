@@ -1,5 +1,7 @@
 import 'dart:async';
+
 import 'dart:ui';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:copramis_tool/app/core/services/sync/push_sync_manager.dart'
@@ -49,7 +51,8 @@ class _DashboardSyncSectionState extends ConsumerState<DashboardSyncSection>
   @override
   void didUpdateWidget(covariant DashboardSyncSection oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!oldWidget.hasInternet && widget.hasInternet) {
+    if ((!oldWidget.hasInternet && widget.hasInternet) ||
+        oldWidget.operationId != widget.operationId) {
       _pollProcessingBatches();
     }
   }

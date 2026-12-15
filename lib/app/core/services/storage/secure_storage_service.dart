@@ -387,7 +387,23 @@ class SecureStorageService {
     await clearSavedCredentials();
   }
 
-  /// Clear all secure app access data (manual logout / first-install reset).
+  /// Clears login access while retaining account-specific operation preferences.
+  Future<void> clearForLogout() async {
+    await clearApiSession();
+    await clearActiveLocalAccount();
+    for (final key in const [
+      _StorageKeys.activeAuthRealm,
+      _StorageKeys.deviceLoggedIn,
+    ]) {
+      await _storage.delete(
+        key: key,
+        aOptions: _androidOptions,
+        iOptions: _iosOptions,
+      );
+    }
+  }
+
+  /// Clears all secure data, including preferences, for an explicit full reset.
   Future<void> clearDeviceAccess() async {
     await _storage.deleteAll(aOptions: _androidOptions, iOptions: _iosOptions);
   }

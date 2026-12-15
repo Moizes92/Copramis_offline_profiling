@@ -144,6 +144,109 @@ void main() {
   );
 
   test(
+    'logout clears access and restores the same account operation',
+    () async {
+      await storage.saveRefreshToken('refresh-token');
+      await storage.saveIdToken(_token('agent-a'));
+      await storage.saveTokenExpiry(DateTime.now());
+      await storage.updateLastActiveTime();
+      await storage.markDeviceLoggedIn();
+      const secure = FlutterSecureStorage();
+      await secure.write(key: 'saved_username', value: 'agent-a');
+      await secure.write(key: 'saved_password', value: 'password');
+      await workspace.deactivate();
+      await storage.clearForLogout();
+      expect(await secure.readAll(), {
+        'selected_certification_operation_id_agent-a': 'op-a',
+      });
+      expect(await storage.hasTokens(), isFalse);
+      expect(await storage.isDeviceLoggedIn(), isFalse);
+      expect(await workspace.restoreSavedWorkspace(), isFalse);
+
+      await storage.saveAccessToken(_token('agent-a'));
+      await storage.saveActiveAuthRealm('portal');
+      await workspace.activateForAuthenticatedUser(
+        userId: 'agent-a',
+        realm: 'portal',
+      );
+      final dashboard = controller();
+      await dashboard.restoreOperation();
+      expect(dashboard.state.operation?.id, 'op-a');
+      expect(dashboard.state.isReady, isTrue);
+      expect(dashboard.state.drafts, hasLength(6));
+    },
+  );
+
+  test(
+    'logout preserves isolated operation preferences for each account',
+    () async {
+      await workspace.deactivate();
+      await storage.clearForLogout();
+      await workspace.activateForAuthenticatedUser(
+        userId: 'agent-b',
+        realm: 'portal',
+      );
+      expect(await storage.getSelectedCertificationOperationId(), isNull);
+      expect(await local.loadDrafts(), isEmpty);
+      await storage.saveSelectedCertificationOperationId('agent-b-operation');
+      await workspace.deactivate();
+      await storage.clearForLogout();
+      await workspace.activateForAuthenticatedUser(
+        userId: 'agent-a',
+        realm: 'portal',
+      );
+      expect(await storage.getSelectedCertificationOperationId(), 'op-a');
+      expect(await local.loadDrafts(), hasLength(12));
+      await workspace.deactivate();
+      await storage.clearForLogout();
+      await workspace.activateForAuthenticatedUser(
+        userId: 'agent-b',
+        realm: 'portal',
+      );
+      expect(
+        await storage.getSelectedCertificationOperationId(),
+        'agent-b-operation',
+      );
+      expect(await local.loadDrafts(), isEmpty);
+    },
+  );
+
+  test('restored selection requires complete cached reference data', () async {
+    final db = await database.database;
+    await db.delete(
+      'certification_v2_reference_data',
+      where: 'operation_id = ? AND kind = ?',
+      whereArgs: ['op-a', 'documents'],
+    );
+    await workspace.deactivate();
+    await storage.clearForLogout();
+    await workspace.activateForAuthenticatedUser(
+      userId: 'agent-a',
+      realm: 'portal',
+    );
+    final dashboard = controller();
+    await dashboard.restoreOperation();
+    expect(dashboard.state.operation?.id, 'op-a');
+    expect(dashboard.state.isReady, isFalse);
+  });
+
+  for (final useClearAll in [false, true]) {
+    test('full reset removes preferences (clearAll=$useClearAll)', () async {
+      if (useClearAll) {
+        await storage.clearAll();
+      } else {
+        await storage.clearDeviceAccess();
+      }
+      expect(await const FlutterSecureStorage().readAll(), isEmpty);
+      await workspace.activateForAuthenticatedUser(
+        userId: 'agent-a',
+        realm: 'portal',
+      );
+      expect(await storage.getSelectedCertificationOperationId(), isNull);
+    });
+  }
+
+  test(
     'existing per-user key works before and after durable identity is saved',
     () async {
       FlutterSecureStorage.setMockInitialValues({

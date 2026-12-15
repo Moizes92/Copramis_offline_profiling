@@ -45,6 +45,17 @@ class CertificationPayloadStore {
       'created_at',
       'updated_at',
     ],
+    DbConstants.certificationV2Corrections: [
+      'id',
+      'operation_id',
+      'client_item_id',
+      'batch_id',
+      'participant_id',
+      'raw_json',
+      'correction_status',
+      'delivered_at',
+      'ack_pending',
+    ],
     DbConstants.certificationV2Uploads: [
       'id',
       'client_batch_id',

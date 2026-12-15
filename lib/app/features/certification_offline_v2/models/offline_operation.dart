@@ -15,6 +15,7 @@ class OfflineOperation {
     this.closesAt,
     this.isAvailable = true,
     this.lastVerifiedAt,
+    this.pendingCorrectionCount = 0,
   });
   final String id;
   final String code;
@@ -27,6 +28,7 @@ class OfflineOperation {
   final String? closesAt;
   final bool isAvailable;
   final String? lastVerifiedAt;
+  final int pendingCorrectionCount;
 
   factory OfflineOperation.fromJson(Map<String, dynamic> json) =>
       OfflineOperation(
@@ -46,6 +48,8 @@ class OfflineOperation {
         closesAt: json['closesAt'] as String?,
         isAvailable: json['isAvailable'] as bool? ?? true,
         lastVerifiedAt: json['lastVerifiedAt'] as String?,
+        pendingCorrectionCount:
+            (json['pendingCorrectionCount'] as num?)?.toInt() ?? 0,
       );
 
   Map<String, dynamic> toJson() => {
@@ -63,5 +67,6 @@ class OfflineOperation {
     'closesAt': closesAt,
     'isAvailable': isAvailable,
     'lastVerifiedAt': lastVerifiedAt,
+    'pendingCorrectionCount': pendingCorrectionCount,
   };
 }

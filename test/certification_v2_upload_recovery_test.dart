@@ -65,7 +65,7 @@ void main() {
   });
 
   test(
-    'manual Push includes corrections and rejects, excluding only drafts and synced records',
+    'manual Push excludes unedited corrections and rejected records',
     () async {
       for (final status in [
         'READY_TO_SYNC',
@@ -79,25 +79,30 @@ void main() {
         await draft(status, status: status);
       }
       await draft('other-op', operation: 'op-2', status: 'REJECTED');
-      expect(await local.readyDraftCount(operationId: 'op-1'), 4);
+      expect(await local.readyDraftCount(operationId: 'op-1'), 2);
       server.onPost = (body) async => _response(
         body,
         List.filled((body['items'] as List).length, 'APPLIED'),
       );
       final result = await queue().pushReadyDrafts(operationId: 'op-1');
-      expect(result.submitted, 4);
+      expect(result.submitted, 2);
       expect(
         (server.posts.single['items'] as List)
             .map((item) => item['clientItemId'])
             .toSet(),
-        {'READY_TO_SYNC', 'RETRY', 'REJECTED', 'NEEDS_CORRECTION'},
+        {'READY_TO_SYNC', 'RETRY'},
       );
       expect((await record('DRAFT'))['status'], 'DRAFT');
       expect((await record('other-op'))['status'], 'REJECTED');
     },
   );
 
-  for (final status in ['PENDING', 'CLASSIFIED', 'FAILED']) {
+  for (final status in [
+    'PENDING',
+    'CLASSIFIED',
+    'WAITING_FOR_ACCOUNT',
+    'FAILED',
+  ]) {
     test('manual Push includes $status through its existing batch', () async {
       await draft('one');
       server.onPost = (body) async =>
@@ -154,17 +159,14 @@ void main() {
     },
   );
 
-  test(
-    'missing references are reported instead of silently skipping processing records',
-    () async {
-      await draft('one', status: 'PENDING');
-      expect(await local.readyDraftCount(operationId: 'op-1'), 1);
-      final result = await queue().pushReadyDrafts(operationId: 'op-1');
-      expect(result.blocked, 1);
-      expect((await record('one'))['error_detail'], contains('support'));
-      expect(server.posts, isEmpty);
-    },
-  );
+  test('missing references are reported instead of silently skipping processing records', () async {
+    await draft('one', status: 'PENDING');
+    expect(await local.readyDraftCount(operationId: 'op-1'), 1);
+    final result = await queue().pushReadyDrafts(operationId: 'op-1');
+    expect(result.blocked, 1);
+    expect((await record('one'))['error_detail'], contains('support'));
+    expect(server.posts, isEmpty);
+  });
 
   test(
     'request is durable before POST; restart retries the exact original body',
@@ -300,18 +302,15 @@ void main() {
     },
   );
 
-  test(
-    'background never POSTs uncertain uploads; manual recovery respects operation',
-    () async {
-      await draft('one');
-      server.onPost = (_) async => throw const SocketException('offline');
-      await queue().pushReadyDrafts(operationId: 'op-1');
-      await queue().pollProcessingBatches();
-      await queue().pushReadyDrafts(operationId: 'op-2');
-      expect(server.posts, hasLength(1));
-      expect(server.gets, isEmpty);
-    },
-  );
+  test('background never POSTs uncertain uploads; manual recovery respects operation', () async {
+    await draft('one');
+    server.onPost = (_) async => throw const SocketException('offline');
+    await queue().pushReadyDrafts(operationId: 'op-1');
+    await queue().pollProcessingBatches();
+    await queue().pushReadyDrafts(operationId: 'op-2');
+    expect(server.posts, hasLength(1));
+    expect(server.gets, isEmpty);
+  });
 
   test('overlapping pushes across instances submit one batch', () async {
     await draft('one');
@@ -420,23 +419,20 @@ void main() {
     expect((await record('other-operation'))['status'], 'READY_TO_SYNC');
   });
 
-  test(
-    'card Retry confirmation reuses the entire batch and leaves new drafts alone',
-    () async {
-      await draft('one');
-      await draft('two');
-      server.onPost = (_) async => throw const SocketException('reply lost');
-      await queue().pushReadyDrafts(operationId: 'op-1');
-      final original = server.posts.single;
-      await draft('unrelated');
-      server.onPost = (body) async => _response(body, ['APPLIED', 'APPLIED']);
-      await queue().runDraftAction(operationId: 'op-1', clientItemId: 'two');
-      expect(server.posts.last, original);
-      expect((await record('one'))['status'], 'APPLIED');
-      expect((await record('two'))['status'], 'APPLIED');
-      expect((await record('unrelated'))['status'], 'READY_TO_SYNC');
-    },
-  );
+  test('card Retry confirmation reuses the entire batch and leaves new drafts alone', () async {
+    await draft('one');
+    await draft('two');
+    server.onPost = (_) async => throw const SocketException('reply lost');
+    await queue().pushReadyDrafts(operationId: 'op-1');
+    final original = server.posts.single;
+    await draft('unrelated');
+    server.onPost = (body) async => _response(body, ['APPLIED', 'APPLIED']);
+    await queue().runDraftAction(operationId: 'op-1', clientItemId: 'two');
+    expect(server.posts.last, original);
+    expect((await record('one'))['status'], 'APPLIED');
+    expect((await record('two'))['status'], 'APPLIED');
+    expect((await record('unrelated'))['status'], 'READY_TO_SYNC');
+  });
 
   test('card Check status only GETs its accepted batch', () async {
     await draft('one');
@@ -537,25 +533,22 @@ void main() {
     },
   );
 
-  test(
-    'v14 upgrade adds attempt binding without losing existing drafts',
-    () async {
-      final db = await database.database;
-      await draft('one', status: 'RETRY');
-      await db.execute(
-        'ALTER TABLE ${DbConstants.certificationV2Drafts} DROP COLUMN client_batch_id',
-      );
-      await DatabaseMigrations.onUpgrade(db, 14, 15);
-      expect((await record('one'))['status'], 'RETRY');
-      final columns = await db.rawQuery(
-        'PRAGMA table_info(${DbConstants.certificationV2Drafts})',
-      );
-      expect(
-        columns.any((column) => column['name'] == 'client_batch_id'),
-        isTrue,
-      );
-    },
-  );
+  test('v14 upgrade adds attempt binding without losing existing drafts', () async {
+    final db = await database.database;
+    await draft('one', status: 'RETRY');
+    await db.execute(
+      'ALTER TABLE ${DbConstants.certificationV2Drafts} DROP COLUMN client_batch_id',
+    );
+    await DatabaseMigrations.onUpgrade(db, 14, 15);
+    expect((await record('one'))['status'], 'RETRY');
+    final columns = await db.rawQuery(
+      'PRAGMA table_info(${DbConstants.certificationV2Drafts})',
+    );
+    expect(
+      columns.any((column) => column['name'] == 'client_batch_id'),
+      isTrue,
+    );
+  });
 
   testWidgets(
     'badges reflect server statuses and distinguish local upload issues',
@@ -564,6 +557,7 @@ void main() {
         'APPLIED': 'Synced',
         'PENDING': 'Processing',
         'CLASSIFIED': 'Processing',
+        'WAITING_FOR_ACCOUNT': 'Waiting for account',
         'REJECTED': 'Rejected',
         'NEEDS_REVIEW': 'Synced',
         'FAILED': 'Processing issue',

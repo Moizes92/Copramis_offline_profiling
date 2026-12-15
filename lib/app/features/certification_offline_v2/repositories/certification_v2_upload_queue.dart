@@ -1,6 +1,6 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+
 import 'package:sqflite/sqflite.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/models/certification_draft_action.dart';
 
@@ -8,6 +8,8 @@ import 'package:copramis_tool/app/features/certification_offline_v2/repositories
 import 'package:copramis_tool/app/features/certification_offline_v2/repositories/certification_v2_upload_repository.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/providers/certification_v2_state.dart';
 import 'package:uuid/uuid.dart';
+
+import 'certification_v2_sync_lock.dart';
 
 class CertificationV2UploadQueue {
   CertificationV2UploadQueue({
@@ -23,20 +25,14 @@ class CertificationV2UploadQueue {
   final int pollAttempts;
   final Duration pollInterval;
 
-  // Timer, resume, reconnect and manual pushes share one queue across instances.
-  static Future<void> _tail = Future<void>.value();
   Future<T> _exclusive<T>(Future<T> Function() action) {
-    final done = Completer<void>();
-    final previous = _tail;
-    _tail = done.future;
-    return (() async {
-      await previous;
-      try {
-        return await action();
-      } finally {
-        done.complete();
+    final workspace = _local.activeWorkspaceId;
+    return CertificationV2SyncLock.run(() {
+      if (workspace != _local.activeWorkspaceId) {
+        throw StateError('Account changed before upload');
       }
-    })();
+      return action();
+    });
   }
 
   Future<CertificationV2QueueResult> pushReadyDrafts({
@@ -90,19 +86,22 @@ class CertificationV2UploadQueue {
         );
       }
     }
-    if (const ['PENDING', 'CLASSIFIED', 'FAILED'].contains(status)) {
+    if (const [
+      'PENDING',
+      'CLASSIFIED',
+      'WAITING_FOR_ACCOUNT',
+      'FAILED',
+    ].contains(status)) {
       return const CertificationV2QueueResult(
         blocked: 1,
-        message:
-            'No saved server batch reference was found. Ask support to check this application before uploading again.',
+        message: 'No saved server batch reference was found. Ask support to check this application before uploading again.',
       );
     }
     if (const ['AWAITING_CONFIRMATION', 'UPLOAD_BLOCKED'].contains(status) &&
         (saved == null || (_saved(saved)['_request'] as Map?) == null)) {
       return const CertificationV2QueueResult(
         blocked: 1,
-        message:
-            'The original upload reference is missing. Ask support to check receipt before uploading again.',
+        message: 'The original upload reference is missing. Ask support to check receipt before uploading again.',
       );
     }
     return _push(operationId, clientItemId: clientItemId);
@@ -258,13 +257,13 @@ class CertificationV2UploadQueue {
       if (const [
         'PENDING',
         'CLASSIFIED',
+        'WAITING_FOR_ACCOUNT',
         'FAILED',
         'AWAITING_CONFIRMATION',
         'UPLOAD_BLOCKED',
       ].contains(draft['status'])) {
         blocked++;
-        message ??=
-            'Some applications have no recoverable upload reference. Open View details for the issue.';
+        message ??= 'Some applications have no recoverable upload reference. Open View details for the issue.';
         await _local.updateDraftMessage(
           draft['client_item_id'] as String,
           'The saved upload reference could not be found. Ask support to check the server record before uploading again.',
@@ -381,7 +380,8 @@ class CertificationV2UploadQueue {
               item['status'] == 'NEEDS_REVIEW' ||
               item['status'] == 'FAILED' ||
               item['status'] == 'PENDING' ||
-              item['status'] == 'CLASSIFIED',
+              item['status'] == 'CLASSIFIED' ||
+              item['status'] == 'WAITING_FOR_ACCOUNT',
         );
     final batchStatus = '${response['status'] ?? 'PROCESSING'}';
     await _save(
@@ -495,6 +495,10 @@ class CertificationV2UploadQueue {
       final id = item['clientItemId']?.toString();
       final status = item['status']?.toString();
       if (id == null || status == null || status.isEmpty) continue;
+      if (item['supersededByItemId'] != null ||
+          item['correctionStatus'] == 'RESUBMITTED') {
+        continue;
+      }
       await _local.updateServerDraftStatus(
         id,
         status,

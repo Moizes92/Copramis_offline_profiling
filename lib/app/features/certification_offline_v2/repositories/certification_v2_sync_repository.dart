@@ -1,12 +1,16 @@
 import 'dart:async';
 import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:copramis_tool/app/core/config/environment_config.dart';
 import 'package:copramis_tool/app/core/services/endpoints/api_endpoints.dart';
+import 'package:copramis_tool/app/core/services/endpoints/api_logger.dart';
 import 'package:copramis_tool/app/core/services/storage/secure_storage_service.dart';
+
 import '../models/offline_operation.dart';
 import 'certification_v2_local_repository.dart';
+import 'certification_v2_correction_sync.dart';
 
 class CertificationV2SyncRepository {
   CertificationV2SyncRepository({
@@ -21,7 +25,11 @@ class CertificationV2SyncRepository {
       ? ApiEndpoints.portal.certificationOfflineV2Base
       : ApiEndpoints.backoffice.certificationOfflineV2Base;
   Future<List<OfflineOperation>> loadOperations() async {
+    final workspace = _localRepository.activeWorkspaceId;
     final decoded = await _getJson('$_base/sync/operations');
+    if (workspace != _localRepository.activeWorkspaceId) {
+      throw StateError('Account changed during operation sync');
+    }
     final rows = decoded is List
         ? decoded
         : ((decoded as Map<String, dynamic>)['operations'] ??
@@ -90,6 +98,16 @@ class CertificationV2SyncRepository {
           ),
         ),
     ]);
+    try {
+      await CertificationV2CorrectionSync(
+        local: _localRepository,
+        sync: this,
+      ).refresh(operationId: operation.id);
+    } catch (error) {
+      debugPrint(
+        '[CertificationV2] Corrections will retry on next online refresh: $error',
+      );
+    }
   }
 
   Future<bool> isOperationReady(String operationId) =>
@@ -106,7 +124,11 @@ class CertificationV2SyncRepository {
       debugPrint(
         '${successful ? '✅' : '❌'} [CertificationV2] ${response.statusCode} ${response.reasonPhrase ?? ''}',
       );
-      debugPrint('📥 [CertificationV2] Response: ${response.body}');
+      ApiLogger.logResponse(
+        'CertificationV2',
+        response,
+        maxBodyLength: ApiLogger.noTruncation,
+      );
       if (response.statusCode != 200) {
         throw CertificationV2SyncException(response.statusCode, response.body);
       }

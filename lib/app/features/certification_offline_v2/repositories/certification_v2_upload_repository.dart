@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:copramis_tool/app/core/config/environment_config.dart';
 import 'package:copramis_tool/app/core/services/endpoints/api_endpoints.dart';
 import 'package:copramis_tool/app/core/services/storage/secure_storage_service.dart';
+import 'package:copramis_tool/app/core/services/database/database_service.dart';
 
 class CertificationV2UploadRepository {
   CertificationV2UploadRepository({http.Client? client})
@@ -19,6 +20,38 @@ class CertificationV2UploadRepository {
 
   Future<Map<String, dynamic>> submitProducer(Map<String, dynamic> batch) =>
       _post('$_base/uploads/producer', batch);
+
+  Future<Map<String, dynamic>> corrections(
+    String operationId, {
+    int page = 0,
+    int size = 25,
+  }) async {
+    final url = Uri.parse('$_base/corrections').replace(
+      queryParameters: {
+        'operationId': operationId,
+        'page': '$page',
+        'size': '$size',
+      },
+    );
+    final response = await _withSessionRetry(
+      token: await _storage.ensureValidToken(),
+      userId: await _storage.getUserId(),
+      request: (headers) => _client.get(url, headers: headers),
+    );
+    return _decode(response, const [200], url.toString());
+  }
+
+  Future<Map<String, dynamic>> acknowledgeCorrection(String itemId) async {
+    final url = Uri.parse(
+      '$_base/corrections/${Uri.encodeComponent(itemId)}/acknowledgement',
+    );
+    final response = await _withSessionRetry(
+      token: await _storage.ensureValidToken(),
+      userId: await _storage.getUserId(),
+      request: (headers) => _client.put(url, headers: headers),
+    );
+    return _decode(response, const [200], url.toString());
+  }
 
   Future<Map<String, dynamic>> submitWarehouse(Map<String, dynamic> batch) =>
       _post('$_base/uploads/warehouse', batch);
@@ -72,9 +105,17 @@ class CertificationV2UploadRepository {
     request,
     String? contentType,
   }) async {
+    final workspace = DatabaseService().activeWorkspaceId;
+    void checkScope() {
+      if (DatabaseService().activeWorkspaceId != workspace) {
+        throw StateError('Account changed during certification request');
+      }
+    }
+
     Map<String, String> headers(String? accessToken) {
       final requestHeaders = <String, String>{
         'Authorization': 'Bearer $accessToken',
+        'Accept': 'application/json',
       };
       if (contentType != null) requestHeaders['Content-Type'] = contentType;
       if (userId != null && userId.isNotEmpty) {
@@ -83,17 +124,19 @@ class CertificationV2UploadRepository {
       return requestHeaders;
     }
 
-    final response = await request(
-      headers(token),
-    ).timeout(const Duration(seconds: 30));
+    final response = await request(headers(token))
+        .timeout(const Duration(seconds: 30));
+    checkScope();
     if (response.statusCode != 401) return response;
 
     debugPrint('🔐 [CertificationV2] 401 received; refreshing session');
     final refreshedToken = await _storage.forceRefreshToken();
+    checkScope();
     if (refreshedToken == null) return response;
-    return request(
-      headers(refreshedToken),
-    ).timeout(const Duration(seconds: 30));
+    final retried = await request(headers(refreshedToken))
+        .timeout(const Duration(seconds: 30));
+    checkScope();
+    return retried;
   }
 
   Map<String, dynamic> _decode(
