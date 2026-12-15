@@ -3,7 +3,9 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
@@ -230,13 +232,101 @@ class _BoundaryMapCaptureSheetState extends State<BoundaryMapCaptureSheet> {
   bool _isWarmingUp = false;
   String? _error;
   bool _followUser = true;
-  Position? _lastStreamPosition;
+  Completer<Position?>? _pendingCapture;
+  DateTime? _captureRequestedAt;
+
+  // Diagnostic metadata only. None of these fields influence capture decisions.
+  static int _nextGpsSession = 0;
+  late final int _gpsSession = ++_nextGpsSession;
+  int _gpsStreamSequence = 0;
+  int _gpsAttemptSequence = 0;
+  int? _gpsActiveAttempt;
+  DateTime? _gpsStreamReceivedAt;
+  String? _gpsMapOrigin;
+  String? _gpsSelectedSource;
+  Position? _gpsSelectedPosition;
+  DateTime? _gpsSelectedReceivedAt;
+  int? _gpsSelectedStreamSequence;
 
   StreamSubscription<Position>? _positionStream;
 
   // Default to Tanzania centre if GPS fails
   static const _defaultCenter = LatLng(-6.369028, 34.888822);
   static const _defaultZoom = 18.0;
+  static const _captureTimeout = Duration(seconds: 60);
+  static const _maximumCaptureFixAge = Duration(seconds: 5);
+  static const _captureAccuracyLimitMetres = 30.0;
+  static const _waitingForGps = 'Waiting for GPS signal, move to an open area';
+
+  void _logGps(
+    String event, {
+    int? attemptId,
+    String? source,
+    Position? position,
+    DateTime? receivedAt,
+    int? streamSequence,
+    double? latitude,
+    double? longitude,
+    Map<String, Object?> details = const {},
+  }) {
+    if (!kDebugMode) return;
+    final now = DateTime.now();
+    Object number(double? value) => value == null
+        ? 'unknown'
+        : value.isFinite
+        ? value
+        : value.toString();
+    final record = {
+      'event': event,
+      'sessionId': _gpsSession,
+      'attemptId': attemptId,
+      'loggedAt': now.toIso8601String(),
+      'source': source ?? 'unknown',
+      'provider': 'unknown_not_exposed_by_geolocator',
+      'latitude': number(latitude ?? position?.latitude),
+      'longitude': number(longitude ?? position?.longitude),
+      'fixTimestamp': position?.timestamp.toIso8601String() ?? 'unknown',
+      'accuracyMetres': number(position?.accuracy),
+      'receivedAt': receivedAt?.toIso8601String() ?? 'unknown',
+      'fixAgeMs': position == null
+          ? 'unknown'
+          : now.difference(position.timestamp).inMilliseconds,
+      'timeSinceUpdateMs': receivedAt == null
+          ? 'unknown'
+          : now.difference(receivedAt).inMilliseconds,
+      'streamSequence': streamSequence ?? 'unknown',
+      'latestStreamSequence': _gpsStreamSequence,
+      'pointCount': _points.length,
+      ...details,
+    };
+    debugPrint('[FarmGPS] ${jsonEncode(record)}');
+  }
+
+  void _logGpsSelection(
+    String source,
+    double latitude,
+    double longitude, {
+    Position? position,
+    DateTime? receivedAt,
+    int? streamSequence,
+  }) {
+    if (!kDebugMode) return;
+    _gpsSelectedSource = source;
+    _gpsSelectedPosition = position;
+    _gpsSelectedReceivedAt = receivedAt;
+    _gpsSelectedStreamSequence = streamSequence;
+    _logGps(
+      'capture_source_selected',
+      attemptId: _gpsActiveAttempt,
+      source: source,
+      position: position,
+      receivedAt: receivedAt,
+      streamSequence: streamSequence,
+      latitude: latitude,
+      longitude: longitude,
+      details: {'mapOrigin': _gpsMapOrigin ?? 'unknown'},
+    );
+  }
 
   @override
   void initState() {
@@ -247,6 +337,9 @@ class _BoundaryMapCaptureSheetState extends State<BoundaryMapCaptureSheet> {
 
   @override
   void dispose() {
+    _logGps('stream_dispose');
+    _pendingCapture?.complete(null);
+    _pendingCapture = null;
     _positionStream?.cancel();
     _mapController.dispose();
     super.dispose();
@@ -255,12 +348,17 @@ class _BoundaryMapCaptureSheetState extends State<BoundaryMapCaptureSheet> {
   // ── location init ─────────────────────────────────────────────────────────
 
   Future<void> _initializeLocation() async {
+    _logGps('initialization_started');
     setState(() {
       _isLoadingLocation = true;
       _isWarmingUp = false;
     });
 
     final hasPermission = await _checkAndRequestPermission();
+    _logGps(
+      'initialization_permission_result',
+      details: {'allowed': hasPermission},
+    );
     if (!hasPermission) return;
 
     // Warm-up GPS with lower accuracy to prime the hardware quickly.
@@ -268,22 +366,38 @@ class _BoundaryMapCaptureSheetState extends State<BoundaryMapCaptureSheet> {
     // start and may leave FusedLocationProviderClient in a transient state.
     setState(() => _isWarmingUp = true);
     try {
-      await Geolocator.getCurrentPosition(
+      final position = await Geolocator.getCurrentPosition(
         locationSettings: const LocationSettings(
           accuracy: LocationAccuracy.low,
           timeLimit: Duration(seconds: 5),
         ),
       );
-    } catch (_) {}
+      _logGps(
+        'warmup_result',
+        source: 'warmup_request',
+        position: position,
+        receivedAt: DateTime.now(),
+      );
+    } catch (error, stackTrace) {
+      _logGps(
+        'warmup_error',
+        details: {
+          'error': error.toString(),
+          'stackTrace': stackTrace.toString(),
+        },
+      );
+    }
     if (!mounted) return;
     setState(() => _isWarmingUp = false);
 
     await _getCurrentLocation();
     _startPositionStream();
+    _logGps('initialization_completed');
   }
 
   Future<bool> _checkAndRequestPermission() async {
     bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
+    _logGps('location_service_status', details: {'enabled': serviceEnabled});
     if (!serviceEnabled) {
       setState(() {
         _error = 'Please enable location services';
@@ -293,8 +407,10 @@ class _BoundaryMapCaptureSheetState extends State<BoundaryMapCaptureSheet> {
     }
 
     LocationPermission permission = await Geolocator.checkPermission();
+    _logGps('permission_checked', details: {'permission': permission.name});
     if (permission == LocationPermission.denied) {
       permission = await Geolocator.requestPermission();
+      _logGps('permission_requested', details: {'permission': permission.name});
     }
     if (permission == LocationPermission.denied) {
       setState(() {
@@ -315,6 +431,7 @@ class _BoundaryMapCaptureSheetState extends State<BoundaryMapCaptureSheet> {
   }
 
   Future<void> _getCurrentLocation() async {
+    _logGps('initial_position_request_started');
     try {
       final position = await Geolocator.getCurrentPosition(
         locationSettings: const LocationSettings(
@@ -322,38 +439,125 @@ class _BoundaryMapCaptureSheetState extends State<BoundaryMapCaptureSheet> {
           timeLimit: Duration(seconds: 15),
         ),
       );
+      final receivedAt = kDebugMode ? DateTime.now() : null;
+      _logGps(
+        'initial_position_received',
+        source: 'initial_position_request',
+        position: position,
+        receivedAt: receivedAt,
+      );
       if (!mounted) return;
+      if (kDebugMode) {
+        _gpsMapOrigin = 'initial_position_request';
+      }
       setState(() {
         _currentLocation = LatLng(position.latitude, position.longitude);
         _isLoadingLocation = false;
       });
       _mapController.move(_currentLocation!, _defaultZoom);
-    } catch (_) {
+    } catch (error, stackTrace) {
+      _logGps(
+        'initial_position_error',
+        details: {
+          'error': error.toString(),
+          'stackTrace': stackTrace.toString(),
+        },
+      );
       if (!mounted) return;
+      if (kDebugMode) {
+        _gpsMapOrigin = 'default_center';
+      }
       setState(() {
         _currentLocation = _defaultCenter;
         _isLoadingLocation = false;
       });
+      _logGps('map_default_center_used');
     }
   }
 
   void _startPositionStream() {
     // Use distanceFilter: 0 so the first position fires immediately.
-    // With distanceFilter: 2 the stream could stay silent while the user is
-    // stationary, leaving _lastStreamPosition null when they tap Add Point.
+    // With distanceFilter: 2 the stream could stay silent while stationary.
     const settings = LocationSettings(
       accuracy: LocationAccuracy.bestForNavigation,
       distanceFilter: 0,
     );
-    _positionStream = Geolocator.getPositionStream(
-      locationSettings: settings,
-    ).listen(_onPositionUpdate, onError: (_) {});
+    _logGps(
+      'stream_start_requested',
+      details: {
+        'accuracy': settings.accuracy.name,
+        'distanceFilterMetres': settings.distanceFilter,
+      },
+    );
+    _positionStream = Geolocator.getPositionStream(locationSettings: settings)
+        .listen(
+          _onPositionUpdate,
+          onError: (Object error, StackTrace stackTrace) {
+            _logGps(
+              'stream_error',
+              details: {
+                'error': error.toString(),
+                'stackTrace': stackTrace.toString(),
+              },
+            );
+            final pending = _pendingCapture;
+            _pendingCapture = null;
+            pending?.completeError(error, stackTrace);
+          },
+          onDone: () {
+            final pending = _pendingCapture;
+            _pendingCapture = null;
+            pending?.completeError(StateError('Location stream stopped'));
+          },
+        );
+    _logGps('stream_subscribed');
   }
 
   void _onPositionUpdate(Position position) {
+    if (!mounted) return;
+    if (kDebugMode) {
+      _gpsStreamSequence++;
+      _gpsStreamReceivedAt = DateTime.now();
+      _gpsMapOrigin = 'stream_update';
+      _logGps(
+        'stream_update',
+        attemptId: _gpsActiveAttempt,
+        source: 'live_stream',
+        position: position,
+        receivedAt: _gpsStreamReceivedAt,
+        streamSequence: _gpsStreamSequence,
+      );
+    }
     final newPos = LatLng(position.latitude, position.longitude);
     final accuracy = position.accuracy;
-    _lastStreamPosition = position;
+
+    final pending = _pendingCapture;
+    final requestedAt = _captureRequestedAt;
+    if (pending != null && requestedAt != null) {
+      final now = DateTime.now();
+      final fresh =
+          !position.timestamp.isBefore(requestedAt) &&
+          !position.timestamp.isAfter(now) &&
+          now.difference(position.timestamp) <= _maximumCaptureFixAge;
+      final accurate =
+          position.accuracy.isFinite &&
+          position.accuracy > 0 &&
+          position.accuracy < _captureAccuracyLimitMetres;
+      if (fresh && accurate) {
+        _pendingCapture = null;
+        pending.complete(position);
+      } else {
+        _logGps(
+          'capture_fix_ignored',
+          attemptId: _gpsActiveAttempt,
+          source: 'live_stream',
+          position: position,
+          details: {
+            'reason': fresh ? 'insufficient_accuracy' : 'stale_or_future_fix',
+          },
+        );
+      }
+    }
 
     setState(() {
       _currentAccuracy = accuracy;
@@ -368,59 +572,66 @@ class _BoundaryMapCaptureSheetState extends State<BoundaryMapCaptureSheet> {
   // ── capture ───────────────────────────────────────────────────────────────
 
   Future<void> _capturePoint() async {
-    if (!mounted || _isCapturing || _isLoadingLocation) return;
+    final attemptId = kDebugMode ? ++_gpsAttemptSequence : null;
+    if (!mounted || _isCapturing || _isLoadingLocation) {
+      _logGps(
+        'capture_ignored',
+        attemptId: attemptId,
+        details: {
+          'mounted': mounted,
+          'isCapturing': _isCapturing,
+          'isLoadingLocation': _isLoadingLocation,
+        },
+      );
+      return;
+    }
+    if (kDebugMode) _gpsActiveAttempt = attemptId;
+    _logGps('capture_started', attemptId: attemptId);
     HapticFeedback.mediumImpact();
     setState(() {
       _isCapturing = true;
       _error = null;
     });
 
+    // Match the millisecond precision of Android location timestamps.
+    _captureRequestedAt = DateTime.fromMillisecondsSinceEpoch(
+      DateTime.now().millisecondsSinceEpoch,
+    );
+    final pending = Completer<Position?>();
+    _pendingCapture = pending;
     try {
-      // 1) Prefer the live stream position when available and accurate.
-      //    Calling getCurrentPosition while a position stream is active can
-      //    fail on the first attempt on Android 16 due to a provider conflict.
-      if (_lastStreamPosition != null &&
-          _currentAccuracy > 0 &&
-          _currentAccuracy < 30) {
-        _addCapturedPoint(
-          _lastStreamPosition!.latitude,
-          _lastStreamPosition!.longitude,
-        );
-        return;
-      }
-
-      // 2) Use the position already shown on the map (set by _getCurrentLocation
-      //    or a stream update).  If the stream hasn't fired yet because the
-      //    user is stationary, _currentLocation is still the valid position
-      //    from init and is what the user sees on screen.
-      if (_currentLocation != null && _currentLocation != _defaultCenter) {
-        _addCapturedPoint(
-          _currentLocation!.latitude,
-          _currentLocation!.longitude,
-        );
-        return;
-      }
-
-      // 3) Explicit position request — only reached when both stream and init
-      //    failed to deliver a real position (very rare).
-      final position = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.bestForNavigation,
-          timeLimit: Duration(seconds: 15),
-        ),
+      _logGps(
+        'capture_waiting_for_stream',
+        attemptId: attemptId,
+        source: 'next_stream_fix',
+        details: {'timeoutSeconds': _captureTimeout.inSeconds},
+      );
+      final position = await pending.future.timeout(_captureTimeout);
+      if (!mounted || position == null) return;
+      _logGpsSelection(
+        'next_stream_fix',
+        position.latitude,
+        position.longitude,
+        position: position,
+        receivedAt: _gpsStreamReceivedAt,
+        streamSequence: _gpsStreamSequence,
       );
       _addCapturedPoint(position.latitude, position.longitude);
-    } catch (e) {
-      // 4) Last resort: OS-cached last known position.
-      try {
-        final lastKnown = await Geolocator.getLastKnownPosition();
-        if (lastKnown != null) {
-          _addCapturedPoint(lastKnown.latitude, lastKnown.longitude);
-          return;
-        }
-      } catch (_) {}
-      if (mounted) setState(() => _error = 'Failed to capture point');
+    } catch (error, stackTrace) {
+      _logGps(
+        error is TimeoutException ? 'capture_timeout' : 'capture_error',
+        attemptId: attemptId,
+        details: {
+          'error': error.toString(),
+          'stackTrace': stackTrace.toString(),
+        },
+      );
+      if (mounted) setState(() => _error = _waitingForGps);
     } finally {
+      if (identical(_pendingCapture, pending)) _pendingCapture = null;
+      _captureRequestedAt = null;
+      _logGps('capture_finished', attemptId: attemptId);
+      if (kDebugMode) _gpsActiveAttempt = null;
       if (mounted) setState(() => _isCapturing = false);
     }
   }
@@ -431,6 +642,26 @@ class _BoundaryMapCaptureSheetState extends State<BoundaryMapCaptureSheet> {
       (point) => point.latitude == latitude && point.longitude == longitude,
     );
     if (duplicate) {
+      if (kDebugMode) {
+        final matchedIndex = _points.indexWhere(
+          (point) => point.latitude == latitude && point.longitude == longitude,
+        );
+        _logGps(
+          'capture_duplicate_rejected',
+          attemptId: _gpsActiveAttempt,
+          source: _gpsSelectedSource,
+          position: _gpsSelectedPosition,
+          receivedAt: _gpsSelectedReceivedAt,
+          streamSequence: _gpsSelectedStreamSequence,
+          latitude: latitude,
+          longitude: longitude,
+          details: {
+            'matchedCornerIndex': matchedIndex + 1,
+            'matchedLatitude': _points[matchedIndex].latitude,
+            'matchedLongitude': _points[matchedIndex].longitude,
+          },
+        );
+      }
       setState(() {
         _error = 'These coordinates have already been captured.';
       });
@@ -445,6 +676,19 @@ class _BoundaryMapCaptureSheetState extends State<BoundaryMapCaptureSheet> {
       _points.add(newPoint);
       _currentLocation = LatLng(latitude, longitude);
     });
+    if (kDebugMode) {
+      _gpsMapOrigin = 'captured_point_from_${_gpsSelectedSource ?? 'unknown'}';
+    }
+    _logGps(
+      'capture_accepted',
+      attemptId: _gpsActiveAttempt,
+      source: _gpsSelectedSource,
+      position: _gpsSelectedPosition,
+      receivedAt: _gpsSelectedReceivedAt,
+      streamSequence: _gpsSelectedStreamSequence,
+      latitude: latitude,
+      longitude: longitude,
+    );
     _mapController.move(_currentLocation!, _mapController.camera.zoom);
   }
 
@@ -613,7 +857,7 @@ class _BoundaryMapCaptureSheetState extends State<BoundaryMapCaptureSheet> {
       icon = Icons.error_outline;
       color = Colors.red;
     } else if (_isCapturing) {
-      message = 'Capturing your location...';
+      message = _waitingForGps;
       sub = null;
       icon = Icons.gps_fixed;
       color = Colors.blue;
@@ -815,7 +1059,9 @@ class _BoundaryMapCaptureSheetState extends State<BoundaryMapCaptureSheet> {
                 const Spacer(),
                 // Undo
                 TextButton.icon(
-                  onPressed: _points.isEmpty ? null : _undoLastPoint,
+                  onPressed: _points.isEmpty || _isCapturing
+                      ? null
+                      : _undoLastPoint,
                   icon: const Icon(Icons.undo, size: 20),
                   label: const Text('Undo'),
                   style: TextButton.styleFrom(
@@ -826,7 +1072,7 @@ class _BoundaryMapCaptureSheetState extends State<BoundaryMapCaptureSheet> {
                 const SizedBox(width: 12),
                 // Done
                 FilledButton(
-                  onPressed: _isValid ? _saveBoundary : null,
+                  onPressed: _isValid && !_isCapturing ? _saveBoundary : null,
                   style: FilledButton.styleFrom(
                     backgroundColor: Colors.green,
                     disabledBackgroundColor: Colors.grey.shade300,

@@ -1,20 +1,28 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:copramis_tool/app/features/grower_registration/views/widgets/farm_boundary_card.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:material_ui/material_ui.dart';
 
 class _Gps extends GeolocatorPlatform {
   final updates = StreamController<Position>.broadcast();
-  Completer<Position>? pending;
   int requests = 0;
+  int lastKnownRequests = 0;
+  bool initialRequestsTimeout = false;
 
-  Position position(double latitude, double longitude) => Position(
-    latitude: latitude,
-    longitude: longitude,
-    timestamp: DateTime(2026, 12, 14),
-    accuracy: 100,
+  Position position(
+    double lat,
+    double lng, {
+    DateTime? timestamp,
+    double accuracy = 8,
+  }) => Position(
+    latitude: lat,
+    longitude: lng,
+    timestamp: timestamp ?? DateTime.now(),
+    accuracy: accuracy,
     altitude: 0,
     altitudeAccuracy: 0,
     heading: 0,
@@ -25,17 +33,32 @@ class _Gps extends GeolocatorPlatform {
 
   @override
   Future<bool> isLocationServiceEnabled() async => true;
-
   @override
   Future<LocationPermission> checkPermission() async =>
       LocationPermission.whileInUse;
-
   @override
   Future<Position> getCurrentPosition({
     LocationSettings? locationSettings,
   }) async {
     requests++;
-    return pending == null ? position(-6, 35) : await pending!.future;
+    if (initialRequestsTimeout) throw TimeoutException('No initial fix');
+    return position(
+      -6,
+      35,
+      timestamp: DateTime.now().subtract(const Duration(minutes: 3)),
+    );
+  }
+
+  @override
+  Future<Position?> getLastKnownPosition({
+    bool forceLocationManager = false,
+  }) async {
+    lastKnownRequests++;
+    return position(
+      -6,
+      35,
+      timestamp: DateTime.now().subtract(const Duration(minutes: 3)),
+    );
   }
 
   @override
@@ -44,40 +67,76 @@ class _Gps extends GeolocatorPlatform {
 }
 
 void main() {
-  const warning = 'These coordinates have already been captured.';
+  const waiting = 'Waiting for GPS signal, move to an open area';
+  const duplicate = 'These coordinates have already been captured.';
+  late _Gps gps;
+  late GeolocatorPlatform previous;
+  late DebugPrintCallback previousPrint;
+  late List<Map<String, dynamic>> logs;
 
-  Future<_Gps> mount(
+  setUp(() {
+    previous = GeolocatorPlatform.instance;
+    gps = _Gps();
+    GeolocatorPlatform.instance = gps;
+    logs = [];
+    previousPrint = debugPrint;
+    debugPrint = (String? message, {int? wrapWidth}) {
+      if (message != null && message.startsWith('[FarmGPS] ')) {
+        logs.add(
+          jsonDecode(message.substring('[FarmGPS] '.length))
+              as Map<String, dynamic>,
+        );
+      } else {
+        previousPrint(message, wrapWidth: wrapWidth);
+      }
+    };
+  });
+  tearDown(() async {
+    GeolocatorPlatform.instance = previous;
+    debugPrint = previousPrint;
+    await gps.updates.close();
+    expect(gps.lastKnownRequests, 0);
+  });
+
+  Future<void> mount(
     WidgetTester tester, {
     List<BoundaryPoint> existing = const [],
     ValueChanged<List<BoundaryPoint>>? onSaved,
   }) async {
-    final previous = GeolocatorPlatform.instance;
-    final gps = _Gps();
-    GeolocatorPlatform.instance = gps;
     addTearDown(() async {
-      GeolocatorPlatform.instance = previous;
-      await gps.updates.close();
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      debugPrint = previousPrint;
     });
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
           body: BoundaryMapCaptureSheet(
             existingPoints: existing,
+            onSaved: onSaved,
             showHeader: false,
             closeOnSave: false,
-            onSaved: onSaved,
           ),
         ),
       ),
     );
     await tester.pumpAndSettle();
-    gps.updates.add(gps.position(-6, 35));
-    await tester.pumpAndSettle();
-    return gps;
   }
 
-  Future<void> capture(WidgetTester tester) async {
+  Future<void> start(WidgetTester tester) async {
     await tester.tap(find.text('Add Point'));
+    await tester.pump();
+  }
+
+  Future<void> emit(WidgetTester tester, Position point) async {
+    gps.updates.add(point);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+  }
+
+  Future<void> capture(WidgetTester tester, double lat, double lng) async {
+    await start(tester);
+    await emit(tester, gps.position(lat, lng));
     await tester.pumpAndSettle();
   }
 
@@ -86,7 +145,116 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('rapid and stationary taps cannot add duplicate corners', (
+  testWidgets('initial timeouts and an old map never become the first corner', (
+    tester,
+  ) async {
+    gps.initialRequestsTimeout = true;
+    await mount(tester);
+    expect(gps.requests, 2);
+    await start(tester);
+    await tester.pump(const Duration(seconds: 40));
+    expect(find.text('0 points'), findsOneWidget);
+    expect(find.text('Capturing...'), findsOneWidget);
+    await emit(
+      tester,
+      gps.position(
+        -6,
+        35,
+        timestamp: DateTime.now().subtract(const Duration(minutes: 3)),
+      ),
+    );
+    expect(find.text('0 points'), findsOneWidget);
+    await emit(tester, gps.position(-5.9998, 35));
+    await tester.pumpAndSettle();
+    expect(find.text('1 point'), findsOneWidget);
+    expect(gps.requests, 2);
+    expect(
+      logs.singleWhere(
+        (l) => l['event'] == 'capture_source_selected',
+      )['source'],
+      'next_stream_fix',
+    );
+    await close(tester);
+  });
+
+  testWidgets(
+    'every tap requires another stream fix; exact duplicates stay rejected',
+    (tester) async {
+      await mount(tester);
+      await capture(tester, -6, 35);
+      await start(tester);
+      expect(find.text('1 point'), findsOneWidget);
+      expect(find.text(duplicate), findsNothing);
+      await emit(tester, gps.position(-6, 35));
+      await tester.pumpAndSettle();
+      expect(find.text(duplicate), findsOneWidget);
+      expect(find.text('1 point'), findsOneWidget);
+      expect(
+        logs.singleWhere(
+          (l) => l['event'] == 'capture_duplicate_rejected',
+        )['matchedCornerIndex'],
+        1,
+      );
+      // Preserve exact comparison: even a tiny coordinate difference is allowed.
+      await capture(tester, -5.99999999, 35);
+      expect(find.text('2 points'), findsOneWidget);
+      await close(tester);
+    },
+  );
+
+  testWidgets('checks all existing corners and undo permits recapture', (
+    tester,
+  ) async {
+    await mount(
+      tester,
+      existing: const [BoundaryPoint(latitude: -6, longitude: 35)],
+    );
+    await capture(tester, -5.9998, 35);
+    await capture(tester, -6, 35);
+    expect(find.text('2 points'), findsOneWidget);
+    expect(find.text(duplicate), findsOneWidget);
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    await capture(tester, -5.9998, 35);
+    expect(find.text('2 points'), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets(
+    'stale replay, future timestamps and poor accuracy keep waiting',
+    (tester) async {
+      await mount(tester);
+      final cached = gps.position(
+        -6,
+        35,
+        timestamp: DateTime.now().subtract(const Duration(seconds: 1)),
+      );
+      await emit(tester, cached);
+      await start(tester);
+      await emit(tester, cached);
+      await emit(
+        tester,
+        gps.position(
+          -6,
+          35,
+          timestamp: DateTime.now().add(const Duration(minutes: 1)),
+        ),
+      );
+      await emit(tester, gps.position(-6, 35, accuracy: 100));
+      expect(find.text('0 points'), findsOneWidget);
+      expect(find.text('Capturing...'), findsOneWidget);
+      await emit(tester, gps.position(-6, 35));
+      await tester.pumpAndSettle();
+      expect(find.text('1 point'), findsOneWidget);
+      expect(
+        logs.where((l) => l['event'] == 'capture_fix_ignored'),
+        hasLength(3),
+      );
+      await close(tester);
+    },
+  );
+
+  testWidgets('queued taps yield one corner and timeout unlocks retry', (
     tester,
   ) async {
     await mount(tester);
@@ -98,110 +266,72 @@ void main() {
     tap();
     tap();
     tap();
-    await tester.pumpAndSettle();
-    await capture(tester);
-    expect(find.text('1 point'), findsOneWidget);
-    expect(find.text(warning), findsOneWidget);
-    expect(
-      tester
-          .widget<FilledButton>(find.widgetWithText(FilledButton, 'Done'))
-          .onPressed,
-      isNull,
-    );
-    await close(tester);
-  });
-
-  testWidgets('checks all corners and allows recapture after undo', (
-    tester,
-  ) async {
-    final gps = await mount(tester);
-    await capture(tester);
-    // Even a tiny latitude change is a distinct coordinate pair.
-    gps.updates.add(gps.position(-5.99999999, 35));
-    await tester.pumpAndSettle();
-    await capture(tester);
-    expect(find.text('2 points'), findsOneWidget);
-    expect(find.text(warning), findsNothing);
-    // A longitude-only change is also allowed.
-    gps.updates.add(gps.position(-6, 35.00000001));
-    await tester.pumpAndSettle();
-    await capture(tester);
-    expect(find.text('3 points'), findsOneWidget);
-    expect(find.text(warning), findsNothing);
-    gps.updates.add(gps.position(-6, 35));
-    await tester.pumpAndSettle();
-    await capture(tester);
-    expect(find.text('3 points'), findsOneWidget);
-    expect(find.text(warning), findsOneWidget);
-    await tester.tap(find.text('Undo'));
-    await tester.pumpAndSettle();
-    expect(find.text(warning), findsNothing);
-    gps.updates.add(gps.position(-6, 35.00000001));
-    await tester.pumpAndSettle();
-    await capture(tester);
-    expect(find.text('3 points'), findsOneWidget);
-    await close(tester);
-  });
-
-  testWidgets('checks existing corners and saves three distinct corners', (
-    tester,
-  ) async {
-    List<BoundaryPoint>? saved;
-    final gps = await mount(
-      tester,
-      existing: const [BoundaryPoint(latitude: -6, longitude: 35)],
-      onSaved: (points) => saved = List.of(points),
-    );
-    await capture(tester);
-    expect(find.text('1 point'), findsOneWidget);
-    for (final longitude in [35.0001, 35.0002]) {
-      gps.updates.add(
-        gps.position(longitude == 35.0001 ? -6 : -5.9999, longitude),
-      );
-      await tester.pumpAndSettle();
-      await capture(tester);
-    }
-    await tester.tap(find.text('Done'));
-    await tester.pumpAndSettle();
-    expect(saved, hasLength(3));
-    expect(
-      saved!.map((p) => '${p.latitude},${p.longitude}').toSet(),
-      hasLength(3),
-    );
-    await close(tester);
-  });
-
-  testWidgets('only one request runs and capture unlocks after completion', (
-    tester,
-  ) async {
-    final gps = await mount(tester);
-    // Default centre and low accuracy force the explicit GPS request path.
-    gps.updates.add(gps.position(-6.369028, 34.888822));
-    await tester.pumpAndSettle();
-    final pending = Completer<Position>();
-    gps.pending = pending;
-    final before = gps.requests;
-    final tap = tester
-        .widget<ElevatedButton>(
-          find.widgetWithText(ElevatedButton, 'Add Point'),
-        )
-        .onPressed!;
-    tap();
-    tap();
     await tester.pump();
-    expect(gps.requests, before + 1);
-    expect(
-      tester
-          .widget<ElevatedButton>(
-            find.widgetWithText(ElevatedButton, 'Capturing...'),
-          )
-          .onPressed,
-      isNull,
-    );
-    pending.complete(gps.position(-6, 35));
+    await tester.pump(const Duration(seconds: 59));
+    expect(find.text('Capturing...'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 2));
     await tester.pumpAndSettle();
+    expect(find.text(waiting), findsOneWidget);
+    expect(find.text('0 points'), findsOneWidget);
+    await capture(tester, -6, 35);
     expect(find.text('1 point'), findsOneWidget);
-    expect(find.text('Add Point'), findsOneWidget);
+    expect(logs.where((l) => l['event'] == 'capture_ignored'), hasLength(2));
     await close(tester);
+  });
+
+  testWidgets(
+    'rapid sequential corners save and controls lock while capturing',
+    (tester) async {
+      List<BoundaryPoint>? saved;
+      await mount(tester, onSaved: (points) => saved = List.of(points));
+      await capture(tester, -6, 35);
+      await capture(tester, -5.9998, 35);
+      await capture(tester, -6, 35.0002);
+      await start(tester);
+      expect(
+        tester
+            .widget<FilledButton>(find.widgetWithText(FilledButton, 'Done'))
+            .onPressed,
+        isNull,
+      );
+      expect(
+        tester
+            .widget<TextButton>(find.widgetWithText(TextButton, 'Undo'))
+            .onPressed,
+        isNull,
+      );
+      await emit(tester, gps.position(-5.9998, 35.0002));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+      expect(saved, hasLength(4));
+      expect(gps.requests, 2);
+      await close(tester);
+    },
+  );
+
+  testWidgets('stream errors resolve pending capture without cached fallback', (
+    tester,
+  ) async {
+    await mount(tester);
+    await start(tester);
+    gps.updates.addError(StateError('GPS unavailable'));
+    await tester.pumpAndSettle();
+    expect(find.text('Add Point'), findsOneWidget);
+    expect(find.text(waiting), findsOneWidget);
+    expect(find.text('0 points'), findsOneWidget);
+    await capture(tester, -6, 35);
+    expect(find.text('1 point'), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('closing a pending capture cancels the wait safely', (
+    tester,
+  ) async {
+    await mount(tester);
+    await start(tester);
+    await close(tester);
+    await tester.pump(const Duration(seconds: 61));
+    expect(tester.takeException(), isNull);
   });
 }
