@@ -1,6 +1,7 @@
 import 'package:copramis_tool/app/core/services/file/file_upload_service.dart';
 import 'package:copramis_tool/app/core/themes/app_theme.dart';
 import 'package:copramis_tool/app/features/grower_registration/views/widgets/farm_boundary_card.dart';
+import 'package:copramis_tool/app/features/grower_registration/views/widgets/boundary_preview.dart';
 import 'package:copramis_tool/app/shared/widgets/buttons/shared_button.dart';
 import 'package:copramis_tool/app/shared/widgets/forms/custom_text_field.dart';
 import 'package:copramis_tool/app/shared/widgets/forms/document_upload_field.dart';
@@ -42,41 +43,53 @@ class FarmBoundaryCaptureField extends StatelessWidget {
   Widget build(BuildContext context) {
     final captured = value.points.isNotEmpty;
     final manual = value.method == 'MANUAL_ENTRY';
-    return InkWell(
-      onTap: () => _open(context),
-      borderRadius: BorderRadius.circular(14),
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          border: Border.all(color: Colors.grey.shade300),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        InkWell(
+          onTap: () => _open(context),
           borderRadius: BorderRadius.circular(14),
-        ),
-        child: Row(
-          children: [
-            Icon(Icons.map_outlined, color: AppTheme.primary),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Farm boundary',
-                    style: TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    captured
-                        ? '${value.points.length} corners captured${manual ? ' manually' : ' with GPS'}'
-                        : 'Capture with GPS or enter corners manually',
-                    style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
-                  ),
-                ],
-              ),
+          child: Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              border: Border.all(color: Colors.grey.shade300),
+              borderRadius: BorderRadius.circular(14),
             ),
-            const Icon(Icons.chevron_right),
-          ],
+            child: Row(
+              children: [
+                Icon(Icons.map_outlined, color: AppTheme.primary),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Farm boundary',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        captured
+                            ? '${value.points.length} corners captured${manual ? ' manually' : ' with GPS'}'
+                            : 'Capture with GPS or enter corners manually',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Colors.grey.shade600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const Icon(Icons.chevron_right),
+              ],
+            ),
+          ),
         ),
-      ),
+        if (captured)
+          BoundaryPreviewButton(
+            points: value.points.map((point) => point.toLatLng()).toList(),
+          ),
+      ],
     );
   }
 }

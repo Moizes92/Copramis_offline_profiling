@@ -17,9 +17,19 @@ class StockMenuAction {
 }
 
 class StockContextMenu extends StatefulWidget {
-  const StockContextMenu({super.key, required this.actions});
+  const StockContextMenu({
+    super.key,
+    required this.actions,
+    this.triggerBuilder,
+  });
 
   final List<StockMenuAction> actions;
+  final Widget Function(
+    BuildContext context,
+    VoidCallback openMenu,
+    Widget trigger,
+  )?
+  triggerBuilder;
 
   @override
   State<StockContextMenu> createState() => _StockContextMenuState();
@@ -30,6 +40,7 @@ class _StockContextMenuState extends State<StockContextMenu>
   final _portal = OverlayPortalController();
   final _link = LayerLink();
   final _menuKey = GlobalKey();
+  final _triggerKey = GlobalKey();
   late final AnimationController _controller;
   late final CurvedAnimation _scale;
   double _menuWidth = 176;
@@ -52,6 +63,8 @@ class _StockContextMenuState extends State<StockContextMenu>
   }
 
   void _open() {
+    _menuHeight =
+        widget.actions.length * 44.0 + (widget.actions.length - 1) * .5;
     _portal.show();
     _controller.forward(from: 0);
   }
@@ -67,36 +80,36 @@ class _StockContextMenuState extends State<StockContextMenu>
   Widget build(BuildContext context) => OverlayPortal(
     controller: _portal,
     overlayChildBuilder: (_) => _overlay(context),
-    child: CompositedTransformTarget(
-      link: _link,
-      child: InkWell(
-        onTap: _open,
-        borderRadius: BorderRadius.circular(20),
-        child: const Padding(
-          padding: EdgeInsets.only(left: 4),
-          child: Icon(
-            Icons.more_vert,
-            size: 20,
-            color: AppColors.textSecondary,
-          ),
-        ),
+    child:
+        widget.triggerBuilder?.call(context, _open, _trigger()) ?? _trigger(),
+  );
+
+  Widget _trigger() => CompositedTransformTarget(
+    key: _triggerKey,
+    link: _link,
+    child: InkWell(
+      onTap: _open,
+      borderRadius: BorderRadius.circular(20),
+      child: const Padding(
+        padding: EdgeInsets.only(left: 4),
+        child: Icon(Icons.more_vert, size: 20, color: AppColors.textSecondary),
       ),
     ),
   );
 
   Widget _overlay(BuildContext context) {
-    final box = context.findRenderObject()! as RenderBox;
+    final box = _triggerKey.currentContext!.findRenderObject()! as RenderBox;
     final origin = box.localToGlobal(Offset.zero);
     final screen = MediaQuery.sizeOf(context);
     final alignStart = origin.dx + _menuWidth < screen.width;
-    final alignBelow = origin.dy + _menuHeight < screen.height;
-    final offset = Offset(
-      alignStart ? 0 : box.size.width,
-      alignBelow ? box.size.height + 4 : -4,
-    );
-    final anchor = alignBelow
-        ? (alignStart ? Alignment.topLeft : Alignment.topRight)
-        : (alignStart ? Alignment.bottomLeft : Alignment.bottomRight);
+    final below = origin.dy + box.size.height + 4;
+    final desiredTop = below + _menuHeight < screen.height
+        ? below
+        : origin.dy - _menuHeight - 4;
+    final maxTop = (screen.height - _menuHeight - 8).clamp(8.0, screen.height);
+    final menuTop = desiredTop.clamp(8.0, maxTop);
+    final offset = Offset(alignStart ? 0 : box.size.width, menuTop - origin.dy);
+    final anchor = alignStart ? Alignment.topLeft : Alignment.topRight;
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
       onTap: _close,

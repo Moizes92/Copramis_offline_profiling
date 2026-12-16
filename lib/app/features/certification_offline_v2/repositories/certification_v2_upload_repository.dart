@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:copramis_tool/app/core/config/environment_config.dart';
 import 'package:copramis_tool/app/core/services/endpoints/api_endpoints.dart';
+import 'package:copramis_tool/app/core/services/endpoints/api_logger.dart';
 import 'package:copramis_tool/app/core/services/storage/secure_storage_service.dart';
 import 'package:copramis_tool/app/core/services/database/database_service.dart';
 
@@ -38,7 +39,7 @@ class CertificationV2UploadRepository {
       userId: await _storage.getUserId(),
       request: (headers) => _client.get(url, headers: headers),
     );
-    return _decode(response, const [200], url.toString());
+    return _decode(response, const [200], url.toString(), fullResponse: true);
   }
 
   Future<Map<String, dynamic>> acknowledgeCorrection(String itemId) async {
@@ -50,7 +51,7 @@ class CertificationV2UploadRepository {
       userId: await _storage.getUserId(),
       request: (headers) => _client.put(url, headers: headers),
     );
-    return _decode(response, const [200], url.toString());
+    return _decode(response, const [200], url.toString(), fullResponse: true);
   }
 
   Future<Map<String, dynamic>> submitWarehouse(Map<String, dynamic> batch) =>
@@ -142,13 +143,22 @@ class CertificationV2UploadRepository {
   Map<String, dynamic> _decode(
     http.Response response,
     List<int> expected,
-    String url,
-  ) {
+    String url, {
+    bool fullResponse = false,
+  }) {
     final successful = expected.contains(response.statusCode);
     debugPrint(
       '${successful ? '✅' : '❌'} [CertificationV2] ${response.statusCode} ${response.reasonPhrase ?? ''} $url',
     );
-    debugPrint('📥 [CertificationV2] Response: ${response.body}');
+    if (fullResponse) {
+      ApiLogger.logResponse(
+        'CertificationV2',
+        response,
+        maxBodyLength: ApiLogger.noTruncation,
+      );
+    } else {
+      debugPrint('📥 [CertificationV2] Response: ${response.body}');
+    }
     if (!expected.contains(response.statusCode)) {
       throw CertificationV2UploadException(response.statusCode, response.body);
     }

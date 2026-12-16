@@ -21,11 +21,24 @@ class CertificationV2SyncRepository {
   final http.Client _client;
   final _storage = SecureStorageService();
   final CertificationV2LocalRepository _localRepository;
+  // Login correction sync and the first-login operation picker use separate
+  // repository instances. Share only active requests, scoped to account/API.
+  static final Map<String, Future<List<OfflineOperation>>> _operationRequests =
+      {};
   String get _base => EnvironmentConfig.isPortalRealm
       ? ApiEndpoints.portal.certificationOfflineV2Base
       : ApiEndpoints.backoffice.certificationOfflineV2Base;
-  Future<List<OfflineOperation>> loadOperations() async {
+  Future<List<OfflineOperation>> loadOperations() {
     final workspace = _localRepository.activeWorkspaceId;
+    final key = '$_base|$workspace';
+    return _operationRequests.putIfAbsent(key, () {
+      return _fetchOperations(workspace).whenComplete(() {
+        _operationRequests.remove(key);
+      });
+    });
+  }
+
+  Future<List<OfflineOperation>> _fetchOperations(String? workspace) async {
     final decoded = await _getJson('$_base/sync/operations');
     if (workspace != _localRepository.activeWorkspaceId) {
       throw StateError('Account changed during operation sync');
@@ -55,7 +68,10 @@ class CertificationV2SyncRepository {
 
   /// AMCOS is a national catalogue; the response is stored under each
   /// operation so registration remains fully available offline after pull.
-  Future<dynamic> loadAmcos() => _getJson('$_base/sync/amcos');
+  Future<dynamic> loadAmcos() => _getJson(
+    '$_base/sync/amcos',
+    maxBodyLength: ApiLogger.defaultMaxBodyLength,
+  );
   Future<dynamic> loadDocuments() => _getJson('$_base/sync/documents');
   Future<void> syncOperation(OfflineOperation operation) async {
     final fieldSpecs = await loadFieldSpecs(operation.id);
@@ -113,7 +129,10 @@ class CertificationV2SyncRepository {
   Future<bool> isOperationReady(String operationId) =>
       _localRepository.isOperationReady(operationId);
 
-  Future<dynamic> _getJson(String url) async {
+  Future<dynamic> _getJson(
+    String url, {
+    int maxBodyLength = ApiLogger.noTruncation,
+  }) async {
     final token = await _storage.ensureValidToken();
     final userId = await _storage.getUserId();
     debugPrint('🌐 [CertificationV2] GET $url');
@@ -127,7 +146,7 @@ class CertificationV2SyncRepository {
       ApiLogger.logResponse(
         'CertificationV2',
         response,
-        maxBodyLength: ApiLogger.noTruncation,
+        maxBodyLength: maxBodyLength,
       );
       if (response.statusCode != 200) {
         throw CertificationV2SyncException(response.statusCode, response.body);

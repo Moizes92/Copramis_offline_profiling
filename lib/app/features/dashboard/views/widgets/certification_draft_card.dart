@@ -53,173 +53,173 @@ class CertificationDraftCard extends StatelessWidget {
     final farmCount =
         ((payload['producer'] as Map?)?['farms'] as List?)?.length ?? 0;
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 2),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.grey.withValues(alpha: .15)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: .04),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
+    final actions = <StockMenuAction>[
+      StockMenuAction(
+        label: 'View details',
+        icon: Icons.visibility_outlined,
+        onTap: onView,
       ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _Avatar(initials: _initials(displayName)),
-          const SizedBox(width: 14),
-          Expanded(
-            child: _DraftSummary(
-              name: displayName,
-              phone: phone,
-              isWarehouse: draft['registration_type'] == 'WAREHOUSE_OWNER',
-              farmCount: farmCount,
-              updatedAt: draft['updated_at']?.toString(),
-            ),
-          ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              CertificationDraftStatusBadge(status: status),
-              const SizedBox(height: 8),
-              if (isSyncing)
-                const SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              else
-                StockContextMenu(
-                  actions: [
-                    StockMenuAction(
-                      label: 'View details',
-                      icon: Icons.visibility_outlined,
-                      onTap: onView,
+      if (syncActionLabel != null && onSyncAction != null)
+        StockMenuAction(
+          label: syncActionLabel,
+          icon: syncActionLabel == 'Check status'
+              ? Icons.refresh
+              : Icons.cloud_upload_outlined,
+          onTap: onSyncAction!,
+        ),
+      if (draft['status'] == 'UPLOAD_BLOCKED')
+        StockMenuAction(
+          label: 'View issue',
+          icon: Icons.info_outline,
+          onTap: onView,
+        ),
+      if (draft['status'] == 'NEEDS_CORRECTION' &&
+          (draft['error_detail']?.toString().trim().isNotEmpty ?? false))
+        StockMenuAction(
+          label: 'View correction message',
+          icon: Icons.info_outline,
+          onTap: () {
+            final box = context.findRenderObject() as RenderBox;
+            final overlay =
+                Overlay.of(context).context.findRenderObject() as RenderBox;
+            final origin = box.localToGlobal(Offset.zero, ancestor: overlay);
+            showMenu<void>(
+              context: context,
+              position: RelativeRect.fromRect(
+                Rect.fromLTWH(
+                  origin.dx,
+                  origin.dy + box.size.height,
+                  box.size.width,
+                  0,
+                ),
+                Offset.zero & overlay.size,
+              ),
+              color: Colors.red.shade50,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+              items: [
+                PopupMenuItem<void>(
+                  enabled: false,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      maxWidth: 280,
+                      maxHeight: 180,
                     ),
-                    if (syncActionLabel != null && onSyncAction != null)
-                      StockMenuAction(
-                        label: syncActionLabel,
-                        icon: syncActionLabel == 'Check status'
-                            ? Icons.refresh
-                            : Icons.cloud_upload_outlined,
-                        onTap: onSyncAction!,
-                      ),
-                    if (draft['status'] == 'UPLOAD_BLOCKED')
-                      StockMenuAction(
-                        label: 'View issue',
-                        icon: Icons.info_outline,
-                        onTap: onView,
-                      ),
-                    if (draft['status'] == 'NEEDS_CORRECTION' &&
-                        (draft['error_detail']?.toString().trim().isNotEmpty ??
-                            false))
-                      StockMenuAction(
-                        label: 'View correction message',
-                        icon: Icons.info_outline,
-                        onTap: () {
-                          final box = context.findRenderObject() as RenderBox;
-                          final overlay =
-                              Overlay.of(context).context.findRenderObject()
-                                  as RenderBox;
-                          final origin = box.localToGlobal(
-                            Offset.zero,
-                            ancestor: overlay,
-                          );
-                          showMenu<void>(
-                            context: context,
-                            position: RelativeRect.fromRect(
-                              Rect.fromLTWH(
-                                origin.dx,
-                                origin.dy + box.size.height,
-                                box.size.width,
-                                0,
-                              ),
-                              Offset.zero & overlay.size,
-                            ),
-                            color: Colors.red.shade50,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            items: [
-                              PopupMenuItem<void>(
-                                enabled: false,
-                                child: ConstrainedBox(
-                                  constraints: const BoxConstraints(
-                                    maxWidth: 280,
-                                    maxHeight: 180,
-                                  ),
-                                  child: SingleChildScrollView(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Row(
-                                          children: [
-                                            Expanded(
-                                              child: Text(
-                                                'Correction message',
-                                                style: TextStyle(
-                                                  color: Colors.red.shade800,
-                                                  fontWeight: FontWeight.w700,
-                                                ),
-                                              ),
-                                            ),
-                                            IconButton(
-                                              icon: const Icon(
-                                                Icons.close,
-                                                size: 18,
-                                              ),
-                                              tooltip: 'Close',
-                                              visualDensity:
-                                                  VisualDensity.compact,
-                                              padding: EdgeInsets.zero,
-                                              constraints: const BoxConstraints(
-                                                minWidth: 32,
-                                                minHeight: 32,
-                                              ),
-                                              onPressed: () =>
-                                                  Navigator.of(context).pop(),
-                                            ),
-                                          ],
-                                        ),
-                                        const SizedBox(height: 6),
-                                        Text(
-                                          draft['error_detail'].toString(),
-                                          style: const TextStyle(
-                                            color: Colors.black87,
-                                            fontSize: 13,
-                                            height: 1.4,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
+                    child: SingleChildScrollView(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  'Correction message',
+                                  style: TextStyle(
+                                    color: Colors.red.shade800,
+                                    fontWeight: FontWeight.w700,
                                   ),
                                 ),
                               ),
+                              IconButton(
+                                icon: const Icon(Icons.close, size: 18),
+                                tooltip: 'Close',
+                                visualDensity: VisualDensity.compact,
+                                padding: EdgeInsets.zero,
+                                constraints: const BoxConstraints(
+                                  minWidth: 32,
+                                  minHeight: 32,
+                                ),
+                                onPressed: () => Navigator.of(context).pop(),
+                              ),
                             ],
-                          );
-                        },
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            draft['error_detail'].toString(),
+                            style: const TextStyle(
+                              color: Colors.black87,
+                              fontSize: 13,
+                              height: 1.4,
+                            ),
+                          ),
+                        ],
                       ),
-                    if (isDraft || isReady || isRejected)
-                      StockMenuAction(
-                        label: isDraft
-                            ? 'Continue editing'
-                            : isRejected
-                            ? 'Edit and retry'
-                            : 'Edit',
-                        icon: Icons.edit_outlined,
-                        onTap: onEdit,
-                      ),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      if (isDraft || isReady || isRejected)
+        StockMenuAction(
+          label: isDraft
+              ? 'Continue editing'
+              : isRejected
+              ? 'Edit and retry'
+              : 'Edit',
+          icon: Icons.edit_outlined,
+          onTap: onEdit,
+        ),
+    ];
+    return StockContextMenu(
+      actions: actions,
+      triggerBuilder: (context, openMenu, trigger) => Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: isSyncing ? null : openMenu,
+          borderRadius: BorderRadius.circular(16),
+          child: Container(
+            margin: const EdgeInsets.only(bottom: 2),
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: Colors.grey.withValues(alpha: .15)),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: .04),
+                  blurRadius: 8,
+                  offset: const Offset(0, 2),
+                ),
+              ],
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _Avatar(initials: _initials(displayName)),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: _DraftSummary(
+                    name: displayName,
+                    phone: phone,
+                    isWarehouse:
+                        draft['registration_type'] == 'WAREHOUSE_OWNER',
+                    farmCount: farmCount,
+                    updatedAt: draft['updated_at']?.toString(),
+                  ),
+                ),
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    CertificationDraftStatusBadge(status: status),
+                    const SizedBox(height: 8),
+                    if (isSyncing)
+                      const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    else
+                      trigger,
                   ],
                 ),
-            ],
+              ],
+            ),
           ),
-        ],
+        ),
       ),
     );
   }

@@ -15,6 +15,7 @@ import '../../../../core/themes/app_theme.dart';
 import '../../../../core/utils/geojson_helper.dart';
 import '../../../../shared/services/map_tile_cache_service.dart';
 import '../../../../shared/widgets/modals/modal_sheet.dart';
+import 'boundary_preview.dart';
 
 /// Boundary point model for farm coordinates
 class BoundaryPoint {
@@ -91,6 +92,12 @@ class _FarmBoundaryCardState extends State<FarmBoundaryCard> {
 
   bool get _isValid => _points.length >= 3;
 
+  @override
+  void didUpdateWidget(covariant FarmBoundaryCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _points = List.from(widget.points);
+  }
+
   Future<void> _openCaptureSheet() async {
     final sheetHeight = MediaQuery.of(context).size.height * 0.90;
     final result = await showCustomBottomSheet<List<BoundaryPoint>>(
@@ -99,7 +106,7 @@ class _FarmBoundaryCardState extends State<FarmBoundaryCard> {
       fixedHeight: sheetHeight,
       child: BoundaryMapCaptureSheet(existingPoints: _points),
     );
-    if (result != null) {
+    if (result != null && mounted) {
       setState(() => _points = result);
       widget.onBoundaryChanged(_points);
     }
@@ -141,6 +148,10 @@ class _FarmBoundaryCardState extends State<FarmBoundaryCard> {
             ),
           ),
         ),
+        if (_points.isNotEmpty)
+          BoundaryPreviewButton(
+            points: _points.map((point) => point.toLatLng()).toList(),
+          ),
         if (hasError)
           Padding(
             padding: const EdgeInsets.only(top: 6, left: 16),
