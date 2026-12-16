@@ -88,15 +88,18 @@ class CertificationV2CorrectionSync {
             } finally {
               // A failed count/list request must not prevent durable ACK retries.
               checkScope();
-              for (final correction
-                  in await _local.pendingCorrectionAcknowledgements()) {
+              final pending = await _local.pendingCorrectionAcknowledgements();
+              if (pending.isNotEmpty) {
                 checkScope();
                 try {
-                  final response = await _api.acknowledgeCorrection(
-                    correction['id'] as String,
+                  final responses = await _api.acknowledgeCorrections(
+                    pending.map((item) => item['id'] as String).toList(),
                   );
                   checkScope();
-                  await _local.recordCorrectionAcknowledgement(response);
+                  for (final response in responses) {
+                    checkScope();
+                    await _local.recordCorrectionAcknowledgement(response);
+                  }
                 } catch (error) {
                   checkScope();
                   partialFailure ??= error;

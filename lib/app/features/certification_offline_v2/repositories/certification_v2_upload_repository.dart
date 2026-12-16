@@ -54,6 +54,47 @@ class CertificationV2UploadRepository {
     return _decode(response, const [200], url.toString(), fullResponse: true);
   }
 
+  Future<List<Map<String, dynamic>>> acknowledgeCorrections(
+    List<String> itemIds,
+  ) async {
+    if (itemIds.isEmpty) return [];
+    final ids = itemIds.toSet();
+    final url = Uri.parse('$_base/corrections/acknowledgements');
+    final response = await _withSessionRetry(
+      token: await _storage.ensureValidToken(),
+      userId: await _storage.getUserId(),
+      contentType: 'application/json',
+      request: (headers) => _client.put(
+        url,
+        headers: headers,
+        body: jsonEncode({'itemIds': ids.toList()}),
+      ),
+    );
+    ApiLogger.logResponse(
+      'CertificationV2',
+      response,
+      maxBodyLength: ApiLogger.noTruncation,
+    );
+    if (response.statusCode != 200) {
+      throw CertificationV2UploadException(response.statusCode, response.body);
+    }
+    final decoded = jsonDecode(response.body);
+    if (decoded is! List ||
+        decoded.any((item) => item is! Map<String, dynamic>)) {
+      throw const FormatException('Expected correction acknowledgement list');
+    }
+    final receipts = decoded.cast<Map<String, dynamic>>();
+    final receivedIds = receipts.map((item) => item['itemId']).toSet();
+    if (receipts.length != ids.length ||
+        receivedIds.length != ids.length ||
+        !receivedIds.containsAll(ids)) {
+      throw const FormatException(
+        'Correction acknowledgement IDs do not match request',
+      );
+    }
+    return receipts;
+  }
+
   Future<Map<String, dynamic>> submitWarehouse(Map<String, dynamic> batch) =>
       _post('$_base/uploads/warehouse', batch);
 
@@ -125,8 +166,9 @@ class CertificationV2UploadRepository {
       return requestHeaders;
     }
 
-    final response = await request(headers(token))
-        .timeout(const Duration(seconds: 30));
+    final response = await request(
+      headers(token),
+    ).timeout(const Duration(seconds: 30));
     checkScope();
     if (response.statusCode != 401) return response;
 
@@ -134,8 +176,9 @@ class CertificationV2UploadRepository {
     final refreshedToken = await _storage.forceRefreshToken();
     checkScope();
     if (refreshedToken == null) return response;
-    final retried = await request(headers(refreshedToken))
-        .timeout(const Duration(seconds: 30));
+    final retried = await request(
+      headers(refreshedToken),
+    ).timeout(const Duration(seconds: 30));
     checkScope();
     return retried;
   }

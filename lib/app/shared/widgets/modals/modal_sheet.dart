@@ -96,6 +96,9 @@ Future<T?> showCustomBottomSheet<T>({
     isDismissible: isDismissible,
     enableDrag: isDismissible && showDragHandle,
     backgroundColor: Colors.transparent,
+    constraints: BoxConstraints.tightFor(
+      width: MediaQuery.sizeOf(context).width,
+    ),
     transitionAnimationController: null,
     builder: (context) {
       final sheetContent = fixedHeight != null
@@ -110,6 +113,7 @@ Future<T?> showCustomBottomSheet<T>({
         onPopInvokedWithResult: onPopInvokedWithResult,
         child: Column(
           mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisAlignment: MainAxisAlignment.end,
           children: [
             // Only show drag handle if enabled
