@@ -6,7 +6,6 @@ import 'package:copramis_tool/app/core/views/widgets/device_security_gate.dart';
 import 'package:copramis_tool/app/core/themes/app_theme.dart';
 import 'package:copramis_tool/app/core/views/widgets/app_lifecycle_observer.dart';
 import 'package:copramis_tool/app/shared/services/map_tile_cache_service.dart';
-import 'package:copramis_tool/app/features/certification_offline_v2/views/widgets/correction_sync_status.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -67,11 +66,8 @@ class _CopramIsProfilingAppState extends ConsumerState<CopramIsProfilingApp> {
         debugShowCheckedModeBanner: false,
         theme: AppTheme.lightTheme,
         routerConfig: _router,
-        builder: (context, child) => DeviceSecurityGate(
-          child: CorrectionSyncStatusBanner(
-            child: child ?? const SizedBox.shrink(),
-          ),
-        ),
+        builder: (context, child) =>
+            DeviceSecurityGate(child: child ?? const SizedBox.shrink()),
       ),
     );
   }

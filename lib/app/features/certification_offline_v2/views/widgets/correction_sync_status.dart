@@ -7,7 +7,7 @@ import '../../../auth/providers/auth_provider.dart';
 import '../../providers/certification_v2_correction_sync_state.dart';
 import '../../repositories/certification_v2_correction_sync.dart';
 
-/// Remains visible across post-login navigation without blocking saved work.
+/// Dashboard status only; operation-selection sheets appear above this banner.
 class CorrectionSyncStatusBanner extends ConsumerWidget {
   const CorrectionSyncStatusBanner({
     required this.child,

@@ -26,8 +26,9 @@ class ApiLogger {
     String source,
     http.Response response, {
     int maxBodyLength = defaultMaxBodyLength,
+    int? maxBase64Length,
   }) {
-    final body = _redactedBody(response.body);
+    final body = _redactedBody(response.body, maxBase64Length);
     if (maxBodyLength == noTruncation) {
       _logFullResponse(source, response.statusCode, body);
       return;
@@ -59,30 +60,40 @@ class ApiLogger {
     }
   }
 
-  static String _redactedBody(String body) {
+  static String _redactedBody(String body, int? maxBase64Length) {
     if (body.trim().isEmpty) return '<empty>';
 
     try {
       final decoded = jsonDecode(body);
-      return jsonEncode(_redact(decoded));
+      return jsonEncode(_redact(decoded, maxBase64Length));
     } catch (_) {
       return body.replaceAll(RegExp(r'\s+'), ' ').trim();
     }
   }
 
-  static Object? _redact(Object? value) {
+  static Object? _redact(Object? value, int? maxBase64Length) {
     if (value is Map) {
       return value.map((key, child) {
         final stringKey = key.toString();
         if (_sensitiveKeys.contains(stringKey.toLowerCase())) {
           return MapEntry(key, '[redacted]');
         }
-        return MapEntry(key, _redact(child));
+        if (maxBase64Length != null &&
+            maxBase64Length >= 0 &&
+            stringKey.toLowerCase().contains('base64') &&
+            child is String &&
+            child.length > maxBase64Length) {
+          return MapEntry(
+            key,
+            '${child.substring(0, maxBase64Length)}… [truncated]',
+          );
+        }
+        return MapEntry(key, _redact(child, maxBase64Length));
       });
     }
 
     if (value is List) {
-      return value.map(_redact).toList();
+      return value.map((child) => _redact(child, maxBase64Length)).toList();
     }
 
     return value;

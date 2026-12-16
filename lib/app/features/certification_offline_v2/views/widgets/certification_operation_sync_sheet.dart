@@ -111,12 +111,12 @@ class _CertificationOperationSyncSheetState
     await _storage.saveSelectedCertificationOperationId(operation.id);
     _savedOperationId = operation.id;
     certificationOperationChanged.value++;
+    if (mounted) Navigator.pop(context, operation.name);
     try {
       await CertificationV2CorrectionSync().refresh(operationId: operation.id);
     } catch (_) {
-      // Cached work remains available; the dashboard retries when online.
+      // The dashboard banner reports errors and offers Retry after dismissal.
     }
-    if (mounted) Navigator.pop(context, operation.name);
   }
 
   String _messageFor(CertificationV2SyncException error) {

@@ -166,9 +166,8 @@ class CertificationV2UploadRepository {
       return requestHeaders;
     }
 
-    final response = await request(
-      headers(token),
-    ).timeout(const Duration(seconds: 30));
+    final response = await request(headers(token))
+        .timeout(const Duration(seconds: 30));
     checkScope();
     if (response.statusCode != 401) return response;
 
@@ -176,9 +175,8 @@ class CertificationV2UploadRepository {
     final refreshedToken = await _storage.forceRefreshToken();
     checkScope();
     if (refreshedToken == null) return response;
-    final retried = await request(
-      headers(refreshedToken),
-    ).timeout(const Duration(seconds: 30));
+    final retried = await request(headers(refreshedToken))
+        .timeout(const Duration(seconds: 30));
     checkScope();
     return retried;
   }
@@ -198,6 +196,7 @@ class CertificationV2UploadRepository {
         'CertificationV2',
         response,
         maxBodyLength: ApiLogger.noTruncation,
+        maxBase64Length: 10,
       );
     } else {
       debugPrint('📥 [CertificationV2] Response: ${response.body}');

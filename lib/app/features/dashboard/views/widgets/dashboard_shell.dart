@@ -2,6 +2,7 @@ import 'package:copramis_tool/app/core/config/environment_config.dart';
 import 'package:copramis_tool/app/core/providers/internet_status_stream_provider.dart';
 import 'package:copramis_tool/app/core/themes/app_theme.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/models/offline_operation.dart';
+import 'package:copramis_tool/app/features/certification_offline_v2/views/widgets/correction_sync_status.dart';
 import 'package:copramis_tool/app/features/dashboard/views/widgets/certification_draft_list.dart';
 import 'package:copramis_tool/app/features/dashboard/views/widgets/dashboard_fab.dart';
 import 'package:copramis_tool/app/features/dashboard/views/widgets/dashboard_list_header.dart';
@@ -56,40 +57,42 @@ class DashboardShell extends ConsumerWidget {
       backgroundColor: AppTheme.backgroundWhite,
       drawer: const AppDrawer(),
       appBar: _appBar(context, ref, hasInternet),
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              DashboardStatsRow(operationId: operation?.id),
-              const SizedBox(height: 24),
-              DashboardSyncSection(
-                hasInternet: hasInternet,
-                operationId: operation?.id,
-                onPullCertificationData: onPullCertificationData,
-              ),
-              const SizedBox(height: 24),
-              DashboardListHeader(
-                operation: operation,
-                loadingDrafts: loadingDrafts || loadError != null,
-                draftCount: drafts.length,
-              ),
-              Expanded(
-                child: CertificationDraftList(
-                  isLoading: loadingDrafts,
-                  drafts: drafts,
-                  operation: operation,
-                  isReady: certificationReady,
-                  onRefresh: onRefreshDrafts,
-                  onView: onViewDraft,
-                  onEdit: onEditDraft,
-                  onSyncAction: onDraftSyncAction,
-                  syncingDraftId: syncingDraftId,
-                  loadError: loadError,
+      body: CorrectionSyncStatusBanner(
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                DashboardStatsRow(operationId: operation?.id),
+                const SizedBox(height: 24),
+                DashboardSyncSection(
+                  hasInternet: hasInternet,
+                  operationId: operation?.id,
+                  onPullCertificationData: onPullCertificationData,
                 ),
-              ),
-            ],
+                const SizedBox(height: 24),
+                DashboardListHeader(
+                  operation: operation,
+                  loadingDrafts: loadingDrafts || loadError != null,
+                  draftCount: drafts.length,
+                ),
+                Expanded(
+                  child: CertificationDraftList(
+                    isLoading: loadingDrafts,
+                    drafts: drafts,
+                    operation: operation,
+                    isReady: certificationReady,
+                    onRefresh: onRefreshDrafts,
+                    onView: onViewDraft,
+                    onEdit: onEditDraft,
+                    onSyncAction: onDraftSyncAction,
+                    syncingDraftId: syncingDraftId,
+                    loadError: loadError,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

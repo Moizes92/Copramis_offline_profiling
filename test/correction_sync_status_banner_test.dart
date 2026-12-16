@@ -37,13 +37,14 @@ void main() {
     ProviderScope(
       overrides: [authProvider.overrideWith(() => _Auth(authenticated))],
       child: MaterialApp(
-        builder: (_, child) =>
-            CorrectionSyncStatusBanner(onRetry: retry, child: child!),
         home: Scaffold(
-          body: Center(
-            child: TextButton(
-              onPressed: onSavedWork ?? () {},
-              child: const Text('Open saved application'),
+          body: CorrectionSyncStatusBanner(
+            onRetry: retry,
+            child: Center(
+              child: TextButton(
+                onPressed: onSavedWork ?? () {},
+                child: const Text('Open saved application'),
+              ),
             ),
           ),
         ),
@@ -106,6 +107,47 @@ void main() {
       expect(find.byType(CircularProgressIndicator), findsNothing);
     },
   );
+
+  testWidgets('operation sheet covers the dashboard correction loader', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    correctionSyncStatus.value = CorrectionSyncStatus(
+      phase: CorrectionSyncPhase.loading,
+      workspaceId: workspace,
+    );
+    await show(
+      tester,
+      onSavedWork: () {
+        showModalBottomSheet<void>(
+          context: tester.element(find.byType(CorrectionSyncStatusBanner)),
+          builder: (_) => const SizedBox(
+            key: ValueKey('operation-sheet'),
+            height: 220,
+            width: double.infinity,
+            child: Center(child: Text('Select operation')),
+          ),
+        );
+      },
+    );
+    await tester.tap(find.text('Open saved application'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    final spinner = tester.getCenter(find.byType(CircularProgressIndicator));
+    final sheet = tester.getRect(find.byKey(const ValueKey('operation-sheet')));
+    expect(sheet.contains(spinner), isTrue, reason: 'sheet=$sheet spinner=$spinner');
+    // The same coordinates hit the sheet, not the loader behind its route.
+    await tester.tapAt(spinner);
+    await tester.pump();
+    expect(find.text('Select operation'), findsOneWidget);
+    Navigator.of(tester.element(find.text('Select operation'))).pop();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+  });
 
   testWidgets('error can be dismissed without navigation', (tester) async {
     correctionSyncStatus.value = CorrectionSyncStatus(
