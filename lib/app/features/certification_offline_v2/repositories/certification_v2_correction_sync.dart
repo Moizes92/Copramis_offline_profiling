@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:copramis_tool/app/core/config/environment_config.dart';
 
 import '../models/offline_operation.dart';
 import '../providers/certification_v2_state.dart';
@@ -26,6 +27,10 @@ class CertificationV2CorrectionSync {
   static final Map<String, Future<void>> _running = {};
 
   Future<void> refresh({String? operationId}) {
+    if (!EnvironmentConfig.correctionsEnabled) {
+      resetCorrectionSyncStatus();
+      return Future<void>.value();
+    }
     final workspace = _local.activeWorkspaceId;
     if (workspace == null) return Future<void>.value();
     // Coalesce overlapping login and manual refreshes.

@@ -415,12 +415,15 @@ class CertificationV2LocalRepository {
   }) async =>
       (await loadDrafts(operationId: operationId))
           .where(
-            (draft) => !const [
-              'DRAFT',
-              'APPLIED',
-              'NEEDS_REVIEW',
-              'REJECTED',
-              'NEEDS_CORRECTION',
+            (draft) => const [
+              'READY_TO_SYNC',
+              'RETRY',
+              'AWAITING_CONFIRMATION',
+              'UPLOAD_BLOCKED',
+              'PENDING',
+              'CLASSIFIED',
+              'WAITING_FOR_ACCOUNT',
+              'FAILED',
             ].contains(draft['status']),
           )
           .toList()
@@ -431,7 +434,7 @@ class CertificationV2LocalRepository {
     return Sqflite.firstIntValue(
           await database.rawQuery(
             'SELECT COUNT(*) FROM ${DbConstants.certificationV2Drafts} '
-            "WHERE operation_id = ? AND status NOT IN ('DRAFT', 'APPLIED', 'NEEDS_REVIEW', 'REJECTED', 'NEEDS_CORRECTION')",
+            "WHERE operation_id = ? AND status IN ('READY_TO_SYNC', 'RETRY', 'AWAITING_CONFIRMATION', 'UPLOAD_BLOCKED', 'PENDING', 'CLASSIFIED', 'WAITING_FOR_ACCOUNT', 'FAILED')",
             [operationId],
           ),
         ) ??

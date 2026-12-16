@@ -71,7 +71,7 @@ class FarmBoundaryCaptureField extends StatelessWidget {
                       Text(
                         captured
                             ? '${value.points.length} corners captured${manual ? ' manually' : ' with GPS'}'
-                            : 'Capture with GPS or enter corners manually',
+                            : 'Capture farm corners with GPS',
                         style: TextStyle(
                           fontSize: 12,
                           color: Colors.grey.shade600,
@@ -103,6 +103,8 @@ class _FarmBoundarySheet extends StatefulWidget {
 }
 
 class _FarmBoundarySheetState extends State<_FarmBoundarySheet> {
+  // Retain the manual editor for a later release; only GPS is offered now.
+  bool get _manualEntryEnabled => false;
   late List<BoundaryPoint> _gpsPoints;
   late List<BoundaryPoint> _manualPoints;
   late String _method;
@@ -112,7 +114,9 @@ class _FarmBoundarySheetState extends State<_FarmBoundarySheet> {
   @override
   void initState() {
     super.initState();
-    _method = widget.value.method ?? 'GPS_TRACE';
+    _method = _manualEntryEnabled
+        ? widget.value.method ?? 'GPS_TRACE'
+        : 'GPS_TRACE';
     _gpsPoints = _method == 'GPS_TRACE' ? [...widget.value.points] : [];
     _manualPoints = _method == 'MANUAL_ENTRY' ? [...widget.value.points] : [];
     _surveyDocument = widget.value.surveyDocument;
@@ -156,7 +160,7 @@ class _FarmBoundarySheetState extends State<_FarmBoundarySheet> {
           ),
           const SizedBox(height: 6),
           Text(
-            'Choose how to capture the farm corners.',
+            'Capture the farm corners with GPS.',
             textAlign: TextAlign.center,
             style: TextStyle(color: Colors.grey.shade600),
           ),
@@ -164,7 +168,7 @@ class _FarmBoundarySheetState extends State<_FarmBoundarySheet> {
           Expanded(
             child: DefaultTabController(
               key: ValueKey(_method),
-              length: 2,
+              length: _manualEntryEnabled ? 2 : 1,
               initialIndex: _method == 'MANUAL_ENTRY' ? 1 : 0,
               child: Column(
                 children: [
@@ -177,15 +181,16 @@ class _FarmBoundarySheetState extends State<_FarmBoundarySheet> {
                       _method = index == 0 ? 'GPS_TRACE' : 'MANUAL_ENTRY';
                       _error = null;
                     }),
-                    tabs: const [
+                    tabs: [
                       Tab(
                         icon: Icon(Icons.my_location_outlined),
                         text: 'Capture coordinates',
                       ),
-                      Tab(
-                        icon: Icon(Icons.edit_location_alt_outlined),
-                        text: 'Enter manually',
-                      ),
+                      if (_manualEntryEnabled)
+                        Tab(
+                          icon: Icon(Icons.edit_location_alt_outlined),
+                          text: 'Enter manually',
+                        ),
                     ],
                   ),
                   const SizedBox(height: 12),
@@ -205,19 +210,20 @@ class _FarmBoundarySheetState extends State<_FarmBoundarySheet> {
                             ),
                           ),
                         ),
-                        _ManualContent(
-                          points: _manualPoints,
-                          document: _surveyDocument,
-                          onPointsChanged: (points) => setState(() {
-                            _manualPoints = points;
-                            _error = null;
-                          }),
-                          onDocumentChanged: (document) => setState(() {
-                            _surveyDocument = document;
-                            _error = null;
-                          }),
-                          onAdd: _addManualCorner,
-                        ),
+                        if (_manualEntryEnabled)
+                          _ManualContent(
+                            points: _manualPoints,
+                            document: _surveyDocument,
+                            onPointsChanged: (points) => setState(() {
+                              _manualPoints = points;
+                              _error = null;
+                            }),
+                            onDocumentChanged: (document) => setState(() {
+                              _surveyDocument = document;
+                              _error = null;
+                            }),
+                            onAdd: _addManualCorner,
+                          ),
                       ],
                     ),
                   ),

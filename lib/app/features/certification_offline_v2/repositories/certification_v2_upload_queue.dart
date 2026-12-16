@@ -270,6 +270,7 @@ class CertificationV2UploadQueue {
         );
         continue;
       }
+      if (!const ['READY_TO_SYNC', 'RETRY'].contains(draft['status'])) continue;
       final payload = draft['payload'] as Map<String, dynamic>;
       final party = payload['party'];
       if (clientItemId != null &&
