@@ -469,6 +469,14 @@ void main() {
         await service.close();
         var posts = 0;
         final client = MockClient((request) async {
+          if (request.method == 'GET') {
+            expect(request.url.path, endsWith('/uploads/by-client-batch-id'));
+            expect(
+              request.url.queryParameters['clientBatchId'],
+              'original-media-batch',
+            );
+            return http.Response('', 404);
+          }
           expect(request.method, 'POST');
           expect(
             request.url.path,
@@ -571,6 +579,9 @@ class _RecordedTransaction implements Transaction {
 }
 
 class _Server extends CertificationV2UploadRepository {
+  @override
+  Future<Map<String, dynamic>?> lookupByClientBatchId(String id) async => null;
+
   Map<String, dynamic>? received;
   int posts = 0;
   @override

@@ -94,14 +94,16 @@ class CertificationV2UploadQueue {
     ].contains(status)) {
       return const CertificationV2QueueResult(
         blocked: 1,
-        message: 'No saved server batch reference was found. Ask support to check this application before uploading again.',
+        message:
+            'No saved server batch reference was found. Ask support to check this application before uploading again.',
       );
     }
     if (const ['AWAITING_CONFIRMATION', 'UPLOAD_BLOCKED'].contains(status) &&
         (saved == null || (_saved(saved)['_request'] as Map?) == null)) {
       return const CertificationV2QueueResult(
         blocked: 1,
-        message: 'The original upload reference is missing. Ask support to check receipt before uploading again.',
+        message:
+            'The original upload reference is missing. Ask support to check receipt before uploading again.',
       );
     }
     return _push(operationId, clientItemId: clientItemId);
@@ -242,7 +244,46 @@ class CertificationV2UploadQueue {
               requestItems.whereType<Map>().any(
                 (item) => item['clientItemId'] == clientItemId,
               ))) {
-        await send(saved);
+        // Resolve uncertain receipt before replaying the potentially large POST.
+        attemptedIds.addAll(
+          requestItems.whereType<Map>().map(
+            (item) => '${item['clientItemId']}',
+          ),
+        );
+        try {
+          final receipt = await _upload.lookupByClientBatchId(
+            saved['client_batch_id'] as String,
+          );
+          if (receipt == null) {
+            await send(saved);
+          } else {
+            final batchId = receipt['id']?.toString();
+            if (batchId == null || batchId.isEmpty) {
+              throw const FormatException(
+                'Lookup response did not include a batch ID',
+              );
+            }
+            await _local.recordUploadReceipt(
+              clientBatchId: saved['client_batch_id'] as String,
+              batchId: batchId,
+              status: 'RECEIVED',
+            );
+            await _storeResponse({...saved, 'batch_id': batchId}, receipt);
+            checked += requestItems.length;
+          }
+        } on DatabaseException {
+          rethrow;
+        } on FileSystemException {
+          rethrow;
+        } catch (error) {
+          failed += requestItems.length;
+          await _setRequestStatus(
+            saved,
+            'AWAITING_CONFIRMATION',
+            'Could not check upload receipt. No upload was resent. '
+                'Press Retry confirmation or Push Data to check again. $error',
+          );
+        }
       }
     }
     final groups = <String, List<Map<String, dynamic>>>{};
@@ -263,7 +304,8 @@ class CertificationV2UploadQueue {
         'UPLOAD_BLOCKED',
       ].contains(draft['status'])) {
         blocked++;
-        message ??= 'Some applications have no recoverable upload reference. Open View details for the issue.';
+        message ??=
+            'Some applications have no recoverable upload reference. Open View details for the issue.';
         await _local.updateDraftMessage(
           draft['client_item_id'] as String,
           'The saved upload reference could not be found. Ask support to check the server record before uploading again.',

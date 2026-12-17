@@ -112,6 +112,22 @@ class CertificationV2UploadRepository {
     return _decode(response, const [200], url);
   }
 
+  /// Only an explicit 404 establishes that an uncertain upload is absent.
+  Future<Map<String, dynamic>?> lookupByClientBatchId(
+    String clientBatchId,
+  ) async {
+    final url = Uri.parse(
+      '$_base/uploads/by-client-batch-id',
+    ).replace(queryParameters: {'clientBatchId': clientBatchId});
+    final response = await _withSessionRetry(
+      token: await _storage.ensureValidToken(),
+      userId: await _storage.getUserId(),
+      request: (headers) => _client.get(url, headers: headers),
+    );
+    if (response.statusCode == 404) return null;
+    return _decode(response, const [200], url.toString());
+  }
+
   Future<Map<String, dynamic>> _post(
     String url,
     Map<String, dynamic> body,
@@ -166,8 +182,9 @@ class CertificationV2UploadRepository {
       return requestHeaders;
     }
 
-    final response = await request(headers(token))
-        .timeout(const Duration(seconds: 30));
+    final response = await request(
+      headers(token),
+    ).timeout(const Duration(seconds: 30));
     checkScope();
     if (response.statusCode != 401) return response;
 
@@ -175,8 +192,9 @@ class CertificationV2UploadRepository {
     final refreshedToken = await _storage.forceRefreshToken();
     checkScope();
     if (refreshedToken == null) return response;
-    final retried = await request(headers(refreshedToken))
-        .timeout(const Duration(seconds: 30));
+    final retried = await request(
+      headers(refreshedToken),
+    ).timeout(const Duration(seconds: 30));
     checkScope();
     return retried;
   }
