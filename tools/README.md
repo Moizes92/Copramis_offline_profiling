@@ -8,6 +8,19 @@ On Windows:
 tools\build_release.bat aab
 ```
 
+The Windows release wrapper uses the project's ignored `.pub-cache` directory.
+Keeping Flutter plugins on the same drive as the Android project avoids
+cross-drive Gradle path errors. For other Flutter commands in PowerShell, set
+the cache before resolving dependencies and building:
+
+```powershell
+$env:PUB_CACHE = Join-Path (Get-Location) '.pub-cache'
+flutter pub get
+flutter build appbundle --release
+```
+
+Run these commands from the project root. A fresh cache needs network access.
+
 On macOS:
 
 ```bash

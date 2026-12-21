@@ -3,29 +3,7 @@ param(
     [string[]]$FlutterArgs
 )
 
-$skipKgpWarningBlock = $false
-
-& flutter @FlutterArgs 2>&1 | ForEach-Object {
-    $line = $_.ToString()
-
-    if ($line -like 'WARNING: Your app uses the following plugins that apply Kotlin Gradle Plugin (KGP):*') {
-        $skipKgpWarningBlock = $true
-        return
-    }
-
-    if ($skipKgpWarningBlock) {
-        if ($line -like 'Running Gradle task *' -or $line -like 'Font asset "*') {
-            $skipKgpWarningBlock = $false
-        } else {
-            return
-        }
-    }
-
-    if ($line -like 'Font asset "* was tree-shaken,*') {
-        return
-    }
-
-    Write-Host $line
-}
-
+# Flutter plugins and the Android project must be on the same Windows drive.
+$env:PUB_CACHE = Join-Path (Split-Path $PSScriptRoot -Parent) '.pub-cache'
+& flutter @FlutterArgs
 exit $LASTEXITCODE
