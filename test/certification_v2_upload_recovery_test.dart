@@ -25,6 +25,7 @@ void main() {
         upload: server,
         pollAttempts: polls,
         pollInterval: Duration.zero,
+        receiptRetryInterval: Duration.zero,
       );
 
   Future<void> draft(
@@ -107,7 +108,9 @@ void main() {
               throw const SocketException('response lost');
           await queue().pushReadyDrafts(operationId: 'op-1');
           final original = server.posts.single;
+          var lookups = 0;
           server.onLookup = (id) async {
+            lookups++;
             expect(id, original['clientBatchId']);
             if (outcome == 'offline') {
               throw const SocketException('lookup offline');
@@ -126,6 +129,8 @@ void main() {
             await queue().pushReadyDrafts(operationId: 'op-1');
           }
           expect(server.posts.length, outcome == 'missing' ? 2 : 1);
+          expect(lookups, outcome == 'found' ? 1 : 3);
+          expect(server.lookupOperations, everyElement('op-1'));
           if (outcome == 'missing') expect(server.posts.last, original);
           expect(
             (await record('one'))['status'],
@@ -135,6 +140,98 @@ void main() {
       );
     }
   }
+
+  test('a delayed receipt is recovered without resending', () async {
+    await draft('one');
+    server.onPost = (_) async => throw const SocketException('response lost');
+    await queue().pushReadyDrafts(operationId: 'op-1');
+    final original = server.posts.single;
+    var attempts = 0;
+    server.onLookup = (_) async => ++attempts == 1
+        ? null
+        : _response(original, ['PENDING'], batch: 'PROCESSING');
+    await queue(
+      polls: 0,
+    ).runDraftAction(operationId: 'op-1', clientItemId: 'one');
+    expect(attempts, 2);
+    expect(server.posts, hasLength(1));
+    expect((await record('one'))['status'], 'PENDING');
+  });
+
+  test('receipt conflict does not resend the upload', () async {
+    await draft('one');
+    server.onPost = (_) async => throw const SocketException('response lost');
+    await queue().pushReadyDrafts(operationId: 'op-1');
+    server.onLookup = (_) async => throw const CertificationV2UploadException(
+      409,
+      '{"message":"Ambiguous reference"}',
+    );
+    await queue().pushReadyDrafts(operationId: 'op-1');
+    expect(server.posts, hasLength(1));
+    expect(
+      (await record('one'))['error_detail'],
+      contains('Ambiguous reference'),
+    );
+  });
+
+  test(
+    'startup checks saved receipts without resending missing uploads',
+    () async {
+      await draft('one');
+      server.onPost = (_) async => throw const SocketException('response lost');
+      await queue().pushReadyDrafts(operationId: 'op-1');
+      await queue().recoverOutstandingReceipts();
+      expect(server.posts, hasLength(1));
+      expect((await record('one'))['status'], 'AWAITING_CONFIRMATION');
+      final original = server.posts.single;
+      server.onLookup = (_) async => _response(original, ['APPLIED']);
+      await queue().recoverOutstandingReceipts();
+      expect(server.posts, hasLength(1));
+      expect((await record('one'))['status'], 'APPLIED');
+    },
+  );
+
+  test('new uploads split by size and preserve their item IDs', () async {
+    await draft('one');
+    await draft('two');
+    server.onPost = (body) async =>
+        _response(body, List.filled((body['items'] as List).length, 'APPLIED'));
+    final q = CertificationV2UploadQueue(
+      local: local,
+      upload: server,
+      pollAttempts: 0,
+      receiptRetryInterval: Duration.zero,
+      maxBatchBytes: 1,
+    );
+    await q.pushReadyDrafts(operationId: 'op-1');
+    expect(server.posts, hasLength(2));
+    expect(
+      server.posts
+          .map((b) => (b['items'] as List).single['clientItemId'])
+          .toSet(),
+      {'one', 'two'},
+    );
+    expect(
+      server.posts[0]['clientBatchId'],
+      isNot(server.posts[1]['clientBatchId']),
+    );
+  });
+
+  test('rejected item displays structured validation details', () async {
+    await draft('one');
+    server.onPost = (body) async {
+      final response = _response(body, ['REJECTED']);
+      (response['items'] as List).first['details'] = [
+        {'field': 'farm', 'reason': 'Invalid boundary'},
+      ];
+      return response;
+    };
+    await queue().pushReadyDrafts(operationId: 'op-1');
+    expect(
+      (await record('one'))['error_detail'],
+      contains('farm: Invalid boundary'),
+    );
+  });
 
   for (final status in [
     'PENDING',
@@ -328,7 +425,7 @@ void main() {
   }
 
   test(
-    'content conflicts require correction and retain the server explanation',
+    'content conflicts block resubmission and retain the server explanation',
     () async {
       await draft('one');
       server.onPost = (_) async => throw const CertificationV2UploadException(
@@ -336,7 +433,7 @@ void main() {
         '{"message":"ITEM_ALREADY_APPLIED: changed content"}',
       );
       await queue().pushReadyDrafts(operationId: 'op-1');
-      expect((await record('one'))['status'], 'NEEDS_CORRECTION');
+      expect((await record('one'))['status'], 'UPLOAD_BLOCKED');
       expect(
         (await record('one'))['error_detail'],
         contains('ITEM_ALREADY_APPLIED'),
@@ -562,6 +659,7 @@ void main() {
       server.onPost = (body) async => _response(body, ['APPLIED']);
       await queue().runDraftAction(operationId: 'op-1', clientItemId: 'one');
       expect(server.posts.last, original);
+      expect(server.posts, hasLength(1));
       expect((await record('unrelated'))['status'], 'READY_TO_SYNC');
     },
   );
@@ -572,7 +670,7 @@ void main() {
       await draft('one');
       server.onPost = (body) async => _response(body, []);
       await queue().pushReadyDrafts(operationId: 'op-1');
-      expect((await record('one'))['status'], 'AWAITING_CONFIRMATION');
+      expect((await record('one'))['status'], 'PENDING');
       expect((await local.pendingUploads()).single['status'], 'FOLLOW_UP');
       server.onGet = (_) async => _response(server.posts.single, ['APPLIED']);
       await queue().pushReadyDrafts(operationId: 'op-1');
@@ -650,10 +748,17 @@ Map<String, dynamic> _response(
 
 class _Server extends CertificationV2UploadRepository {
   Future<Map<String, dynamic>?> Function(String) onLookup = (_) async => null;
+  final lookupOperations = <String?>[];
 
   @override
-  Future<Map<String, dynamic>?> lookupByClientBatchId(String id) =>
-      onLookup(id);
+  Future<Map<String, dynamic>?> lookupByClientBatchId(
+    String id, {
+    String? operationId,
+  }) {
+    lookupOperations.add(operationId);
+    return onLookup(id);
+  }
+
   final posts = <Map<String, dynamic>>[];
   final types = <String>[];
   final gets = <String>[];

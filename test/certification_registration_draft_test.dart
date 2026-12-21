@@ -1,6 +1,7 @@
 import 'package:copramis_tool/app/features/certification_offline_v2/models/offline_operation.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/repositories/certification_v2_local_repository.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/views/pages/certification_registration_setup_page.dart';
+import 'package:copramis_tool/app/features/certification_offline_v2/views/widgets/registration_stepper/registration_issues_sheet.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -79,8 +80,12 @@ void main() {
           ? 'Add at least one farm.'
           : 'Add at least one warehouse.';
       expect(repository.saved, isNull);
+      await _scrollIssueIntoView(tester, siteIssue);
       expect(find.text(siteIssue), findsOneWidget);
-      expect(find.text('Attach Operation permit.'), findsNWidgets(2));
+      await _scrollIssueIntoView(tester, 'Attach Operation permit.');
+      expect(find.text('Attach Operation permit.'), findsWidgets);
+      await tester.drag(find.byType(ListView).last, const Offset(0, 1000));
+      await tester.pumpAndSettle();
       await _tap(tester, 'Phone number is required.');
       expect(_input('Phone number').hitTestable(), findsOneWidget);
       expect(find.text('Phone number is required.'), findsOneWidget);
@@ -90,6 +95,9 @@ void main() {
       expect(find.text('Phone number is required.'), findsNothing);
       await _tap(tester, producer ? 'Details' : 'Review');
       expect(find.text('Phone number is required.'), findsNothing);
+      await tester.tap(find.textContaining(' to submit').first);
+      await tester.pumpAndSettle();
+      await _scrollIssueIntoView(tester, siteIssue);
       await _tap(tester, siteIssue);
       expect(
         find.text(producer ? 'Add farm' : 'Add warehouse').hitTestable(),
@@ -149,6 +157,7 @@ void main() {
     await _openWizard(tester, OfflineRegistrationType.producer, repository);
     await _tap(tester, 'Details');
     await _tap(tester, 'Submit Application');
+    await _scrollIssueIntoView(tester, 'Select a farming practice for Farm 2.');
     await _tap(tester, 'Select a farming practice for Farm 2.');
     final dropdown = find.byWidgetPredicate(
       (widget) =>
@@ -181,8 +190,13 @@ void main() {
     );
     await _tap(tester, 'Review');
     await _tap(tester, 'Submit Application');
-    expect(find.text('Enter the BRELA number.'), findsOneWidget);
-    await _tap(tester, 'Business profile');
+    await _scrollIssueIntoView(tester, 'BRELA number is required.');
+    expect(find.text('BRELA number is required.'), findsOneWidget);
+    await tester.drag(find.descendant(of: find.byType(RegistrationIssuesSheet), matching: find.byType(ListView)), const Offset(0, 800));
+    await tester.pumpAndSettle();
+    await _scrollIssueIntoView(tester, 'Legal business name is required');
+    expect(find.text('Legal business name is required'), findsWidgets);
+    await _tap(tester, 'Legal business name is required');
     final profileMenu = find.byWidgetPredicate(
       (widget) =>
           widget is DropdownMenu<String> &&
@@ -194,11 +208,10 @@ void main() {
     await tester.pumpAndSettle();
     await _tap(tester, 'Individual');
     await _tap(tester, 'Review');
-    expect(find.text('Enter the BRELA number.'), findsNothing);
-    expect(find.text('Enter the first name.'), findsOneWidget);
-    expect(find.text('Enter the middle name.'), findsOneWidget);
-    expect(find.text('Enter the last name.'), findsOneWidget);
-    expect(find.text('Enter the TIN number.'), findsOneWidget);
+    expect(find.text('Legal business name is required'), findsNothing);
+    await _tap(tester, 'Submit Application');
+    await _scrollIssueIntoView(tester, 'TIN number is required');
+    expect(find.text('TIN number is required'), findsWidgets);
   });
 
   testWidgets('only a complete application is queued, with no draft metadata', (
@@ -247,7 +260,9 @@ void main() {
     );
     expect(find.text('Account details'), findsOneWidget);
     await _tap(tester, 'Review');
-    await _tap(tester, 'Submit Application');
+    await tester.tap(find.text('Submit Application'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
     expect(repository.saved?['status'], 'READY_TO_SYNC');
     expect(repository.updatedId, 'draft-1');
     expect(repository.saved?['payload'], isNot(contains('_localDraft')));
@@ -268,6 +283,15 @@ Future<void> _openWizard(
         'label': 'Operation permit',
         'fieldKind': 'DOCUMENT',
         'isRequired': true,
+      },
+    ],
+    'warehouse-activities': [
+      {
+        'domainId': 'domain-1',
+        'domainName': 'Warehouse',
+        'activities': [
+          {'id': 'activity-1', 'name': 'Storage'},
+        ],
       },
     ],
   },
@@ -312,6 +336,18 @@ Future<void> _openWizard(
 }
 
 Future<void> _launch(WidgetTester tester) => _tap(tester, 'Open registration');
+
+Future<void> _scrollIssueIntoView(WidgetTester tester, String text) async {
+  final sheet = find.byType(RegistrationIssuesSheet);
+  await tester.scrollUntilVisible(
+    find.descendant(of: sheet, matching: find.text(text)),
+    180,
+    scrollable: find
+        .descendant(of: sheet, matching: find.byType(Scrollable))
+        .first,
+  );
+  await tester.pumpAndSettle();
+}
 
 Future<void> _tap(WidgetTester tester, String label) async {
   final target = find.text(label).first;

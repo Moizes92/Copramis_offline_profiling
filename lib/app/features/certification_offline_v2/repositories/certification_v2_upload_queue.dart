@@ -1,6 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
+import 'package:http/http.dart' as http;
 import 'package:sqflite/sqflite.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/models/certification_draft_action.dart';
 
@@ -17,6 +20,8 @@ class CertificationV2UploadQueue {
     CertificationV2UploadRepository? upload,
     this.pollAttempts = 15,
     this.pollInterval = const Duration(seconds: 2),
+    this.receiptRetryInterval = const Duration(seconds: 2),
+    this.maxBatchBytes = 1024 * 1024,
   }) : _local = local ?? CertificationV2LocalRepository(),
        _upload = upload ?? CertificationV2UploadRepository();
 
@@ -24,6 +29,8 @@ class CertificationV2UploadQueue {
   final CertificationV2UploadRepository _upload;
   final int pollAttempts;
   final Duration pollInterval;
+  final Duration receiptRetryInterval;
+  final int maxBatchBytes;
 
   Future<T> _exclusive<T>(Future<T> Function() action) {
     final workspace = _local.activeWorkspaceId;
@@ -38,6 +45,21 @@ class CertificationV2UploadQueue {
   Future<CertificationV2QueueResult> pushReadyDrafts({
     required String operationId,
   }) => _exclusive(() => _push(operationId));
+
+  /// On startup, check uncertain receipts without resending or uploading drafts.
+  Future<void> recoverOutstandingReceipts() => _exclusive(() async {
+    final pending = await _local.pendingUploads();
+    final operations = pending
+        .where(
+          (row) => row['batch_id'] == null && row['status'] == 'UNCONFIRMED',
+        )
+        .map((row) => row['operation_id'])
+        .whereType<String>()
+        .toSet();
+    for (final operation in operations) {
+      await _push(operation, recoveryOnly: true);
+    }
+  });
 
   /// A card action is scoped to this draft (or its original immutable batch).
   /// Re-read under the shared lock so stale menus cannot replay a synced item.
@@ -112,6 +134,7 @@ class CertificationV2UploadQueue {
   Future<CertificationV2QueueResult> _push(
     String operationId, {
     String? clientItemId,
+    bool recoveryOnly = false,
   }) async {
     var submitted = 0;
     var failed = 0;
@@ -122,7 +145,7 @@ class CertificationV2UploadQueue {
     final attemptedIds = <String>{};
     final checkedBatches = <String>{};
 
-    if (clientItemId == null) {
+    if (clientItemId == null && !recoveryOnly) {
       final candidates = await _local.pushableDrafts(operationId: operationId);
       for (final draft in candidates) {
         if (const [
@@ -193,10 +216,7 @@ class CertificationV2UploadQueue {
         final detail =
             _safeMessage(error.body) ??
             'Upload request returned HTTP ${error.statusCode}.';
-        final changed =
-            detail.contains('CLIENT_BATCH_CHANGED') ||
-            detail.contains('ITEM_ALREADY_APPLIED');
-        if (error.statusCode == 400 || changed) {
+        if (error.statusCode == 400) {
           corrections += count;
           await _setRequestStatus(saved, 'NEEDS_CORRECTION', detail);
           await _save(saved, 'LOCAL_REJECTED');
@@ -240,6 +260,7 @@ class CertificationV2UploadQueue {
           (_saved(saved)['_request'] as Map?)?['items'] as List? ?? const [];
       if (saved['operation_id'] == operationId &&
           saved['batch_id'] == null &&
+          (!recoveryOnly || saved['status'] == 'UNCONFIRMED') &&
           (clientItemId == null ||
               requestItems.whereType<Map>().any(
                 (item) => item['clientItemId'] == clientItemId,
@@ -251,16 +272,84 @@ class CertificationV2UploadQueue {
           ),
         );
         try {
-          final receipt = await _upload.lookupByClientBatchId(
-            saved['client_batch_id'] as String,
-          );
+          Map<String, dynamic>? receipt;
+          var misses = 0;
+          for (var attempt = 0; attempt < 3; attempt++) {
+            Duration? serverDelay;
+            try {
+              receipt = await _upload.lookupByClientBatchId(
+                saved['client_batch_id'] as String,
+                operationId: saved['operation_id'] as String?,
+              );
+              if (receipt != null) break;
+              misses++;
+            } on CertificationV2UploadException catch (error) {
+              if (error.statusCode != 429 && error.statusCode < 500) rethrow;
+              if (attempt == 2) rethrow;
+              final retryAfter = error.retryAfter;
+              if (retryAfter != null) {
+                final seconds = int.tryParse(retryAfter);
+                if (seconds != null && seconds >= 0) {
+                  serverDelay = Duration(seconds: seconds);
+                } else {
+                  try {
+                    final delay = HttpDate.parse(
+                      retryAfter,
+                    ).difference(DateTime.now().toUtc());
+                    if (!delay.isNegative) serverDelay = delay;
+                  } on FormatException {
+                    /* Ignore invalid Retry-After values. */
+                  }
+                }
+              }
+            } on SocketException {
+              if (attempt == 2) rethrow;
+            } on http.ClientException {
+              if (attempt == 2) rethrow;
+            } on TimeoutException {
+              if (attempt == 2) rethrow;
+            }
+            if (attempt < 2) {
+              final base = receiptRetryInterval * (1 << attempt);
+              final jitter = Duration(
+                milliseconds: base.inMilliseconds == 0
+                    ? 0
+                    : Random().nextInt(base.inMilliseconds ~/ 4 + 1),
+              );
+              final delay = base + jitter;
+              await Future<void>.delayed(
+                serverDelay != null && serverDelay > delay
+                    ? serverDelay
+                    : delay,
+              );
+            }
+          }
           if (receipt == null) {
-            await send(saved);
+            if (misses < 3) {
+              throw const FormatException(
+                'Receipt lookup could not be confirmed; try again.',
+              );
+            }
+            if (!recoveryOnly && saved['status'] != 'UPLOAD_BLOCKED') {
+              await send(saved);
+            } else if (saved['status'] == 'UPLOAD_BLOCKED') {
+              blocked += requestItems.length;
+              message ??=
+                  'Upload is blocked. Resolve the server error before trying again.';
+            }
           } else {
             final batchId = receipt['id']?.toString();
             if (batchId == null || batchId.isEmpty) {
               throw const FormatException(
                 'Lookup response did not include a batch ID',
+              );
+            }
+            if ((receipt['clientBatchId'] != null &&
+                    receipt['clientBatchId'] != saved['client_batch_id']) ||
+                (receipt['operationId'] != null &&
+                    receipt['operationId'] != saved['operation_id'])) {
+              throw const FormatException(
+                'Receipt does not match the original upload',
               );
             }
             await _local.recordUploadReceipt(
@@ -269,12 +358,26 @@ class CertificationV2UploadQueue {
               status: 'RECEIVED',
             );
             await _storeResponse({...saved, 'batch_id': batchId}, receipt);
+            await _poll({...saved, 'batch_id': batchId}, receipt);
             checked += requestItems.length;
           }
         } on DatabaseException {
           rethrow;
         } on FileSystemException {
           rethrow;
+        } on CertificationV2UploadException catch (error) {
+          if (error.statusCode == 429 || error.statusCode >= 500) {
+            failed += requestItems.length;
+          } else {
+            blocked += requestItems.length;
+          }
+          final detail =
+              _safeMessage(error.body) ??
+              (error.body.trim().isNotEmpty
+                  ? error.body
+                  : 'Receipt lookup returned HTTP ${error.statusCode}.');
+          await _setRequestStatus(saved, 'AWAITING_CONFIRMATION', detail);
+          message ??= detail;
         } catch (error) {
           failed += requestItems.length;
           await _setRequestStatus(
@@ -285,6 +388,13 @@ class CertificationV2UploadQueue {
           );
         }
       }
+    }
+    if (recoveryOnly) {
+      return CertificationV2QueueResult(
+        checked: checked,
+        failed: failed,
+        blocked: blocked,
+      );
     }
     final groups = <String, List<Map<String, dynamic>>>{};
     final draftsToHandle = clientItemId != null
@@ -330,29 +440,66 @@ class CertificationV2UploadQueue {
       groups.putIfAbsent('${draft['registration_type']}', () => []).add(draft);
     }
     for (final drafts in groups.values) {
-      final body = <String, dynamic>{
-        'clientBatchId': const Uuid().v4(),
-        'operationId': operationId,
-        'items': [
-          for (var i = 0; i < drafts.length; i++)
-            {
-              ...(drafts[i]['payload'] as Map<String, dynamic>),
-              'clientItemId': drafts[i]['client_item_id'],
-              'sequenceNo': i + 1,
-            },
-        ],
-      };
-      final type = drafts.first['registration_type'] as String;
-      await _local.prepareUpload(body: body, registrationType: type);
-      notifyCertificationDraftStatusChanged();
-      await send({
-        'client_batch_id': body['clientBatchId'],
-        'operation_id': operationId,
-        'response_json': jsonEncode({
-          '_request': body,
-          '_registrationType': type,
-        }),
-      });
+      final batches = <List<Map<String, dynamic>>>[];
+      var current = <Map<String, dynamic>>[];
+      var size = utf8
+          .encode(
+            jsonEncode({
+              'clientBatchId': '00000000-0000-0000-0000-000000000000',
+              'operationId': operationId,
+              'items': [],
+            }),
+          )
+          .length;
+      for (final draft in drafts) {
+        final item = {
+          ...(draft['payload'] as Map<String, dynamic>),
+          'clientItemId': draft['client_item_id'],
+          'sequenceNo': current.length + 1,
+        };
+        final itemSize = utf8.encode(jsonEncode(item)).length + 1;
+        if (current.isNotEmpty && size + itemSize > maxBatchBytes) {
+          batches.add(current);
+          current = [];
+          size = utf8
+              .encode(
+                jsonEncode({
+                  'clientBatchId': '00000000-0000-0000-0000-000000000000',
+                  'operationId': operationId,
+                  'items': [],
+                }),
+              )
+              .length;
+        }
+        current.add(draft);
+        size += itemSize;
+      }
+      if (current.isNotEmpty) batches.add(current);
+      for (final batch in batches) {
+        final body = <String, dynamic>{
+          'clientBatchId': const Uuid().v4(),
+          'operationId': operationId,
+          'items': [
+            for (var i = 0; i < batch.length; i++)
+              {
+                ...(batch[i]['payload'] as Map<String, dynamic>),
+                'clientItemId': batch[i]['client_item_id'],
+                'sequenceNo': i + 1,
+              },
+          ],
+        };
+        final type = drafts.first['registration_type'] as String;
+        await _local.prepareUpload(body: body, registrationType: type);
+        notifyCertificationDraftStatusChanged();
+        await send({
+          'client_batch_id': body['clientBatchId'],
+          'operation_id': operationId,
+          'response_json': jsonEncode({
+            '_request': body,
+            '_registrationType': type,
+          }),
+        });
+      }
     }
     notifyCertificationDraftStatusChanged();
     return CertificationV2QueueResult(
@@ -411,7 +558,12 @@ class CertificationV2UploadQueue {
     Map<String, dynamic> response,
   ) async {
     final items = (response['items'] as List? ?? const []).whereType<Map>();
-    final returnedIds = items.map((item) => item['clientItemId']).toSet();
+    final returnedIds = items
+        .where(
+          (item) => item['status'] != null && '${item['status']}'.isNotEmpty,
+        )
+        .map((item) => item['clientItemId'])
+        .toSet();
     final request = _saved(saved)['_request'] as Map?;
     final missing = (request?['items'] as List? ?? const [])
         .whereType<Map>()
@@ -436,10 +588,12 @@ class CertificationV2UploadQueue {
     );
     await _applyResponse(saved, response);
     for (final item in missing) {
-      await _local.updateDraftMessage(
+      await _local.updateServerDraftStatus(
         '${item['clientItemId']}',
-        'The server received this batch but has not returned this registration\'s status yet.',
+        'PENDING',
         clientBatchId: saved['client_batch_id'] as String,
+        errorDetail:
+            'The server received this batch but has not returned this registration\'s status yet.',
       );
     }
     notifyCertificationDraftStatusChanged();
@@ -546,9 +700,30 @@ class CertificationV2UploadQueue {
         id,
         status,
         clientBatchId: saved['client_batch_id'] as String,
-        errorDetail: item['errorDetail']?.toString(),
+        errorDetail: _itemMessage(item),
       );
     }
+  }
+
+  String? _itemMessage(Map item) {
+    final lines = <String>[];
+    final error = item['errorDetail']?.toString().trim();
+    if (error != null && error.isNotEmpty) lines.add(error);
+    final details = item['details'];
+    if (details is List) {
+      for (final detail in details.whereType<Map>()) {
+        final parts = [
+          detail['field'],
+          detail['reason'],
+          detail['value'],
+        ].where((v) => v != null && '$v'.trim().isNotEmpty).map((v) => '$v');
+        if (parts.isNotEmpty) lines.add(parts.join(': '));
+      }
+    }
+    if (item['status'] == 'NEEDS_REVIEW' && lines.isEmpty) {
+      lines.add('An officer needs to review this registration.');
+    }
+    return lines.isEmpty ? null : lines.join('\n');
   }
 }
 

@@ -36,6 +36,7 @@ class _DashboardSyncSectionState extends ConsumerState<DashboardSyncSection>
   Timer? _processingTimer;
   bool _checkingProcessing = false;
   bool _pullingCertificationData = false;
+  bool _startupReceiptsChecked = false;
 
   @override
   void initState() {
@@ -73,7 +74,12 @@ class _DashboardSyncSectionState extends ConsumerState<DashboardSyncSection>
     if (!widget.hasInternet || _checkingProcessing) return;
     _checkingProcessing = true;
     try {
-      await CertificationV2UploadQueue().pollProcessingBatches();
+      final queue = CertificationV2UploadQueue();
+      if (!_startupReceiptsChecked) {
+        _startupReceiptsChecked = true;
+        await queue.recoverOutstandingReceipts();
+      }
+      await queue.pollProcessingBatches();
       ref.invalidate(
         certificationV2ReadyDraftCountProvider(widget.operationId),
       );

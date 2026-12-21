@@ -470,7 +470,8 @@ void main() {
         var posts = 0;
         final client = MockClient((request) async {
           if (request.method == 'GET') {
-            expect(request.url.path, endsWith('/uploads/by-client-batch-id'));
+            expect(request.url.path, endsWith('/uploads/my-receipt'));
+            expect(request.url.queryParameters['operationId'], 'op');
             expect(
               request.url.queryParameters['clientBatchId'],
               'original-media-batch',
@@ -515,6 +516,7 @@ void main() {
           local: local,
           upload: CertificationV2UploadRepository(client: client),
           pollAttempts: 0,
+          receiptRetryInterval: Duration.zero,
         );
         await queue.pushReadyDrafts(operationId: 'op');
         expect(posts, 1);
@@ -580,7 +582,10 @@ class _RecordedTransaction implements Transaction {
 
 class _Server extends CertificationV2UploadRepository {
   @override
-  Future<Map<String, dynamic>?> lookupByClientBatchId(String id) async => null;
+  Future<Map<String, dynamic>?> lookupByClientBatchId(
+    String id, {
+    String? operationId,
+  }) async => null;
 
   Map<String, dynamic>? received;
   int posts = 0;

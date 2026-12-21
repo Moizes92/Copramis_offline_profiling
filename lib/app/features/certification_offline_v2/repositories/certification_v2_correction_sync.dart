@@ -72,6 +72,11 @@ class CertificationV2CorrectionSync {
             }
 
             checkScope();
+            final previouslySaved =
+                (await _local.pendingCorrectionAcknowledgements())
+                    .map((item) => item['id'])
+                    .toSet();
+            final completedOperations = <String>{};
             try {
               final operations = await _sync.loadOperations();
               checkScope();
@@ -82,6 +87,7 @@ class CertificationV2CorrectionSync {
                 if (operation.pendingCorrectionCount == 0) continue;
                 try {
                   await _download(operation, checkScope);
+                  completedOperations.add(operation.id);
                 } catch (error) {
                   checkScope();
                   partialFailure ??= error;
@@ -93,7 +99,13 @@ class CertificationV2CorrectionSync {
             } finally {
               // A failed count/list request must not prevent durable ACK retries.
               checkScope();
-              final pending = await _local.pendingCorrectionAcknowledgements();
+              final pending = (await _local.pendingCorrectionAcknowledgements())
+                  .where(
+                    (item) =>
+                        previouslySaved.contains(item['id']) ||
+                        completedOperations.contains(item['operation_id']),
+                  )
+                  .toList();
               if (pending.isNotEmpty) {
                 checkScope();
                 try {
@@ -138,6 +150,7 @@ class CertificationV2CorrectionSync {
   ) async {
     // ACKs reorder the server's awaiting/delivered list. Finish reading pages
     // before acknowledging anything; repeated downloads are idempotent locally.
+    final downloaded = <Map<String, dynamic>>[];
     for (var page = 0; ; page++) {
       checkScope();
       final response = await _api.corrections(operation.id, page: page);
@@ -146,13 +159,9 @@ class CertificationV2CorrectionSync {
       if (content is! List) {
         throw const FormatException('Missing correction page content');
       }
-      for (final value in content) {
-        checkScope();
-        await _local.importCorrection(
-          operation: operation,
-          correction: Map<String, dynamic>.from(value as Map),
-        );
-      }
+      downloaded.addAll(
+        content.map((value) => Map<String, dynamic>.from(value as Map)),
+      );
       final metadata = response['page'];
       final pages =
           response['totalPages'] ??
@@ -162,6 +171,13 @@ class CertificationV2CorrectionSync {
           (pages is num && page + 1 >= pages)) {
         break;
       }
+    }
+    for (final correction in downloaded) {
+      checkScope();
+      await _local.importCorrection(
+        operation: operation,
+        correction: correction,
+      );
     }
   }
 }

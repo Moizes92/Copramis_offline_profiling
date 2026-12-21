@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:copramis_tool/app/features/certification_offline_v2/repositories/certification_v2_local_repository.dart';
 import 'package:copramis_tool/app/core/themes/app_theme.dart';
 import 'package:copramis_tool/app/features/dashboard/views/widgets/certification_draft_detail_data.dart';
 import 'package:copramis_tool/app/features/dashboard/views/widgets/certification_draft_detail_section.dart';
@@ -16,6 +19,27 @@ class CertificationDraftDetailsSheet extends StatelessWidget {
   final Map<String, dynamic> draft;
   final bool canEdit;
 
+  Future<Map?> _serverItem() async {
+    final operation = draft['operation_id'];
+    final itemId = draft['client_item_id'];
+    if (operation is! String || itemId is! String) return null;
+    final upload = await CertificationV2LocalRepository().uploadForDraft(
+      operationId: operation,
+      clientItemId: itemId,
+    );
+    if (upload == null) return null;
+    final response = jsonDecode(upload['response_json'] as String? ?? '{}');
+    if (response is! Map || response['items'] is! List) return null;
+    for (final item in (response['items'] as List).whereType<Map>()) {
+      if (item['clientItemId'] == itemId &&
+          item['supersededByItemId'] == null &&
+          item['correctionStatus'] != 'RESUBMITTED') {
+        return item;
+      }
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final payload = CertificationDraftDetailData.map(draft['payload']);
@@ -23,10 +47,13 @@ class CertificationDraftDetailsSheet extends StatelessWidget {
       future: CertificationDraftReferenceNames.load(
         payload['operationId']?.toString(),
       ),
-      builder: (context, snapshot) => _DraftDetails(
-        draft: draft,
-        canEdit: canEdit,
-        references: snapshot.data ?? const CertificationDraftReferenceNames(),
+      builder: (context, snapshot) => FutureBuilder<Map?>(
+        future: _serverItem(),
+        builder: (context, item) => _DraftDetails(
+          draft: {...draft, 'server_item': item.data},
+          canEdit: canEdit,
+          references: snapshot.data ?? const CertificationDraftReferenceNames(),
+        ),
       ),
     );
   }
@@ -46,19 +73,32 @@ class _DraftDetails extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final payload = CertificationDraftDetailData.map(draft['payload']);
+    final serverItem = CertificationDraftDetailData.map(draft['server_item']);
     final party = CertificationDraftDetailData.map(payload['party']);
     final account = CertificationDraftDetailData.map(payload['account']);
     final producer = CertificationDraftDetailData.map(payload['producer']);
     final warehouse = CertificationDraftDetailData.map(payload['warehouse']);
     final storedStatus = '${draft['status'] ?? 'DRAFT'}'.replaceAll('_', ' ');
     final underReview = storedStatus == 'NEEDS REVIEW';
-    final status = underReview ? 'Synced' : storedStatus;
+    final status = underReview ? 'Needs officer review' : storedStatus;
     final name = CertificationDraftDetailData.name(party, account);
     final sections = <CertificationDraftDetailSection>[
       CertificationDraftDetailSection('Application', [
         MapEntry('Status', status),
+        if (CertificationDraftDetailData.hasValue(serverItem['applicationId']))
+          MapEntry('Application ID', '${serverItem['applicationId']}'),
+        if (CertificationDraftDetailData.hasValue(
+          serverItem['applicationStatus'],
+        ))
+          MapEntry(
+            'Application decision',
+            '${serverItem['applicationStatus']}',
+          ),
         if (underReview)
-          MapEntry('Submission status', 'Submitted to COPRA — under review'),
+          MapEntry(
+            'Submission status',
+            'An officer needs to review this registration.',
+          ),
         MapEntry(
           'Registration type',
           CertificationDraftDetailData.registrationType(draft),
@@ -69,6 +109,16 @@ class _DraftDetails extends StatelessWidget {
       if (CertificationDraftDetailData.hasValue(draft['error_detail']))
         CertificationDraftDetailSection('Processing message', [
           MapEntry('Message', '${draft['error_detail']}'),
+        ]),
+      if (payload['uploadsToReattach'] is List &&
+          (payload['uploadsToReattach'] as List).isNotEmpty)
+        CertificationDraftDetailSection('Documents to reattach', [
+          for (final document
+              in (payload['uploadsToReattach'] as List).whereType<Map>())
+            MapEntry(
+              '${document['field'] ?? 'Document'}',
+              '${document['documentName'] ?? document['name'] ?? document['documentId'] ?? 'Reattach this document'}',
+            ),
         ]),
       if (account.isNotEmpty)
         CertificationDraftDetailSection(

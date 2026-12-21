@@ -797,7 +797,11 @@ class _CertificationRegistrationSetupPageState
           'profile.tradingName',
           validateBusinessName(_tradingName.text, label: 'Trading name'),
         );
-        add(1, 'profile.brelaNumber', validateBrela(_brelaNumber.text));
+        add(
+          1,
+          'profile.brelaNumber',
+          validateBrela(_brelaNumber.text),
+        );
       } else {
         add(
           1,
@@ -1066,6 +1070,18 @@ class _CertificationRegistrationSetupPageState
     });
     try {
       final payload = _payload();
+      final original = widget.draft?['payload'];
+      if (original is Map && original['applicantPartyId'] != null) {
+        payload['applicantPartyId'] = original['applicantPartyId'];
+        payload['partyExists'] = true;
+        payload.remove('party');
+        payload.remove('partyIdentifiers');
+        payload.remove('account');
+        payload.remove('accountStatus');
+        if (original['uploadsToReattach'] != null) {
+          payload['uploadsToReattach'] = original['uploadsToReattach'];
+        }
+      }
       if (status == 'DRAFT') payload['_localDraft'] = _localDraft;
       _draftId = await _repository.saveDraft(
         operationId: widget.operation.id,

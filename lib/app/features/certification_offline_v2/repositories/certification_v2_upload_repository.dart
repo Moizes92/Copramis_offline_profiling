@@ -76,7 +76,11 @@ class CertificationV2UploadRepository {
       maxBodyLength: ApiLogger.noTruncation,
     );
     if (response.statusCode != 200) {
-      throw CertificationV2UploadException(response.statusCode, response.body);
+      throw CertificationV2UploadException(
+        response.statusCode,
+        response.body,
+        retryAfter: response.headers['retry-after'],
+      );
     }
     final decoded = jsonDecode(response.body);
     if (decoded is! List ||
@@ -114,11 +118,19 @@ class CertificationV2UploadRepository {
 
   /// Only an explicit 404 establishes that an uncertain upload is absent.
   Future<Map<String, dynamic>?> lookupByClientBatchId(
-    String clientBatchId,
-  ) async {
-    final url = Uri.parse(
-      '$_base/uploads/by-client-batch-id',
-    ).replace(queryParameters: {'clientBatchId': clientBatchId});
+    String clientBatchId, {
+    String? operationId,
+  }) async {
+    final url =
+        Uri.parse(
+          '$_base/uploads/${EnvironmentConfig.isPortalRealm ? 'by-client-batch-id' : 'my-receipt'}',
+        ).replace(
+          queryParameters: {
+            'clientBatchId': clientBatchId,
+            if (operationId != null && operationId.isNotEmpty)
+              'operationId': operationId,
+          },
+        );
     final response = await _withSessionRetry(
       token: await _storage.ensureValidToken(),
       userId: await _storage.getUserId(),
@@ -220,7 +232,11 @@ class CertificationV2UploadRepository {
       debugPrint('📥 [CertificationV2] Response: ${response.body}');
     }
     if (!expected.contains(response.statusCode)) {
-      throw CertificationV2UploadException(response.statusCode, response.body);
+      throw CertificationV2UploadException(
+        response.statusCode,
+        response.body,
+        retryAfter: response.headers['retry-after'],
+      );
     }
     final decoded = jsonDecode(response.body);
     if (decoded is Map<String, dynamic>) return decoded;
@@ -265,7 +281,12 @@ class CertificationV2UploadRepository {
 }
 
 class CertificationV2UploadException implements Exception {
-  const CertificationV2UploadException(this.statusCode, this.body);
+  const CertificationV2UploadException(
+    this.statusCode,
+    this.body, {
+    this.retryAfter,
+  });
   final int statusCode;
   final String body;
+  final String? retryAfter;
 }

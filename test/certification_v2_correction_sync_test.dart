@@ -97,7 +97,8 @@ void main() {
 
   test('correction flag follows the selected environment', () {
     dotenv.testLoad(
-      fileInput: 'ENVIRONMENT=production\nDEV_CORRECTIONS_ENABLED=true\nPROD_CORRECTIONS_ENABLED=false',
+      fileInput:
+          'ENVIRONMENT=production\nDEV_CORRECTIONS_ENABLED=true\nPROD_CORRECTIONS_ENABLED=false',
     );
     expect(EnvironmentConfig.correctionsEnabled, isFalse);
     dotenv.testLoad(
@@ -106,25 +107,28 @@ void main() {
     expect(EnvironmentConfig.correctionsEnabled, isTrue);
   });
 
-  test('status stays loading across operations and correction download then clears', () async {
-    final entered = Completer<void>();
-    final gate = Completer<void>();
-    api.page = (_, _) async {
-      entered.complete();
-      await gate.future;
-      return {
-        'content': [correction()],
-        'last': true,
+  test(
+    'status stays loading across operations and correction download then clears',
+    () async {
+      final entered = Completer<void>();
+      final gate = Completer<void>();
+      api.page = (_, _) async {
+        entered.complete();
+        await gate.future;
+        return {
+          'content': [correction()],
+          'last': true,
+        };
       };
-    };
-    final request = coordinator().refresh();
-    expect(correctionSyncStatus.value.phase, CorrectionSyncPhase.loading);
-    await entered.future;
-    expect(correctionSyncStatus.value.phase, CorrectionSyncPhase.loading);
-    gate.complete();
-    await request;
-    expect(correctionSyncStatus.value.phase, CorrectionSyncPhase.idle);
-  });
+      final request = coordinator().refresh();
+      expect(correctionSyncStatus.value.phase, CorrectionSyncPhase.loading);
+      await entered.future;
+      expect(correctionSyncStatus.value.phase, CorrectionSyncPhase.loading);
+      gate.complete();
+      await request;
+      expect(correctionSyncStatus.value.phase, CorrectionSyncPhase.idle);
+    },
+  );
 
   test(
     'operations timeout publishes retryable error and a retry clears it',
@@ -176,74 +180,83 @@ void main() {
     },
   );
 
-  test('restores after handover cleanup, acknowledges server ID, never pushes unedited data', () async {
-    await local.saveDraft(
-      operationId: 'op',
-      registrationType: 'PRODUCER',
-      clientItemId: 'registration',
-      payload: {},
-      status: 'NEEDS_REVIEW',
-    );
-    await local.purgeSyncedDrafts();
-    await coordinator().refresh();
-    expect((await draft())['client_item_id'], 'registration');
-    expect((await draft())['status'], 'NEEDS_CORRECTION');
-    expect((await draft())['error_detail'], 'Correct the boundary');
-    expect(api.acks, ['attempt-a']);
-    expect(await local.pendingCorrectionAcknowledgements(), isEmpty);
-    await CertificationV2UploadQueue(
-      local: local,
-      upload: api,
-    ).pushReadyDrafts(operationId: 'op');
-    expect(api.posts, isEmpty);
-  });
+  test(
+    'restores after handover cleanup, acknowledges server ID, never pushes unedited data',
+    () async {
+      await local.saveDraft(
+        operationId: 'op',
+        registrationType: 'PRODUCER',
+        clientItemId: 'registration',
+        payload: {},
+        status: 'NEEDS_REVIEW',
+      );
+      await local.purgeSyncedDrafts();
+      await coordinator().refresh();
+      expect((await draft())['client_item_id'], 'registration');
+      expect((await draft())['status'], 'NEEDS_CORRECTION');
+      expect((await draft())['error_detail'], 'Correct the boundary');
+      expect(api.acks, ['attempt-a']);
+      expect(await local.pendingCorrectionAcknowledgements(), isEmpty);
+      await CertificationV2UploadQueue(
+        local: local,
+        upload: api,
+      ).pushReadyDrafts(operationId: 'op');
+      expect(api.posts, isEmpty);
+    },
+  );
 
-  test('repeated delivered downloads preserve offline edits across database reopen', () async {
-    await coordinator().refresh();
-    await local.saveDraft(
-      operationId: 'op',
-      registrationType: 'PRODUCER',
-      clientItemId: 'registration',
-      payload: {
-        'party': {'legalName': 'Edited'},
-      },
-      status: 'READY_TO_SYNC',
-    );
-    await database.close();
-    await coordinator().refresh();
-    expect((await draft())['payload']['party']['legalName'], 'Edited');
-    expect((await draft())['status'], 'READY_TO_SYNC');
-    expect(api.acks, ['attempt-a']);
-  });
+  test(
+    'repeated delivered downloads preserve offline edits across database reopen',
+    () async {
+      await coordinator().refresh();
+      await local.saveDraft(
+        operationId: 'op',
+        registrationType: 'PRODUCER',
+        clientItemId: 'registration',
+        payload: {
+          'party': {'legalName': 'Edited'},
+        },
+        status: 'READY_TO_SYNC',
+      );
+      await database.close();
+      await coordinator().refresh();
+      expect((await draft())['payload']['party']['legalName'], 'Edited');
+      expect((await draft())['status'], 'READY_TO_SYNC');
+      expect(api.acks, ['attempt-a']);
+    },
+  );
 
-  test('corrected upload keeps client item ID, creates fresh batch, and tracks later rejection', () async {
-    await coordinator().refresh();
-    await local.saveDraft(
-      operationId: 'op',
-      registrationType: 'PRODUCER',
-      clientItemId: 'registration',
-      payload: {
-        'party': {'legalName': 'Edited'},
-      },
-      status: 'READY_TO_SYNC',
-    );
-    await CertificationV2UploadQueue(
-      local: local,
-      upload: api,
-      pollAttempts: 0,
-    ).pushReadyDrafts(operationId: 'op');
-    final request = api.posts.single;
-    expect(request['items'][0]['clientItemId'], 'registration');
-    expect(request['clientBatchId'], isNot('batch-attempt-a'));
-    api.page = (_, _) async => {
-      'content': [correction(item: 'attempt-b')],
-      'last': true,
-    };
-    await coordinator().refresh();
-    expect(api.acks, ['attempt-a', 'attempt-b']);
-    expect((await draft())['status'], 'NEEDS_CORRECTION');
-    expect(await local.loadDrafts(), hasLength(1));
-  });
+  test(
+    'corrected upload keeps client item ID, creates fresh batch, and tracks later rejection',
+    () async {
+      await coordinator().refresh();
+      await local.saveDraft(
+        operationId: 'op',
+        registrationType: 'PRODUCER',
+        clientItemId: 'registration',
+        payload: {
+          'party': {'legalName': 'Edited'},
+        },
+        status: 'READY_TO_SYNC',
+      );
+      await CertificationV2UploadQueue(
+        local: local,
+        upload: api,
+        pollAttempts: 0,
+      ).pushReadyDrafts(operationId: 'op');
+      final request = api.posts.single;
+      expect(request['items'][0]['clientItemId'], 'registration');
+      expect(request['clientBatchId'], isNot('batch-attempt-a'));
+      api.page = (_, _) async => {
+        'content': [correction(item: 'attempt-b')],
+        'last': true,
+      };
+      await coordinator().refresh();
+      expect(api.acks, ['attempt-a', 'attempt-b']);
+      expect((await draft())['status'], 'NEEDS_CORRECTION');
+      expect(await local.loadDrafts(), hasLength(1));
+    },
+  );
 
   test(
     'reads all pages before acknowledgements reorder the server list',
@@ -263,16 +276,36 @@ void main() {
     },
   );
 
-  test('failed acknowledgement is durable and retries even when operation refresh fails', () async {
-    api.failAck = true;
+  test('failed later page does not acknowledge a partial download', () async {
+    api.page = (_, page) async {
+      if (page == 1) throw const SocketException('offline');
+      return {
+        'content': [correction(item: 'item-0', client: 'client-0')],
+        'page': {'totalPages': 2},
+      };
+    };
     await coordinator().refresh();
-    expect(await local.pendingCorrectionAcknowledgements(), hasLength(1));
-    await database.close();
-    api.failAck = false;
-    sync.fail = true;
-    await expectLater(coordinator().refresh(), throwsA(isA<SocketException>()));
+    expect(api.acks, isEmpty);
+    expect(await local.loadDrafts(), isEmpty);
     expect(await local.pendingCorrectionAcknowledgements(), isEmpty);
   });
+
+  test(
+    'failed acknowledgement is durable and retries even when operation refresh fails',
+    () async {
+      api.failAck = true;
+      await coordinator().refresh();
+      expect(await local.pendingCorrectionAcknowledgements(), hasLength(1));
+      await database.close();
+      api.failAck = false;
+      sync.fail = true;
+      await expectLater(
+        coordinator().refresh(),
+        throwsA(isA<SocketException>()),
+      );
+      expect(await local.pendingCorrectionAcknowledgements(), isEmpty);
+    },
+  );
 
   test('storage failure never acknowledges a correction', () async {
     await local.saveDraft(
@@ -322,18 +355,21 @@ void main() {
     expect(api.acks, hasLength(1));
   });
 
-  test('null historic payload retains instructions and stable ID for manual recreation', () async {
-    api.page = (_, _) async => {
-      'content': [
-        {...correction(), 'payload': null, 'payloadPurgedAt': '2026-12-01'},
-      ],
-      'last': true,
-    };
-    await coordinator().refresh();
-    expect((await draft())['client_item_id'], 'registration');
-    expect((await draft())['payload'], isEmpty);
-    expect((await draft())['error_detail'], contains('Re-enter'));
-  });
+  test(
+    'null historic payload retains instructions and stable ID for manual recreation',
+    () async {
+      api.page = (_, _) async => {
+        'content': [
+          {...correction(), 'payload': null, 'payloadPurgedAt': '2026-12-01'},
+        ],
+        'last': true,
+      };
+      await coordinator().refresh();
+      expect((await draft())['client_item_id'], 'registration');
+      expect((await draft())['payload'], isEmpty);
+      expect((await draft())['error_detail'], contains('Re-enter'));
+    },
+  );
 
   test(
     'v16 upgrade retains drafts and adds durable correction storage',
