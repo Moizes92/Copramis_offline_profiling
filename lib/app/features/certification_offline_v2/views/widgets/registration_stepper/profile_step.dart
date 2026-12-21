@@ -22,6 +22,8 @@ class RegistrationProfileStep extends StatelessWidget {
     required this.identityNumber,
     required this.partyType,
     required this.firstName,
+    required this.middleName,
+    required this.lastName,
     required this.businessName,
     required this.tradingName,
     required this.tinNumber,
@@ -55,6 +57,8 @@ class RegistrationProfileStep extends StatelessWidget {
   final TextEditingController identityNumber;
   final String partyType;
   final TextEditingController firstName;
+  final TextEditingController middleName;
+  final TextEditingController lastName;
   final TextEditingController businessName;
   final TextEditingController tradingName;
   final TextEditingController tinNumber;
@@ -137,7 +141,9 @@ class RegistrationProfileStep extends StatelessWidget {
           controller: identityNumber,
           hintText: identityType == 'BRELA'
               ? 'Enter registration number'
-              : identityType == 'TIN' ? '9 digits' : '20 digits',
+              : identityType == 'TIN'
+              ? '9 digits'
+              : '20 digits',
           keyboardType: identityType == 'BRELA'
               ? TextInputType.text
               : TextInputType.number,
@@ -211,7 +217,23 @@ class RegistrationProfileStep extends StatelessWidget {
             'profile.firstName',
             child: CustomTextField(
               controller: firstName,
-              labelText: 'Full name',
+              labelText: 'First name',
+            ),
+          ),
+          const SizedBox(height: 14),
+          RegistrationField(
+            'profile.middleName',
+            child: CustomTextField(
+              controller: middleName,
+              labelText: 'Middle name',
+            ),
+          ),
+          const SizedBox(height: 14),
+          RegistrationField(
+            'profile.lastName',
+            child: CustomTextField(
+              controller: lastName,
+              labelText: 'Last name',
             ),
           ),
           const SizedBox(height: 14),

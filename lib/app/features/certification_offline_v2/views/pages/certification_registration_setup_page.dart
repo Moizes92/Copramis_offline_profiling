@@ -90,7 +90,9 @@ class _CertificationRegistrationSetupPageState
   final _accountMiddleName = TextEditingController();
   final _accountLastName = TextEditingController();
   final _identityNumber = TextEditingController();
-  final _fullName = TextEditingController();
+  final _profileFirstName = TextEditingController();
+  final _profileMiddleName = TextEditingController();
+  final _profileLastName = TextEditingController();
   final _profilePhone = TextEditingController();
   final _businessName = TextEditingController();
   final _tradingName = TextEditingController();
@@ -177,7 +179,9 @@ class _CertificationRegistrationSetupPageState
     'accountMiddleName': _accountMiddleName,
     'accountLastName': _accountLastName,
     'identityNumber': _identityNumber,
-    'fullName': _fullName,
+    'profileFirstName': _profileFirstName,
+    'profileMiddleName': _profileMiddleName,
+    'profileLastName': _profileLastName,
     'businessName': _businessName,
     'tradingName': _tradingName,
     'tinNumber': _tinNumber,
@@ -251,9 +255,8 @@ class _CertificationRegistrationSetupPageState
       _identityNumber.clear();
     }
     _partyType = party['partyType']?.toString() ?? 'INDIVIDUAL';
-    // Individuals enter one full name, used for both backend name fields.
-    // Company legal and trading names are restored independently.
-    _fullName.text = party['legalName']?.toString() ?? '';
+    // Preserve legacy combined names for the user to review and separate.
+    _profileFirstName.text = party['legalName']?.toString() ?? '';
     _businessName.text = party['legalName']?.toString() ?? '';
     _tradingName.text = party['tradingName']?.toString() ?? '';
     _tinNumber.text = party['tinNumber']?.toString() ?? '';
@@ -335,6 +338,9 @@ class _CertificationRegistrationSetupPageState
       final step = local['step'];
       if (step is int && step >= 0 && step < 4) _step = step;
       final text = local['text'] as Map? ?? const {};
+      if (!text.containsKey('profileFirstName') && text['fullName'] is String) {
+        _profileFirstName.text = text['fullName'] as String;
+      }
       for (final entry in _draftControllers.entries) {
         final value = text[entry.key];
         if (value is String) entry.value.text = value;
@@ -796,7 +802,17 @@ class _CertificationRegistrationSetupPageState
         add(
           1,
           'profile.firstName',
-          validateName(_fullName.text, label: 'Full name'),
+          validateName(_profileFirstName.text, label: 'First name'),
+        );
+        add(
+          1,
+          'profile.middleName',
+          validateName(_profileMiddleName.text, label: 'Middle name'),
+        );
+        add(
+          1,
+          'profile.lastName',
+          validateName(_profileLastName.text, label: 'Last name'),
         );
         add(
           1,
@@ -1152,14 +1168,20 @@ class _CertificationRegistrationSetupPageState
       'businessRegistrationNumber': _identityNumber.text.trim(),
   };
 
+  String get _profileFullName => [
+    _profileFirstName.text.trim(),
+    _profileMiddleName.text.trim(),
+    _profileLastName.text.trim(),
+  ].where((name) => name.isNotEmpty).join(' ');
+
   Map<String, dynamic> get _newPartyPayload => {
     'partyType': _partyType,
     'legalName': _partyType == 'COMPANY'
         ? _businessName.text.trim()
-        : _fullName.text.trim(),
+        : _profileFullName,
     'tradingName': _partyType == 'COMPANY'
         ? _tradingName.text.trim()
-        : _fullName.text.trim(),
+        : _profileFullName,
     if (_partyType == 'COMPANY')
       'businessRegistrationNumber': _brelaNumber.text.trim(),
     if (_profileEmail.text.trim().isNotEmpty)
@@ -1384,7 +1406,9 @@ class _CertificationRegistrationSetupPageState
     identityType: _identityType,
     identityNumber: _identityNumber,
     partyType: _partyType,
-    firstName: _fullName,
+    firstName: _profileFirstName,
+    middleName: _profileMiddleName,
+    lastName: _profileLastName,
     businessName: _businessName,
     tradingName: _tradingName,
     tinNumber: _tinNumber,

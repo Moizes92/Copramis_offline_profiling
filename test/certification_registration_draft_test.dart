@@ -6,6 +6,39 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('individual names are saved together and restored separately', (
+    tester,
+  ) async {
+    final repository = _DraftRepository();
+    await _openWizard(tester, OfflineRegistrationType.producer, repository);
+    await _tap(tester, 'Continue');
+    for (final entry in {
+      'First name': ' Lucas ',
+      'Middle name': ' John ',
+      'Last name': ' Macha ',
+    }.entries) {
+      await tester.ensureVisible(_input(entry.key));
+      await tester.enterText(_input(entry.key), entry.value);
+    }
+    await _tap(tester, 'Save as draft');
+    final payload = repository.saved!['payload'] as Map<String, dynamic>;
+    final party = payload['party'] as Map<String, dynamic>;
+    expect(party['legalName'], 'Lucas John Macha');
+    expect(party['tradingName'], 'Lucas John Macha');
+
+    await _launch(tester);
+    for (final entry in {
+      'First name': ' Lucas ',
+      'Middle name': ' John ',
+      'Last name': ' Macha ',
+    }.entries) {
+      expect(
+        tester.widget<TextField>(_input(entry.key)).controller?.text,
+        entry.value,
+      );
+    }
+  });
+
   for (final type in OfflineRegistrationType.values) {
     final producer = type == OfflineRegistrationType.producer;
     testWidgets('${type.name} drafts resume with unfinished site entries', (
@@ -162,7 +195,9 @@ void main() {
     await _tap(tester, 'Individual');
     await _tap(tester, 'Review');
     expect(find.text('Enter the BRELA number.'), findsNothing);
-    expect(find.text('Enter the full name.'), findsOneWidget);
+    expect(find.text('Enter the first name.'), findsOneWidget);
+    expect(find.text('Enter the middle name.'), findsOneWidget);
+    expect(find.text('Enter the last name.'), findsOneWidget);
     expect(find.text('Enter the TIN number.'), findsOneWidget);
   });
 
