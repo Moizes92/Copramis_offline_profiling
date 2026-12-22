@@ -8,7 +8,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_driver/driver_extension.dart';
 // #docregion photo-picker-example
 import 'package:image_picker_android/image_picker_android.dart';
@@ -108,7 +108,7 @@ class _MyHomePageState extends State<MyHomePage> {
             source: source,
             maxDuration: const Duration(seconds: 10),
           );
-          files = <XFile>[if (file != null) file];
+          files = <XFile>[?file];
         }
         if (files.isNotEmpty && context.mounted) {
           _showPickedSnackBar(context, files);

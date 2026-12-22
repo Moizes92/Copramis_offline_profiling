@@ -18,6 +18,7 @@ dependencies:
     path: ../
   shared_preferences_platform_interface: ^2.4.0
 
+  material_ui: any
 dev_dependencies:
   flutter_test:
     sdk: flutter
