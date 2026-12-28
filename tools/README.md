@@ -16,10 +16,16 @@ the cache before resolving dependencies and building:
 ```powershell
 $env:PUB_CACHE = Join-Path (Get-Location) '.pub-cache'
 flutter pub get
-flutter build appbundle --release
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\run_flutter_release_build.ps1 build appbundle --release
 ```
 
 Run these commands from the project root. A fresh cache needs network access.
+
+Android release builds require JDK 21. The Windows wrapper checks
+`COPRA_JAVA_HOME`, `JAVA_HOME`, and common JDK installation folders. Set
+`COPRA_JAVA_HOME` to a JDK 21 directory if it is installed elsewhere. The
+wrapper sets the Gradle JDK for that build without changing Flutter's global
+JDK setting.
 
 On macOS:
 
