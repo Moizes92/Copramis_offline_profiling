@@ -9,11 +9,14 @@ import 'package:copramis_tool/app/core/services/storage/secure_storage_service.d
 import 'package:copramis_tool/app/core/services/database/database_service.dart';
 
 class CertificationV2UploadRepository {
-  CertificationV2UploadRepository({http.Client? client})
-    : _client = client ?? http.Client();
+  CertificationV2UploadRepository({
+    http.Client? client,
+    SecureStorageService? storage,
+  }) : _client = client ?? http.Client(),
+       _storage = storage ?? SecureStorageService();
 
   final http.Client _client;
-  final _storage = SecureStorageService();
+  final SecureStorageService _storage;
 
   String get _base => EnvironmentConfig.isPortalRealm
       ? ApiEndpoints.portal.certificationOfflineV2Base
@@ -116,7 +119,77 @@ class CertificationV2UploadRepository {
     return _decode(response, const [200], url);
   }
 
-  /// Only an explicit 404 establishes that an uncertain upload is absent.
+  /// Batch lists contain summaries only. Read each eligible batch once per
+  /// push, including pending work. Never adopt another staff member's batch.
+  Future<List<Map<String, dynamic>>> uploadHistory(String operationId) async {
+    final user = await _storage.getUserId();
+    if (user == null || user.isEmpty) {
+      throw const CertificationV2UploadException(401, 'Sign in again');
+    }
+    final workspace = DatabaseService().activeWorkspaceId;
+    void checkAccount() {
+      if (workspace != DatabaseService().activeWorkspaceId) {
+        throw StateError('Account changed');
+      }
+    }
+
+    final history = <Map<String, dynamic>>[];
+    final seen = <String>{};
+    for (var page = 0; ; page++) {
+      checkAccount();
+      final url = Uri.parse('$_base/uploads').replace(
+        queryParameters: {
+          'operationId': operationId,
+          'page': '$page',
+          'size': '25',
+        },
+      );
+      final response = await _withSessionRetry(
+        token: await _storage.ensureValidToken(),
+        userId: user,
+        request: (headers) => _client.get(url, headers: headers),
+      );
+      if (response.statusCode != 200) {
+        throw CertificationV2UploadException(
+          response.statusCode,
+          response.body,
+        );
+      }
+      final data = jsonDecode(response.body) as Map;
+      final rows = data['content'] as List;
+      for (final row in rows.cast<Map>()) {
+        checkAccount();
+        if (row['operationId'] != operationId ||
+            row['submittedByUserId'] != user) {
+          continue;
+        }
+        final id = row['id'] as String;
+        if (!seen.add(id)) {
+          throw const FormatException('Upload history changed');
+        }
+        final detail = await status(id);
+        if (detail['id'] != id ||
+            detail['operationId'] != operationId ||
+            detail['submittedByUserId'] != user ||
+            detail['participantId'] == null ||
+            detail['participantId'] != row['participantId'] ||
+            detail['clientBatchId'] != row['clientBatchId'] ||
+            detail['items'] is! List) {
+          throw const FormatException('Cannot verify upload history');
+        }
+        history.add(detail);
+      }
+      final total = data['totalPages'] ?? data['page']?['totalPages'];
+      if (data['last'] == true || (total is int && page + 1 >= total)) break;
+      if (rows.isEmpty || (total == null && data['last'] != false)) {
+        throw const FormatException('Incomplete upload history');
+      }
+    }
+    checkAccount();
+    return history;
+  }
+
+  /// A 404 is a scoped miss, not proof that the POST failed.
   Future<Map<String, dynamic>?> lookupByClientBatchId(
     String clientBatchId, {
     String? operationId,
@@ -162,6 +235,7 @@ class CertificationV2UploadRepository {
       token: token,
       userId: userId,
       contentType: 'application/json',
+      timeout: const Duration(seconds: 120),
       request: (headers) =>
           _client.post(Uri.parse(url), headers: headers, body: encodedBody),
     );
@@ -174,6 +248,7 @@ class CertificationV2UploadRepository {
     required Future<http.Response> Function(Map<String, String> headers)
     request,
     String? contentType,
+    Duration timeout = const Duration(seconds: 30),
   }) async {
     final workspace = DatabaseService().activeWorkspaceId;
     void checkScope() {
@@ -194,9 +269,7 @@ class CertificationV2UploadRepository {
       return requestHeaders;
     }
 
-    final response = await request(
-      headers(token),
-    ).timeout(const Duration(seconds: 30));
+    final response = await request(headers(token)).timeout(timeout);
     checkScope();
     if (response.statusCode != 401) return response;
 
@@ -204,9 +277,7 @@ class CertificationV2UploadRepository {
     final refreshedToken = await _storage.forceRefreshToken();
     checkScope();
     if (refreshedToken == null) return response;
-    final retried = await request(
-      headers(refreshedToken),
-    ).timeout(const Duration(seconds: 30));
+    final retried = await request(headers(refreshedToken)).timeout(timeout);
     checkScope();
     return retried;
   }

@@ -330,18 +330,33 @@ class _DashboardSyncSectionState extends ConsumerState<DashboardSyncSection>
         );
         ref.invalidate(certificationV2ReadyDraftCountProvider(operationId));
       }
-      final message = v2Result == null
-          ? 'No unsynced applications to push for this operation.'
-          : v2Result.corrections > 0
-          ? '${v2Result.submitted} submitted; ${v2Result.corrections} need correction. Open the registration details.'
-          : v2Result.blocked > 0
-          ? v2Result.message ??
-                '${v2Result.blocked} registration(s) were kept locally.'
-          : v2Result.failed == 0
-          ? '${v2Result.submitted} registration(s) submitted; ${v2Result.checked} checked for server updates.'
-          : '${v2Result.submitted} submitted; ${v2Result.failed} awaiting confirmation. See View details.';
+      final result = v2Result ?? const CertificationV2QueueResult();
+      final message = uploadSummaryMessage(result);
       notifier.endSync(message: message);
       pushNotifier.endSync(message: message);
+      if (context.mounted) {
+        final blockedOnly =
+            result.blocked > 0 &&
+            result.submitted +
+                    result.checked +
+                    result.failed +
+                    result.corrections ==
+                0;
+        final hasIssues =
+            result.blocked + result.failed + result.corrections > 0;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(message, style: const TextStyle(color: Colors.white)),
+            backgroundColor: blockedOnly
+                ? AppColors.destructive
+                : hasIssues
+                ? const Color(0xFF934600)
+                : const Color(0xFF21643A),
+            duration: const Duration(seconds: 6),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
     } catch (e) {
       notifier.endSync(error: e.toString());
       pushNotifier.endSync(error: e.toString());
@@ -378,6 +393,30 @@ class _DashboardSyncSectionState extends ConsumerState<DashboardSyncSection>
       }
     }
   }
+}
+
+String uploadSummaryMessage(CertificationV2QueueResult result) {
+  final counts = [
+    if (result.submitted > 0) '${result.submitted} submitted',
+    if (result.checked > 0) '${result.checked} checked for updates',
+    if (result.corrections > 0) '${result.corrections} requiring correction',
+    if (result.blocked > 0) '${result.blocked} blocked',
+    if (result.failed > 0) '${result.failed} awaiting confirmation',
+  ];
+  if (counts.isEmpty) {
+    return 'No unsynced applications to push for this operation.';
+  }
+  final issues = result.corrections + result.blocked + result.failed;
+  final title = issues == 0
+      ? 'Upload completed'
+      : counts.length == 1 && result.blocked > 0
+      ? 'Upload blocked'
+      : 'Upload completed with issues';
+  return [
+    title,
+    counts.join(' • '),
+    if (issues > 0) 'Open View details for affected applications.',
+  ].join('\n');
 }
 
 // ---------------------------------------------------------------------------

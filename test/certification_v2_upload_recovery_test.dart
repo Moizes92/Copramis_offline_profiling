@@ -1,6 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'package:copramis_tool/app/core/config/environment_config.dart';
+import 'package:copramis_tool/app/core/services/storage/secure_storage_service.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
 import 'package:copramis_tool/app/core/services/database/database_service.dart';
 import 'package:copramis_tool/app/core/services/database/database_constants.dart';
@@ -9,12 +14,100 @@ import 'package:copramis_tool/app/features/certification_offline_v2/repositories
 import 'package:copramis_tool/app/features/certification_offline_v2/repositories/certification_v2_upload_queue.dart';
 import 'package:copramis_tool/app/features/certification_offline_v2/repositories/certification_v2_upload_repository.dart';
 import 'package:copramis_tool/app/features/dashboard/views/widgets/certification_draft_status_badge.dart';
+import 'package:copramis_tool/app/features/dashboard/views/widgets/dashboard_sync_section.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  group('upload HTTP recovery', () {
+    setUp(() {
+      dotenv.testLoad(
+        fileInput: 'ENVIRONMENT=development\nDEV_BASE_URL=https://example.test',
+      );
+      addTearDown(() {
+        EnvironmentConfig.setActiveAuthRealm('portal');
+        dotenv.clean();
+      });
+    });
+    for (final realm in ['portal', 'backoffice']) {
+      test(
+        '$realm history pages skip other users and include pending items',
+        () async {
+          EnvironmentConfig.setActiveAuthRealm(realm);
+          final mine = {
+            'id': 'batch',
+            'clientBatchId': 'ref',
+            'operationId': 'op',
+            'participantId': 'participant',
+            'submittedByUserId': 'me',
+          };
+          final requests = <Uri>[];
+          final api = CertificationV2UploadRepository(
+            storage: _Session(),
+            client: MockClient((req) async {
+              final uri = req.url;
+              requests.add(uri);
+              expect(uri.path, contains('/$realm/api/v2/offline/uploads'));
+              if (uri.path.endsWith('/batch')) {
+                return http.Response(
+                  jsonEncode({
+                    ...mine,
+                    'items': [
+                      {'status': 'PENDING'},
+                    ],
+                  }),
+                  200,
+                );
+              }
+              expect(uri.queryParameters['operationId'], 'op');
+              final first = uri.queryParameters['page'] == '0';
+              return http.Response(
+                jsonEncode({
+                  'last': !first,
+                  'content': [
+                    first
+                        ? {...mine, 'id': 'other', 'submittedByUserId': 'other'}
+                        : mine,
+                  ],
+                }),
+                200,
+              );
+            }),
+          );
+          final results = await api.uploadHistory('op');
+          expect(results.single['id'], 'batch');
+          expect(requests, hasLength(3));
+        },
+      );
+    }
+    test(
+      '401 refreshes once and sends identical bytes with the new token',
+      () async {
+        final session = _Session();
+        final bodies = <String>[];
+        final api = CertificationV2UploadRepository(
+          storage: session,
+          client: MockClient((req) async {
+            bodies.add(req.body);
+            if (bodies.length == 1) return http.Response('', 401);
+            expect(req.headers['Authorization'], 'Bearer new');
+            return http.Response('{"id":"batch"}', 202);
+          }),
+        );
+        await api.submitProducer({
+          'clientBatchId': 'saved',
+          'items': [
+            {'clientItemId': 'one'},
+          ],
+        });
+        expect(session.refreshes, 1);
+        expect(bodies, hasLength(2));
+        expect(bodies.last, bodies.first);
+      },
+    );
+  });
   late Directory directory;
   late DatabaseService database;
   late CertificationV2LocalRepository local;
@@ -65,6 +158,55 @@ void main() {
     await directory.delete(recursive: true);
   });
 
+  test('push summary includes every outcome in one message', () {
+    final message = uploadSummaryMessage(
+      const CertificationV2QueueResult(
+        submitted: 30,
+        blocked: 10,
+        corrections: 10,
+        failed: 2,
+        checked: 4,
+      ),
+    );
+    for (final part in [
+      '30 submitted',
+      '10 blocked',
+      '10 requiring correction',
+      '2 awaiting confirmation',
+      '4 checked',
+      'View details',
+    ]) {
+      expect(message, contains(part));
+    }
+  });
+
+  for (final count in [10, 11, 23]) {
+    test(
+      'one push splits $count applications into groups of up to ten',
+      () async {
+        final ids = {for (var i = 0; i < count; i++) 'item-$i'};
+        for (final id in ids) {
+          await draft(id);
+        }
+        server.onPost = (body) async => _response(
+          body,
+          List.filled((body['items'] as List).length, 'APPLIED'),
+        );
+        final result = await queue().pushReadyDrafts(operationId: 'op-1');
+        final batches = server.posts.map((post) => post['items'] as List);
+        expect(result.submitted, count);
+        expect(batches.map((items) => items.length), [
+          ...List.filled(count ~/ 10, 10),
+          if (count % 10 != 0) count % 10,
+        ]);
+        expect(
+          batches.expand((items) => items).map((item) => item['clientItemId']),
+          unorderedEquals(ids),
+        );
+      },
+    );
+  }
+
   test(
     'manual Push excludes unedited corrections and rejected records',
     () async {
@@ -86,12 +228,13 @@ void main() {
         List.filled((body['items'] as List).length, 'APPLIED'),
       );
       final result = await queue().pushReadyDrafts(operationId: 'op-1');
-      expect(result.submitted, 2);
+      expect(result.submitted, 1);
+      expect(result.blocked, 1);
       expect(
         (server.posts.single['items'] as List)
             .map((item) => item['clientItemId'])
             .toSet(),
-        {'READY_TO_SYNC', 'RETRY'},
+        {'READY_TO_SYNC'},
       );
       expect((await record('DRAFT'))['status'], 'DRAFT');
       expect((await record('other-op'))['status'], 'REJECTED');
@@ -416,6 +559,7 @@ void main() {
         if (code != 400) {
           server.onPost = (body) async => _response(body, ['APPLIED']);
           await queue().pushReadyDrafts(operationId: 'op-1');
+          expect(server.posts, hasLength([403, 409].contains(code) ? 1 : 2));
           expect(server.posts.last, server.posts.first);
         } else {
           expect(await local.pendingUploads(), isEmpty);
@@ -644,25 +788,97 @@ void main() {
     },
   );
 
+  for (final manual in [true, false]) {
+    test(
+      'legacy history restores exact current item without repost, manual=$manual',
+      () async {
+        await draft('one', status: 'RETRY');
+        await draft('two', status: 'AWAITING_CONFIRMATION');
+        server.history = [
+          {
+            'operationId': 'op-1',
+            'id': 'known',
+            'clientBatchId': 'old',
+            'items': [
+              {'clientItemId': 'one', 'status': 'APPLIED'},
+              {'clientItemId': 'two', 'status': 'PENDING'},
+            ],
+          },
+        ];
+        final result = manual
+            ? await queue().pushReadyDrafts(operationId: 'op-1')
+            : await queue().runDraftAction(
+                operationId: 'op-1',
+                clientItemId: 'one',
+              );
+        expect(result.checked, manual ? 2 : 1);
+        expect((await record('one'))['status'], 'APPLIED');
+        expect(
+          (await record('two'))['status'],
+          manual ? 'PENDING' : 'AWAITING_CONFIRMATION',
+        );
+        expect(server.posts, isEmpty);
+      },
+    );
+  }
+
+  test('ambiguous history cannot create a fresh submission', () async {
+    await draft('one', status: 'RETRY');
+    server.history = [
+      for (final id in ['a', 'b'])
+        {
+          'operationId': 'op-1',
+          'id': id,
+          'clientBatchId': id,
+          'items': [
+            {'clientItemId': 'one', 'status': 'APPLIED'},
+          ],
+        },
+    ];
+    expect((await queue().pushReadyDrafts(operationId: 'op-1')).blocked, 1);
+    expect(server.posts, isEmpty);
+    expect((await record('one'))['status'], 'RETRY');
+  });
+
   test(
-    'card retry for legacy RETRY and blocked uploads preserves scope',
+    '401 pauses later batches and manual retry replays only after three misses',
     () async {
-      await draft('one', status: 'RETRY');
-      await draft('unrelated');
-      server.onPost = (_) async => throw const CertificationV2UploadException(
-        409,
-        '{"message":"operation closed"}',
-      );
-      await queue().runDraftAction(operationId: 'op-1', clientItemId: 'one');
-      expect((await record('one'))['status'], 'UPLOAD_BLOCKED');
+      for (var i = 0; i < 11; i++) {
+        await draft('item-$i');
+      }
+      server.onPost = (_) async =>
+          throw const CertificationV2UploadException(401, 'expired');
+      await queue().pushReadyDrafts(operationId: 'op-1');
       final original = server.posts.single;
-      server.onPost = (body) async => _response(body, ['APPLIED']);
-      await queue().runDraftAction(operationId: 'op-1', clientItemId: 'one');
-      expect(server.posts.last, original);
+      await queue().recoverOutstandingReceipts();
       expect(server.posts, hasLength(1));
-      expect((await record('unrelated'))['status'], 'READY_TO_SYNC');
+      server.onPost = (body) async => _response(
+        body,
+        List.filled((body['items'] as List).length, 'APPLIED'),
+      );
+      await queue().pushReadyDrafts(operationId: 'op-1');
+      expect(server.lookupOperations, hasLength(3));
+      expect(server.posts[1], original);
+      expect(server.posts, hasLength(3));
     },
   );
+
+  test('card retry for conflict preserves scope', () async {
+    await draft('one');
+    await draft('unrelated');
+    server.onPost = (_) async => throw const CertificationV2UploadException(
+      409,
+      '{"message":"operation closed"}',
+    );
+    await queue().runDraftAction(operationId: 'op-1', clientItemId: 'one');
+    expect((await record('one'))['status'], 'UPLOAD_BLOCKED');
+    final original = server.posts.single;
+    server.onPost = (body) async => _response(body, ['APPLIED']);
+    await queue().runDraftAction(operationId: 'op-1', clientItemId: 'one');
+    expect(server.posts.last, original);
+    expect(server.posts, hasLength(1));
+    expect((await record('unrelated'))['status'], 'READY_TO_SYNC');
+  });
 
   test(
     'missing item results keep checking the accepted batch without reupload',
@@ -746,7 +962,24 @@ Map<String, dynamic> _response(
   ],
 };
 
+class _Session extends SecureStorageService {
+  int refreshes = 0;
+  @override
+  Future<String?> getUserId() async => 'me';
+  @override
+  Future<String?> ensureValidToken() async => 'old';
+  @override
+  Future<String?> forceRefreshToken() async {
+    refreshes++;
+    return 'new';
+  }
+}
+
 class _Server extends CertificationV2UploadRepository {
+  List<Map<String, dynamic>> history = [];
+  @override
+  Future<List<Map<String, dynamic>>> uploadHistory(String operationId) async =>
+      history;
   Future<Map<String, dynamic>?> Function(String) onLookup = (_) async => null;
   final lookupOperations = <String?>[];
 

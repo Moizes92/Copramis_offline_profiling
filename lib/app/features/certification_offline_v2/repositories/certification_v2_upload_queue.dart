@@ -15,6 +15,8 @@ import 'package:uuid/uuid.dart';
 import 'certification_v2_sync_lock.dart';
 
 class CertificationV2UploadQueue {
+  static const _maxBatchItems = 10;
+
   CertificationV2UploadQueue({
     CertificationV2LocalRepository? local,
     CertificationV2UploadRepository? upload,
@@ -108,26 +110,6 @@ class CertificationV2UploadQueue {
         );
       }
     }
-    if (const [
-      'PENDING',
-      'CLASSIFIED',
-      'WAITING_FOR_ACCOUNT',
-      'FAILED',
-    ].contains(status)) {
-      return const CertificationV2QueueResult(
-        blocked: 1,
-        message:
-            'No saved server batch reference was found. Ask support to check this application before uploading again.',
-      );
-    }
-    if (const ['AWAITING_CONFIRMATION', 'UPLOAD_BLOCKED'].contains(status) &&
-        (saved == null || (_saved(saved)['_request'] as Map?) == null)) {
-      return const CertificationV2QueueResult(
-        blocked: 1,
-        message:
-            'The original upload reference is missing. Ask support to check receipt before uploading again.',
-      );
-    }
     return _push(operationId, clientItemId: clientItemId);
   });
 
@@ -144,10 +126,16 @@ class CertificationV2UploadQueue {
     String? message;
     final attemptedIds = <String>{};
     final checkedBatches = <String>{};
+    var signInRequired = false;
+    final workspace = _local.activeWorkspaceId;
+    final candidates = recoveryOnly
+        ? <Map<String, dynamic>>[]
+        : await _local.pushableDrafts(operationId: operationId);
+    final byId = {for (final row in candidates) row['client_item_id']: row};
 
     if (clientItemId == null && !recoveryOnly) {
-      final candidates = await _local.pushableDrafts(operationId: operationId);
       for (final draft in candidates) {
+        if (signInRequired) break;
         if (const [
           'READY_TO_SYNC',
           'REJECTED',
@@ -194,6 +182,9 @@ class CertificationV2UploadQueue {
           await _storeResponse(saved, response);
           checked += related.length;
         } catch (error) {
+          signInRequired =
+              error is CertificationV2UploadException &&
+              error.statusCode == 401;
           await _refreshMessage(saved, _saved(saved), error);
           failed += related.length;
         }
@@ -227,8 +218,11 @@ class CertificationV2UploadQueue {
           message ??= detail;
           // Preserve this request for a deliberate retry after access or
           // operation restrictions are resolved. Do not create a new batch.
+          signInRequired = error.statusCode == 401;
+          await _save(saved, 'UPLOAD_BLOCKED', {
+            '_blockedHttpStatus': error.statusCode,
+          });
           await _setRequestStatus(saved, 'UPLOAD_BLOCKED', detail);
-          await _save(saved, 'UPLOAD_BLOCKED');
         } else {
           failed += count;
           await _setRequestStatus(
@@ -256,8 +250,15 @@ class CertificationV2UploadQueue {
     // Recover only this operation's uncertain requests. Background checks never
     // replay POSTs; accepted batches are always checked by their server ID.
     for (final saved in await _local.pendingUploads(operationId: operationId)) {
-      final requestItems =
-          (_saved(saved)['_request'] as Map?)?['items'] as List? ?? const [];
+      if (signInRequired) break;
+      final envelope = _saved(saved);
+      final original = envelope['_request'] as Map?;
+      final requestItems = original?['items'] as List? ?? const [];
+      if (requestItems.isEmpty ||
+          saved['client_batch_id'] == null ||
+          saved['client_batch_id'].toString().isEmpty) {
+        continue;
+      }
       if (saved['operation_id'] == operationId &&
           saved['batch_id'] == null &&
           (!recoveryOnly || saved['status'] == 'UNCONFIRMED') &&
@@ -330,9 +331,44 @@ class CertificationV2UploadQueue {
                 'Receipt lookup could not be confirmed; try again.',
               );
             }
-            if (!recoveryOnly && saved['status'] != 'UPLOAD_BLOCKED') {
+            // Older builds stored only the error text. Only the exact
+            // app-generated 401 fallback is reliable enough for replay.
+            final authBlock =
+                envelope['_blockedHttpStatus'] == 401 ||
+                (envelope['_blockedHttpStatus'] == null &&
+                    requestItems.every(
+                      (item) =>
+                          byId[item['clientItemId']]?['error_detail'] ==
+                          'Upload request returned HTTP 401.',
+                    ));
+            final replayable =
+                original?['clientBatchId'] == saved['client_batch_id'] &&
+                original?['operationId'] == operationId &&
+                const [
+                  'PRODUCER',
+                  'WAREHOUSE_OWNER',
+                ].contains(envelope['_registrationType']) &&
+                requestItems.every((item) {
+                  final draft = byId[item['clientItemId']];
+                  return draft != null &&
+                      const [
+                        'RETRY',
+                        'AWAITING_CONFIRMATION',
+                        'UPLOAD_BLOCKED',
+                      ].contains(draft['status']) &&
+                      (draft['client_batch_id'] == null ||
+                          draft['client_batch_id'] == saved['client_batch_id']);
+                });
+            if (!recoveryOnly &&
+                replayable &&
+                (saved['status'] == 'UNCONFIRMED' ||
+                    (saved['status'] == 'UPLOAD_BLOCKED' && authBlock))) {
+              if (saved['status'] == 'UPLOAD_BLOCKED') {
+                // A lost reply to this new attempt must be checked on startup.
+                await _save(saved, 'UNCONFIRMED');
+              }
               await send(saved);
-            } else if (saved['status'] == 'UPLOAD_BLOCKED') {
+            } else if (!recoveryOnly) {
               blocked += requestItems.length;
               message ??=
                   'Upload is blocked. Resolve the server error before trying again.';
@@ -366,6 +402,7 @@ class CertificationV2UploadQueue {
         } on FileSystemException {
           rethrow;
         } on CertificationV2UploadException catch (error) {
+          signInRequired = error.statusCode == 401;
           if (error.statusCode == 429 || error.statusCode >= 500) {
             failed += requestItems.length;
           } else {
@@ -397,32 +434,40 @@ class CertificationV2UploadQueue {
       );
     }
     final groups = <String, List<Map<String, dynamic>>>{};
-    final draftsToHandle = clientItemId != null
-        ? await _local.readyDrafts(operationId: operationId)
-        : await _local.pushableDrafts(operationId: operationId);
-    for (final draft in draftsToHandle) {
+    List<Map<String, dynamic>>? history;
+    for (final draft in candidates) {
+      if (signInRequired) break;
       if (clientItemId != null && draft['client_item_id'] != clientItemId) {
         continue;
       }
       if (attemptedIds.contains(draft['client_item_id'])) continue;
-      if (const [
-        'PENDING',
-        'CLASSIFIED',
-        'WAITING_FOR_ACCOUNT',
-        'FAILED',
-        'AWAITING_CONFIRMATION',
-        'UPLOAD_BLOCKED',
-      ].contains(draft['status'])) {
+      if (draft['status'] != 'READY_TO_SYNC') {
+        if (history == null) {
+          try {
+            history = await _upload.uploadHistory(operationId);
+          } on Exception catch (error) {
+            signInRequired =
+                error is CertificationV2UploadException &&
+                error.statusCode == 401;
+            history = [];
+          }
+        }
+        if (workspace != _local.activeWorkspaceId) {
+          throw StateError('Account changed');
+        }
+        if (await _restoreHistoryMatch(draft, history)) {
+          checked++;
+          continue;
+        }
         blocked++;
         message ??=
-            'Some applications have no recoverable upload reference. Open View details for the issue.';
+            'Could not verify the original upload. Ask support before uploading again.';
         await _local.updateDraftMessage(
           draft['client_item_id'] as String,
           'The saved upload reference could not be found. Ask support to check the server record before uploading again.',
         );
         continue;
       }
-      if (!const ['READY_TO_SYNC', 'RETRY'].contains(draft['status'])) continue;
       final payload = draft['payload'] as Map<String, dynamic>;
       final party = payload['party'];
       if (clientItemId != null &&
@@ -458,7 +503,8 @@ class CertificationV2UploadQueue {
           'sequenceNo': current.length + 1,
         };
         final itemSize = utf8.encode(jsonEncode(item)).length + 1;
-        if (current.isNotEmpty && size + itemSize > maxBatchBytes) {
+        if (current.length >= _maxBatchItems ||
+            (current.isNotEmpty && size + itemSize > maxBatchBytes)) {
           batches.add(current);
           current = [];
           size = utf8
@@ -476,6 +522,7 @@ class CertificationV2UploadQueue {
       }
       if (current.isNotEmpty) batches.add(current);
       for (final batch in batches) {
+        if (signInRequired) break;
         final body = <String, dynamic>{
           'clientBatchId': const Uuid().v4(),
           'operationId': operationId,
@@ -510,6 +557,50 @@ class CertificationV2UploadQueue {
       checked: checked,
       message: message,
     );
+  }
+
+  Future<bool> _restoreHistoryMatch(
+    Map<String, dynamic> draft,
+    List<Map<String, dynamic>> history,
+  ) async {
+    final matches = [
+      for (final batch in history)
+        if (batch['operationId'] == draft['operation_id'])
+          for (final item in (batch['items'] as List).whereType<Map>())
+            if (item['clientItemId'] == draft['client_item_id'] &&
+                item['supersededByItemId'] == null &&
+                item['correctionStatus'] != 'RESUBMITTED')
+              (batch, item),
+    ];
+    if (matches.length != 1) return false;
+    final (batch, item) = matches.single;
+    final ref = batch['clientBatchId'];
+    if (ref is! String ||
+        ref.isEmpty ||
+        batch['id'] is! String ||
+        batch['id'] == '' ||
+        item['status'] is! String ||
+        item['status'] == '' ||
+        (draft['client_batch_id'] != null && draft['client_batch_id'] != ref)) {
+      return false;
+    }
+    final saved = {
+      'client_batch_id': ref,
+      'operation_id': draft['operation_id'],
+    };
+    await _save(
+      saved,
+      batch['status'] == 'PROCESSED' &&
+              (batch['items'] as List).every((i) => i['status'] == 'APPLIED')
+          ? 'PROCESSED'
+          : 'FOLLOW_UP',
+      batch,
+    );
+    await _applyResponse(saved, {
+      ...batch,
+      'items': [item],
+    });
+    return true;
   }
 
   Map<String, dynamic> _saved(Map<String, dynamic> upload) =>
