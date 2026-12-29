@@ -16,6 +16,9 @@ import 'certification_v2_sync_lock.dart';
 
 class CertificationV2UploadQueue {
   static const _maxBatchItems = 10;
+  static const _receiptPending =
+      'Your registration is saved on this device. We could not confirm the upload. '
+      'Press Push Data when your connection is stable.';
 
   CertificationV2UploadQueue({
     CertificationV2LocalRepository? local,
@@ -221,6 +224,7 @@ class CertificationV2UploadQueue {
           signInRequired = error.statusCode == 401;
           await _save(saved, 'UPLOAD_BLOCKED', {
             '_blockedHttpStatus': error.statusCode,
+            '_blockDetail': detail,
           });
           await _setRequestStatus(saved, 'UPLOAD_BLOCKED', detail);
         } else {
@@ -241,15 +245,36 @@ class CertificationV2UploadQueue {
         await _setRequestStatus(
           saved,
           'AWAITING_CONFIRMATION',
-          'Receipt could not be confirmed. Press Push Data to check using '
-              'the same upload reference. $error',
+          _receiptPending,
         );
       }
     }
 
     // Recover only this operation's uncertain requests. Background checks never
     // replay POSTs; accepted batches are always checked by their server ID.
-    for (final saved in await _local.pendingUploads(operationId: operationId)) {
+    final pending = await _local.pendingUploads(operationId: operationId);
+    // Before schema 15 the draft did not store its batch ID. Only infer a
+    // link when one outstanding request contains the item and the saved
+    // history also identifies that same attempt.
+    final unbound = <String, int>{};
+    if (!recoveryOnly &&
+        candidates.any(
+          (row) =>
+              row['client_batch_id'] == null &&
+              row['status'] != 'READY_TO_SYNC',
+        )) {
+      for (final batch in pending) {
+        final body = _saved(batch)['_request'] as Map?;
+        for (final item
+            in (body?['items'] as List? ?? const []).whereType<Map>()) {
+          final id = item['clientItemId'];
+          if (id is String && byId[id]?['client_batch_id'] == null) {
+            unbound[id] = (unbound[id] ?? 0) + 1;
+          }
+        }
+      }
+    }
+    for (final saved in pending) {
       if (signInRequired) break;
       final envelope = _saved(saved);
       final original = envelope['_request'] as Map?;
@@ -266,16 +291,74 @@ class CertificationV2UploadQueue {
               requestItems.whereType<Map>().any(
                 (item) => item['clientItemId'] == clientItemId,
               ))) {
+        if (!recoveryOnly) {
+          var current = true;
+          for (final item in requestItems) {
+            final id = item['clientItemId'] as String;
+            final row = byId[id];
+            if (row == null || row['status'] == 'READY_TO_SYNC') {
+              current = false;
+              break;
+            }
+            var ref = row['client_batch_id'];
+            if (ref == null && unbound[id] == 1) {
+              final match = await _local.uploadForDraft(
+                operationId: operationId,
+                clientItemId: id,
+              );
+              ref = match?['client_batch_id'];
+            }
+            if (ref != saved['client_batch_id']) {
+              current = false;
+              break;
+            }
+          }
+          if (!current) continue;
+        }
         // Resolve uncertain receipt before replaying the potentially large POST.
         attemptedIds.addAll(
           requestItems.whereType<Map>().map(
             (item) => '${item['clientItemId']}',
           ),
         );
+        // Earlier versions kept the POST error only on the draft. Capture it
+        // before a failed GET replaces that text, including after a restart.
+        final wasBlocked = saved['status'] == 'UPLOAD_BLOCKED';
+        final code = envelope['_blockedHttpStatus'];
+        final legacy401 =
+            wasBlocked &&
+            code == null &&
+            requestItems.every(
+              (item) =>
+                  byId[item['clientItemId']]?['error_detail'] ==
+                  'Upload request returned HTTP 401.',
+            );
+        // A legacy lookup error is not proof of a 401. Only recover the exact
+        // saved attempt, subject to fresh scoped receipt checks below.
+        final legacyUncertain =
+            wasBlocked &&
+            code == null &&
+            (envelope['_legacyUncertain'] == true ||
+                requestItems.every((item) {
+                  final row = byId[item['clientItemId']];
+                  return row?['status'] == 'AWAITING_CONFIRMATION' &&
+                      '${row?['error_detail']}'.startsWith(
+                        'Could not check upload receipt. No upload was resent.',
+                      );
+                }));
+        if (legacy401 ||
+            (legacyUncertain && envelope['_legacyUncertain'] != true)) {
+          await _save(saved, 'UPLOAD_BLOCKED', {
+            if (legacy401) '_blockedHttpStatus': 401,
+            if (legacyUncertain) '_legacyUncertain': true,
+          });
+        }
+        final canRetryBlock = code == 401 || legacy401 || legacyUncertain;
         try {
           Map<String, dynamic>? receipt;
           var misses = 0;
-          for (var attempt = 0; attempt < 3; attempt++) {
+          final attempts = recoveryOnly ? 3 : 5;
+          for (var attempt = 0; attempt < attempts; attempt++) {
             Duration? serverDelay;
             try {
               receipt = await _upload.lookupByClientBatchId(
@@ -283,10 +366,10 @@ class CertificationV2UploadQueue {
                 operationId: saved['operation_id'] as String?,
               );
               if (receipt != null) break;
-              misses++;
+              if (++misses == 3) break;
             } on CertificationV2UploadException catch (error) {
               if (error.statusCode != 429 && error.statusCode < 500) rethrow;
-              if (attempt == 2) rethrow;
+              if (attempt == attempts - 1) rethrow;
               final retryAfter = error.retryAfter;
               if (retryAfter != null) {
                 final seconds = int.tryParse(retryAfter);
@@ -304,14 +387,14 @@ class CertificationV2UploadQueue {
                 }
               }
             } on SocketException {
-              if (attempt == 2) rethrow;
+              if (attempt == attempts - 1) rethrow;
             } on http.ClientException {
-              if (attempt == 2) rethrow;
+              if (attempt == attempts - 1) rethrow;
             } on TimeoutException {
-              if (attempt == 2) rethrow;
+              if (attempt == attempts - 1) rethrow;
             }
-            if (attempt < 2) {
-              final base = receiptRetryInterval * (1 << attempt);
+            if (attempt < attempts - 1) {
+              final base = receiptRetryInterval * (1 << min(attempt, 2));
               final jitter = Duration(
                 milliseconds: base.inMilliseconds == 0
                     ? 0
@@ -327,20 +410,15 @@ class CertificationV2UploadQueue {
           }
           if (receipt == null) {
             if (misses < 3) {
-              throw const FormatException(
-                'Receipt lookup could not be confirmed; try again.',
+              failed += requestItems.length;
+              await _setRequestStatus(
+                saved,
+                'AWAITING_CONFIRMATION',
+                _receiptPending,
               );
+              message ??= _receiptPending;
+              continue;
             }
-            // Older builds stored only the error text. Only the exact
-            // app-generated 401 fallback is reliable enough for replay.
-            final authBlock =
-                envelope['_blockedHttpStatus'] == 401 ||
-                (envelope['_blockedHttpStatus'] == null &&
-                    requestItems.every(
-                      (item) =>
-                          byId[item['clientItemId']]?['error_detail'] ==
-                          'Upload request returned HTTP 401.',
-                    ));
             final replayable =
                 original?['clientBatchId'] == saved['client_batch_id'] &&
                 original?['operationId'] == operationId &&
@@ -362,7 +440,7 @@ class CertificationV2UploadQueue {
             if (!recoveryOnly &&
                 replayable &&
                 (saved['status'] == 'UNCONFIRMED' ||
-                    (saved['status'] == 'UPLOAD_BLOCKED' && authBlock))) {
+                    (wasBlocked && canRetryBlock))) {
               if (saved['status'] == 'UPLOAD_BLOCKED') {
                 // A lost reply to this new attempt must be checked on startup.
                 await _save(saved, 'UNCONFIRMED');
@@ -370,8 +448,13 @@ class CertificationV2UploadQueue {
               await send(saved);
             } else if (!recoveryOnly) {
               blocked += requestItems.length;
-              message ??=
-                  'Upload is blocked. Resolve the server error before trying again.';
+              final reason =
+                  envelope['_blockDetail']?.toString() ??
+                  'Upload blocked. Ask support to verify the original upload before trying again.';
+              if (replayable) {
+                await _setRequestStatus(saved, 'UPLOAD_BLOCKED', reason);
+              }
+              message ??= reason;
             }
           } else {
             final batchId = receipt['id']?.toString();
@@ -403,26 +486,30 @@ class CertificationV2UploadQueue {
           rethrow;
         } on CertificationV2UploadException catch (error) {
           signInRequired = error.statusCode == 401;
-          if (error.statusCode == 429 || error.statusCode >= 500) {
+          final temporary = error.statusCode == 429 || error.statusCode >= 500;
+          if (temporary) {
             failed += requestItems.length;
           } else {
             blocked += requestItems.length;
           }
-          final detail =
-              _safeMessage(error.body) ??
-              (error.body.trim().isNotEmpty
-                  ? error.body
-                  : 'Receipt lookup returned HTTP ${error.statusCode}.');
-          await _setRequestStatus(saved, 'AWAITING_CONFIRMATION', detail);
+          final detail = temporary
+              ? _receiptPending
+              : _safeMessage(error.body) ??
+                    'Could not verify the receipt (HTTP ${error.statusCode}). Open View details or contact support.';
+          await _setRequestStatus(
+            saved,
+            temporary ? 'AWAITING_CONFIRMATION' : 'UPLOAD_BLOCKED',
+            detail,
+          );
           message ??= detail;
         } catch (error) {
           failed += requestItems.length;
           await _setRequestStatus(
             saved,
             'AWAITING_CONFIRMATION',
-            'Could not check upload receipt. No upload was resent. '
-                'Press Retry confirmation or Push Data to check again. $error',
+            _receiptPending,
           );
+          message ??= _receiptPending;
         }
       }
     }

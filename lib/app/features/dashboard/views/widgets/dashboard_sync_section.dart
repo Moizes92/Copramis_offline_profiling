@@ -411,6 +411,8 @@ String uploadSummaryMessage(CertificationV2QueueResult result) {
       ? 'Upload completed'
       : counts.length == 1 && result.blocked > 0
       ? 'Upload blocked'
+      : counts.length == 1 && result.failed > 0
+      ? 'Awaiting confirmation'
       : 'Upload completed with issues';
   return [
     title,

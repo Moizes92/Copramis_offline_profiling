@@ -272,7 +272,7 @@ void main() {
             await queue().pushReadyDrafts(operationId: 'op-1');
           }
           expect(server.posts.length, outcome == 'missing' ? 2 : 1);
-          expect(lookups, outcome == 'found' ? 1 : 3);
+          expect(lookups, {'found': 1, 'missing': 3, 'offline': 5}[outcome]);
           expect(server.lookupOperations, everyElement('op-1'));
           if (outcome == 'missing') expect(server.posts.last, original);
           expect(
@@ -283,6 +283,90 @@ void main() {
       );
     }
   }
+
+  test(
+    'one push recovers two legacy items after mixed failures and three misses',
+    () async {
+      await draft('one');
+      await draft('two');
+      server.onPost = (_) async =>
+          throw const CertificationV2UploadException(401, '');
+      await queue().pushReadyDrafts(operationId: 'op-1');
+      final original = server.posts.single;
+      // Simulate the older release with no HTTP code and overwritten draft errors.
+      await local.saveUpload(
+        clientBatchId: original['clientBatchId'],
+        operationId: 'op-1',
+        status: 'UPLOAD_BLOCKED',
+      );
+      for (final id in ['one', 'two']) {
+        await local.updateDraftStatus(
+          id,
+          'AWAITING_CONFIRMATION',
+          errorDetail:
+              'Could not check upload receipt. No upload was resent. Press Retry confirmation or Push Data to check again. FormatException: Receipt lookup could not be confirmed; try again.',
+        );
+      }
+      // One migrated draft has only the item ID to connect it to this batch.
+      await (await database.database).update(
+        DbConstants.certificationV2Drafts,
+        {'client_batch_id': null},
+        where: 'client_item_id = ?',
+        whereArgs: ['two'],
+      );
+      var calls = 0;
+      server.onLookup = (_) async {
+        calls++;
+        if (calls == 1) throw TimeoutException('slow');
+        if (calls == 3) {
+          throw const CertificationV2UploadException(503, 'unavailable');
+        }
+        return null;
+      };
+      server.onPost = (body) async => _response(body, ['APPLIED', 'APPLIED']);
+      final result = await queue().pushReadyDrafts(operationId: 'op-1');
+      expect(calls, 5);
+      expect(server.posts, [original, original]);
+      expect(result.submitted, 2);
+      expect(result.blocked, 0);
+      for (final id in ['one', 'two']) {
+        expect((await record(id))['status'], 'APPLIED');
+      }
+    },
+  );
+
+  test(
+    'legacy 401 survives inconclusive lookup and restart without premature replay',
+    () async {
+      await draft('one');
+      server.onPost = (_) async =>
+          throw const CertificationV2UploadException(401, '');
+      await queue().pushReadyDrafts(operationId: 'op-1');
+      final original = server.posts.single;
+      await local.saveUpload(
+        clientBatchId: original['clientBatchId'],
+        operationId: 'op-1',
+        status: 'UPLOAD_BLOCKED',
+      );
+      var calls = 0;
+      server.onLookup = (_) async {
+        if (++calls <= 3) throw const SocketException('offline');
+        return null;
+      };
+      final result = await queue().pushReadyDrafts(operationId: 'op-1');
+      expect(result.failed, 1);
+      expect(result.blocked, 0);
+      expect(uploadSummaryMessage(result), startsWith('Awaiting confirmation'));
+      expect(
+        (await record('one'))['error_detail'],
+        isNot(contains('Exception')),
+      );
+      expect(server.posts, hasLength(1));
+      server.onPost = (body) async => _response(body, ['APPLIED']);
+      await queue().runDraftAction(operationId: 'op-1', clientItemId: 'one');
+      expect(server.posts, [original, original]);
+    },
+  );
 
   test('a delayed receipt is recovered without resending', () async {
     await draft('one');
