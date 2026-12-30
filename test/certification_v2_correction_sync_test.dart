@@ -479,6 +479,8 @@ class _Api extends CertificationV2UploadRepository {
     posts.add(jsonDecode(jsonEncode(batch)) as Map<String, dynamic>);
     return {
       'id': 'new-server-batch',
+      'clientBatchId': batch['clientBatchId'],
+      'operationId': batch['operationId'],
       'status': 'PROCESSED',
       'items': [
         {

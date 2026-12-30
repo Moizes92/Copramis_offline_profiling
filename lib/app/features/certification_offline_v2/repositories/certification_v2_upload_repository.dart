@@ -110,7 +110,6 @@ class CertificationV2UploadRepository {
     final userId = await _storage.getUserId();
     final url = '$_base/uploads/$batchId';
     debugPrint('🔁 [CertificationV2] Poll GET $url');
-    debugPrint('👤 [CertificationV2] Caller: ${userId ?? 'unavailable'}');
     final response = await _withSessionRetry(
       token: token,
       userId: userId,
@@ -209,7 +208,17 @@ class CertificationV2UploadRepository {
       userId: await _storage.getUserId(),
       request: (headers) => _client.get(url, headers: headers),
     );
-    if (response.statusCode == 404) return null;
+    if (response.statusCode == 404) {
+      // A route error or a missing participant is not a missing upload.
+      final body = jsonDecode(response.body);
+      if (body is Map &&
+          body['status'] == 404 &&
+          body['error'] == 'NotFound' &&
+          body['message'] == 'Offline upload receipt not found') {
+        return null;
+      }
+      throw const FormatException('Unrecognized receipt response');
+    }
     return _decode(response, const [200], url.toString());
   }
 
@@ -220,17 +229,10 @@ class CertificationV2UploadRepository {
     final token = await _storage.ensureValidToken();
     final userId = await _storage.getUserId();
     debugPrint('🌐 [CertificationV2] POST $url');
-    debugPrint('👤 [CertificationV2] Caller: ${userId ?? 'unavailable'}');
     debugPrint(
       '📤 [CertificationV2] Batch: ${body['clientBatchId'] ?? 'unknown'} · ${((body['items'] as List?)?.length ?? 0)} item(s)',
     );
-    final uploadType = url.endsWith('/uploads/warehouse')
-        ? 'Warehouse'
-        : 'Producer';
     final encodedBody = jsonEncode(body);
-    debugPrint('📦 [CertificationV2] $uploadType upload payload:');
-    _debugPayload(jsonEncode(_shortenFileContent(body)));
-
     final response = await _withSessionRetry(
       token: token,
       userId: userId,
@@ -258,6 +260,12 @@ class CertificationV2UploadRepository {
     }
 
     Map<String, String> headers(String? accessToken) {
+      if (accessToken == null || accessToken.trim().isEmpty) {
+        throw const CertificationV2UploadException(
+          401,
+          '{"message":"Sign in again with the original account."}',
+        );
+      }
       final requestHeaders = <String, String>{
         'Authorization': 'Bearer $accessToken',
         'Accept': 'application/json',
@@ -269,9 +277,12 @@ class CertificationV2UploadRepository {
       return requestHeaders;
     }
 
-    final response = await request(headers(token)).timeout(timeout);
+    final needsRefresh = token == null || token.trim().isEmpty;
+    final current = needsRefresh ? await _storage.forceRefreshToken() : token;
     checkScope();
-    if (response.statusCode != 401) return response;
+    final response = await request(headers(current)).timeout(timeout);
+    checkScope();
+    if (response.statusCode != 401 || needsRefresh) return response;
 
     debugPrint('🔐 [CertificationV2] 401 received; refreshing session');
     final refreshedToken = await _storage.forceRefreshToken();
@@ -299,8 +310,6 @@ class CertificationV2UploadRepository {
         maxBodyLength: ApiLogger.noTruncation,
         maxBase64Length: 10,
       );
-    } else {
-      debugPrint('📥 [CertificationV2] Response: ${response.body}');
     }
     if (!expected.contains(response.statusCode)) {
       throw CertificationV2UploadException(
@@ -312,42 +321,6 @@ class CertificationV2UploadRepository {
     final decoded = jsonDecode(response.body);
     if (decoded is Map<String, dynamic>) return decoded;
     throw const FormatException('Expected certification v2 object response');
-  }
-
-  /// Shorten encoded file content in a separate logging copy, including files
-  /// nested inside farms, attributes and documents. The request stays intact.
-  Object? _shortenFileContent(Object? value, [String? key]) {
-    if (value is String &&
-        key != null &&
-        key.toLowerCase().contains('base64')) {
-      return value.length > 5 ? '${value.substring(0, 5)}… [truncated]' : value;
-    }
-    if (value is Map) {
-      return value.map(
-        (k, v) => MapEntry(k, _shortenFileContent(v, k.toString())),
-      );
-    }
-    if (value is List) {
-      return value.map((item) => _shortenFileContent(item)).toList();
-    }
-    return value;
-  }
-
-  /// Keep each log entry small enough to avoid platform truncation.
-  void _debugPayload(String payload) {
-    const chunkSize = 800;
-    final chunkCount = (payload.length / chunkSize).ceil();
-    for (
-      var start = 0, index = 1;
-      start < payload.length;
-      start += chunkSize, index++
-    ) {
-      final end = (start + chunkSize).clamp(0, payload.length);
-      debugPrint(
-        '📦 [CertificationV2] Payload chunk $index/$chunkCount: '
-        '${payload.substring(start, end)}',
-      );
-    }
   }
 }
 

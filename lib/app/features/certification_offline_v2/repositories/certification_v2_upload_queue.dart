@@ -131,6 +131,12 @@ class CertificationV2UploadQueue {
     final checkedBatches = <String>{};
     var signInRequired = false;
     final workspace = _local.activeWorkspaceId;
+    void checkWorkspace() {
+      if (_local.activeWorkspaceId != workspace) {
+        throw StateError('Account changed during upload');
+      }
+    }
+
     final candidates = recoveryOnly
         ? <Map<String, dynamic>>[]
         : await _local.pushableDrafts(operationId: operationId);
@@ -185,6 +191,7 @@ class CertificationV2UploadQueue {
           await _storeResponse(saved, response);
           checked += related.length;
         } catch (error) {
+          checkWorkspace();
           signInRequired =
               error is CertificationV2UploadException &&
               error.statusCode == 401;
@@ -195,6 +202,7 @@ class CertificationV2UploadQueue {
     }
 
     Future<void> send(Map<String, dynamic> saved) async {
+      checkWorkspace();
       final request = _saved(saved)['_request'] as Map?;
       if (request == null) return;
       final count = (request['items'] as List).length;
@@ -204,9 +212,10 @@ class CertificationV2UploadQueue {
         ),
       );
       try {
-        await _sendSaved(saved);
+        await _sendSaved(saved, workspace);
         submitted += count;
       } on CertificationV2UploadException catch (error) {
+        checkWorkspace();
         final detail =
             _safeMessage(error.body) ??
             'Upload request returned HTTP ${error.statusCode}.';
@@ -241,6 +250,7 @@ class CertificationV2UploadQueue {
       } on FileSystemException {
         rethrow;
       } catch (error) {
+        checkWorkspace();
         failed += count;
         await _setRequestStatus(
           saved,
@@ -357,14 +367,18 @@ class CertificationV2UploadQueue {
         try {
           Map<String, dynamic>? receipt;
           var misses = 0;
-          final attempts = recoveryOnly ? 3 : 5;
+          // The dashboard will check again later. Only manual retries
+          // should hold the queue while collecting three confirmed misses.
+          final attempts = recoveryOnly ? 1 : 5;
           for (var attempt = 0; attempt < attempts; attempt++) {
             Duration? serverDelay;
             try {
+              checkWorkspace();
               receipt = await _upload.lookupByClientBatchId(
                 saved['client_batch_id'] as String,
                 operationId: saved['operation_id'] as String?,
               );
+              checkWorkspace();
               if (receipt != null) break;
               if (++misses == 3) break;
             } on CertificationV2UploadException catch (error) {
@@ -377,9 +391,8 @@ class CertificationV2UploadQueue {
                   serverDelay = Duration(seconds: seconds);
                 } else {
                   try {
-                    final delay = HttpDate.parse(
-                      retryAfter,
-                    ).difference(DateTime.now().toUtc());
+                    final delay = HttpDate.parse(retryAfter)
+                        .difference(DateTime.now().toUtc());
                     if (!delay.isNegative) serverDelay = delay;
                   } on FormatException {
                     /* Ignore invalid Retry-After values. */
@@ -409,6 +422,7 @@ class CertificationV2UploadQueue {
             }
           }
           if (receipt == null) {
+            if (recoveryOnly) continue;
             if (misses < 3) {
               failed += requestItems.length;
               await _setRequestStatus(
@@ -457,27 +471,16 @@ class CertificationV2UploadQueue {
               message ??= reason;
             }
           } else {
-            final batchId = receipt['id']?.toString();
-            if (batchId == null || batchId.isEmpty) {
-              throw const FormatException(
-                'Lookup response did not include a batch ID',
-              );
-            }
-            if ((receipt['clientBatchId'] != null &&
-                    receipt['clientBatchId'] != saved['client_batch_id']) ||
-                (receipt['operationId'] != null &&
-                    receipt['operationId'] != saved['operation_id'])) {
-              throw const FormatException(
-                'Receipt does not match the original upload',
-              );
-            }
+            final batchId = _verifiedBatchId(saved, receipt);
             await _local.recordUploadReceipt(
               clientBatchId: saved['client_batch_id'] as String,
               batchId: batchId,
               status: 'RECEIVED',
             );
             await _storeResponse({...saved, 'batch_id': batchId}, receipt);
-            await _poll({...saved, 'batch_id': batchId}, receipt);
+            if (!recoveryOnly) {
+              await _poll({...saved, 'batch_id': batchId}, receipt);
+            }
             checked += requestItems.length;
           }
         } on DatabaseException {
@@ -485,8 +488,10 @@ class CertificationV2UploadQueue {
         } on FileSystemException {
           rethrow;
         } on CertificationV2UploadException catch (error) {
+          checkWorkspace();
           signInRequired = error.statusCode == 401;
           final temporary = error.statusCode == 429 || error.statusCode >= 500;
+          if (recoveryOnly && temporary) continue;
           if (temporary) {
             failed += requestItems.length;
           } else {
@@ -496,6 +501,14 @@ class CertificationV2UploadQueue {
               ? _receiptPending
               : _safeMessage(error.body) ??
                     'Could not verify the receipt (HTTP ${error.statusCode}). Open View details or contact support.';
+          // The next push reads the upload row. A draft label on its own
+          // cannot prevent a replay after an ambiguous or forbidden lookup.
+          if (error.statusCode == 403 || error.statusCode == 409) {
+            await _save(saved, 'UPLOAD_BLOCKED', {
+              '_blockedHttpStatus': error.statusCode,
+              '_blockDetail': detail,
+            });
+          }
           await _setRequestStatus(
             saved,
             temporary ? 'AWAITING_CONFIRMATION' : 'UPLOAD_BLOCKED',
@@ -503,6 +516,8 @@ class CertificationV2UploadQueue {
           );
           message ??= detail;
         } catch (error) {
+          checkWorkspace();
+          if (recoveryOnly) continue;
           failed += requestItems.length;
           await _setRequestStatus(
             saved,
@@ -539,16 +554,13 @@ class CertificationV2UploadQueue {
             history = [];
           }
         }
-        if (workspace != _local.activeWorkspaceId) {
-          throw StateError('Account changed');
-        }
+        checkWorkspace();
         if (await _restoreHistoryMatch(draft, history)) {
           checked++;
           continue;
         }
         blocked++;
-        message ??=
-            'Could not verify the original upload. Ask support before uploading again.';
+        message ??= 'Could not verify the original upload. Ask support before uploading again.';
         await _local.updateDraftMessage(
           draft['client_item_id'] as String,
           'The saved upload reference could not be found. Ask support to check the server record before uploading again.',
@@ -623,6 +635,7 @@ class CertificationV2UploadQueue {
           ],
         };
         final type = drafts.first['registration_type'] as String;
+        checkWorkspace();
         await _local.prepareUpload(body: body, registrationType: type);
         notifyCertificationDraftStatusChanged();
         await send({
@@ -711,9 +724,10 @@ class CertificationV2UploadQueue {
   ) async {
     final request = _saved(saved)['_request'] as Map?;
     for (final item in request?['items'] as List? ?? const []) {
-      await _local.updateDraftStatus(
+      await _local.updateServerDraftStatus(
         '${item['clientItemId']}',
         status,
+        clientBatchId: saved['client_batch_id'] as String,
         errorDetail: message,
       );
     }
@@ -731,10 +745,26 @@ class CertificationV2UploadQueue {
     response: response,
   );
 
+  String _verifiedBatchId(
+    Map<String, dynamic> saved,
+    Map<String, dynamic> response,
+  ) {
+    final id = response['id'];
+    if (id is! String ||
+        id.trim().isEmpty ||
+        (saved['batch_id'] != null && saved['batch_id'] != id) ||
+        response['clientBatchId'] != saved['client_batch_id'] ||
+        response['operationId'] != saved['operation_id']) {
+      throw const FormatException('Receipt does not match the saved upload');
+    }
+    return id;
+  }
+
   Future<void> _storeResponse(
     Map<String, dynamic> saved,
     Map<String, dynamic> response,
   ) async {
+    _verifiedBatchId(saved, response);
     final items = (response['items'] as List? ?? const []).whereType<Map>();
     final returnedIds = items
         .where(
@@ -770,25 +800,24 @@ class CertificationV2UploadQueue {
         '${item['clientItemId']}',
         'PENDING',
         clientBatchId: saved['client_batch_id'] as String,
-        errorDetail:
-            'The server received this batch but has not returned this registration\'s status yet.',
+        errorDetail: 'The server received this batch but has not returned this registration\'s status yet.',
       );
     }
     notifyCertificationDraftStatusChanged();
   }
 
-  Future<void> _sendSaved(Map<String, dynamic> saved) async {
+  Future<void> _sendSaved(Map<String, dynamic> saved, String? workspace) async {
     final envelope = _saved(saved);
     final body = Map<String, dynamic>.from(envelope['_request'] as Map);
     final response = envelope['_registrationType'] == 'PRODUCER'
         ? await _upload.submitProducer(body)
         : await _upload.submitWarehouse(body);
+    if (workspace != _local.activeWorkspaceId) {
+      throw StateError('Account changed during upload');
+    }
     // Record receipt and item statuses BEFORE polling. Any later GET failure
     // must not escape into the upload-error handler and schedule a new POST.
-    final batchId = response['id']?.toString();
-    if (batchId == null || batchId.isEmpty) {
-      throw const FormatException('Upload response did not include a batch ID');
-    }
+    final batchId = _verifiedBatchId(saved, response);
     await _local.recordUploadReceipt(
       clientBatchId: saved['client_batch_id'] as String,
       batchId: batchId,

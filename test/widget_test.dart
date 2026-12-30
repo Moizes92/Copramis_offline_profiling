@@ -1,26 +1,24 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
-import 'package:flutter_test/flutter_test.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-
+import 'package:copramis_tool/app/core/views/pages/splash_page.dart';
+import 'package:copramis_tool/app/features/auth/views/pages/login_page.dart';
 import 'package:copramis_tool/main.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  testWidgets('App smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
+  testWidgets('Signed-out startup goes from splash to login', (tester) async {
+    dotenv.testLoad(fileInput: 'ENVIRONMENT=development');
+    addTearDown(dotenv.clean);
+    FlutterSecureStorage.setMockInitialValues({});
+
     await tester.pumpWidget(const ProviderScope(child: CopramIsProfilingApp()));
+    expect(find.byType(SplashPage), findsOneWidget);
 
-    // Verify app loads without errors
-    expect(find.byType(CopramIsProfilingApp), findsOneWidget);
-
-    // Pump past the splash delay, then past the secure-storage timeout that
-    // begins when splash navigation starts.
-    await tester.pump(const Duration(seconds: 6));
     await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(LoginPage), findsOneWidget);
+    expect(find.byType(SplashPage), findsNothing);
   });
 }
