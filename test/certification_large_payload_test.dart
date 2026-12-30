@@ -476,7 +476,10 @@ void main() {
               request.url.queryParameters['clientBatchId'],
               'original-media-batch',
             );
-            return http.Response('', 404);
+            return http.Response(
+              '{"status":404,"error":"NotFound","message":"Offline upload receipt not found"}',
+              404,
+            );
           }
           expect(request.method, 'POST');
           expect(
@@ -503,6 +506,8 @@ void main() {
           return http.Response(
             jsonEncode({
               'id': 'server-media',
+              'clientBatchId': sent['clientBatchId'],
+              'operationId': sent['operationId'],
               'status': 'PROCESSED',
               'items': [
                 {'clientItemId': 'draft', 'status': 'APPLIED'},
@@ -597,6 +602,8 @@ class _Server extends CertificationV2UploadRepository {
     posts++;
     return {
       'id': 'server-batch',
+      'clientBatchId': batch['clientBatchId'],
+      'operationId': batch['operationId'],
       'status': 'PROCESSED',
       'items': [
         {'clientItemId': 'draft', 'status': 'APPLIED'},
@@ -607,6 +614,8 @@ class _Server extends CertificationV2UploadRepository {
   @override
   Future<Map<String, dynamic>> status(String batchId) async => {
     'id': batchId,
+    'clientBatchId': received!['clientBatchId'],
+    'operationId': received!['operationId'],
     'status': 'PROCESSED',
     'items': [
       {'clientItemId': 'draft', 'status': 'APPLIED'},

@@ -36,7 +36,7 @@ class _DashboardSyncSectionState extends ConsumerState<DashboardSyncSection>
   Timer? _processingTimer;
   bool _checkingProcessing = false;
   bool _pullingCertificationData = false;
-  bool _startupReceiptsChecked = false;
+  DateTime? _nextReceiptCheck;
 
   @override
   void initState() {
@@ -54,6 +54,7 @@ class _DashboardSyncSectionState extends ConsumerState<DashboardSyncSection>
     super.didUpdateWidget(oldWidget);
     if ((!oldWidget.hasInternet && widget.hasInternet) ||
         oldWidget.operationId != widget.operationId) {
+      _nextReceiptCheck = null;
       _pollProcessingBatches();
     }
   }
@@ -75,8 +76,9 @@ class _DashboardSyncSectionState extends ConsumerState<DashboardSyncSection>
     _checkingProcessing = true;
     try {
       final queue = CertificationV2UploadQueue();
-      if (!_startupReceiptsChecked) {
-        _startupReceiptsChecked = true;
+      final now = DateTime.now();
+      if (_nextReceiptCheck == null || !now.isBefore(_nextReceiptCheck!)) {
+        _nextReceiptCheck = now.add(const Duration(minutes: 2));
         await queue.recoverOutstandingReceipts();
       }
       await queue.pollProcessingBatches();

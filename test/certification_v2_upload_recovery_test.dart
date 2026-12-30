@@ -31,6 +31,51 @@ void main() {
         dotenv.clean();
       });
     });
+    test('generic gateway 404 is inconclusive', () async {
+      final api = CertificationV2UploadRepository(
+        storage: _Session(),
+        client: MockClient(
+          (req) async => http.Response('<html>Not Found</html>', 404),
+        ),
+      );
+      await expectLater(
+        api.lookupByClientBatchId('original', operationId: 'op-1'),
+        throwsA(anything),
+      );
+    });
+    test(
+      'COPRAMIS scoped receipt miss is eligible for another check',
+      () async {
+        final api = CertificationV2UploadRepository(
+          storage: _Session(),
+          client: MockClient(
+            (req) async => http.Response(
+              '{"status":404,"error":"NotFound","message":"Offline upload receipt not found"}',
+              404,
+            ),
+          ),
+        );
+        expect(
+          await api.lookupByClientBatchId('original', operationId: 'op-1'),
+          isNull,
+        );
+      },
+    );
+    test('missing credentials must never send Bearer null', () async {
+      final seen = <String?>[];
+      final api = CertificationV2UploadRepository(
+        storage: _NoToken(),
+        client: MockClient((req) async {
+          seen.add(req.headers['Authorization']);
+          return http.Response('{}', 401);
+        }),
+      );
+      await expectLater(
+        api.lookupByClientBatchId('original', operationId: 'op-1'),
+        throwsA(isA<CertificationV2UploadException>()),
+      );
+      expect(seen, isEmpty);
+    });
     for (final realm in ['portal', 'backoffice']) {
       test(
         '$realm history pages skip other users and include pending items',
@@ -158,6 +203,119 @@ void main() {
     await directory.delete(recursive: true);
   });
 
+  test(
+    'a saved block without its original HTTP reason stays unresolved',
+    () async {
+      await draft('one');
+      server.onPost = (_) async => throw const CertificationV2UploadException(
+        401,
+        '{"message":"Unauthorized"}',
+      );
+      await queue().pushReadyDrafts(operationId: 'op-1');
+      final reference = server.posts.single['clientBatchId'] as String;
+      await local.saveUpload(
+        clientBatchId: reference,
+        operationId: 'op-1',
+        status: 'UPLOAD_BLOCKED',
+      );
+      for (var i = 0; i < 2; i++) {
+        final result = await queue().runDraftAction(
+          operationId: 'op-1',
+          clientItemId: 'one',
+        );
+        expect(result.blocked, 1);
+        expect(
+          (await record('one'))['error_detail'],
+          contains('Ask support to verify'),
+        );
+      }
+      expect(server.lookupOperations.length, 6);
+      expect(server.posts, hasLength(1));
+    },
+  );
+  test(
+    'an uncertain upload needs a receipt check, not a batch status poll',
+    () async {
+      await draft('one');
+      server.onPost = (_) async => throw const SocketException('response lost');
+      await queue().pushReadyDrafts(operationId: 'op-1');
+      server.onLookup = (_) async =>
+          _response(server.posts.single, ['APPLIED']);
+      await queue().pollProcessingBatches();
+      expect(server.lookupOperations, isEmpty);
+      expect((await record('one'))['status'], 'AWAITING_CONFIRMATION');
+      await queue().recoverOutstandingReceipts();
+      expect((await record('one'))['status'], 'APPLIED');
+      expect(server.posts, hasLength(1));
+    },
+  );
+  for (final code in [403, 409]) {
+    test('lookup $code then 404s should never authorize replay', () async {
+      await draft('one');
+      server.onPost = (_) async => throw const SocketException('response lost');
+      await queue().pushReadyDrafts(operationId: 'op-1');
+      server.onLookup = (_) async => throw CertificationV2UploadException(
+        code,
+        '{"message":"Do not replay"}',
+      );
+      await queue().runDraftAction(operationId: 'op-1', clientItemId: 'one');
+      expect((await record('one'))['status'], 'UPLOAD_BLOCKED');
+      server.onLookup = (_) async => null;
+      server.onPost = (body) async => _response(body, ['APPLIED']);
+      await queue().runDraftAction(operationId: 'op-1', clientItemId: 'one');
+      expect(server.posts, hasLength(1));
+    });
+  }
+  test(
+    'a 202 for a different reference must not mark a draft as applied',
+    () async {
+      await draft('one');
+      server.onPost = (body) async => {
+        ..._response(body, ['APPLIED']),
+        'clientBatchId': 'not-my-batch',
+      };
+      await queue().pushReadyDrafts(operationId: 'op-1');
+      expect((await record('one'))['status'], isNot('APPLIED'));
+    },
+  );
+  test('an identity-free lookup must not mark a draft as applied', () async {
+    await draft('one');
+    server.onPost = (_) async => throw const SocketException('response lost');
+    await queue().pushReadyDrafts(operationId: 'op-1');
+    server.onLookup = (_) async =>
+        _response(server.posts.single, ['APPLIED'])..remove('clientBatchId');
+    await queue().runDraftAction(operationId: 'op-1', clientItemId: 'one');
+    expect((await record('one'))['status'], isNot('APPLIED'));
+  });
+  test('switching workspace between lookups cancels replay', () async {
+    await draft('one');
+    server.onPost = (_) async => throw const SocketException('reply lost');
+    await queue().pushReadyDrafts(operationId: 'op-1');
+    server.onLookup = (_) async {
+      await database.activateWorkspace(List.filled(64, 'b').join());
+      return null;
+    };
+    server.onPost = (body) async => _response(body, ['APPLIED']);
+    try {
+      await queue().runDraftAction(operationId: 'op-1', clientItemId: 'one');
+    } on StateError {
+      // A workspace change may explicitly cancel the action.
+    }
+    expect(server.posts, hasLength(1));
+    expect(server.lookupOperations, hasLength(1));
+    expect(await local.pendingUploads(), isEmpty);
+  });
+  test('stale background failure cannot block a corrected draft', () async {
+    await draft('one');
+    server.onPost = (_) async => throw const SocketException('reply lost');
+    await queue().pushReadyDrafts(operationId: 'op-1');
+    await draft('one', status: 'READY_TO_SYNC');
+    server.onLookup = (_) async =>
+        throw const CertificationV2UploadException(409, '');
+    await queue().recoverOutstandingReceipts();
+    expect((await record('one'))['status'], 'READY_TO_SYNC');
+    expect(server.posts, hasLength(1));
+  });
   test('push summary includes every outcome in one message', () {
     final message = uploadSummaryMessage(
       const CertificationV2QueueResult(
@@ -1035,6 +1193,7 @@ Map<String, dynamic> _response(
 }) => {
   'id': 'server-batch',
   'clientBatchId': request['clientBatchId'],
+  'operationId': request['operationId'],
   'status': batch,
   'items': [
     for (var i = 0; i < statuses.length; i++)
@@ -1100,4 +1259,11 @@ class _Server extends CertificationV2UploadRepository {
     gets.add(batchId);
     return onGet(batchId);
   }
+}
+
+class _NoToken extends _Session {
+  @override
+  Future<String?> ensureValidToken() async => null;
+  @override
+  Future<String?> forceRefreshToken() async => null;
 }

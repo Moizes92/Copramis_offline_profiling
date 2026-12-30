@@ -85,6 +85,8 @@ class _DraftDetails extends StatelessWidget {
     final sections = <CertificationDraftDetailSection>[
       CertificationDraftDetailSection('Application', [
         MapEntry('Status', status),
+        if (CertificationDraftDetailData.hasValue(draft['client_batch_id']))
+          MapEntry('Upload reference', '${draft['client_batch_id']}'),
         if (CertificationDraftDetailData.hasValue(serverItem['applicationId']))
           MapEntry('Application ID', '${serverItem['applicationId']}'),
         if (CertificationDraftDetailData.hasValue(
