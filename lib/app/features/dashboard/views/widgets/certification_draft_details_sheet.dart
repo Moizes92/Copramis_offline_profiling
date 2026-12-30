@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'package:flutter/services.dart'
+    show Clipboard, ClipboardData, PlatformException;
 
 import 'package:copramis_tool/app/features/certification_offline_v2/repositories/certification_v2_local_repository.dart';
 import 'package:copramis_tool/app/core/themes/app_theme.dart';
@@ -19,7 +21,7 @@ class CertificationDraftDetailsSheet extends StatelessWidget {
   final Map<String, dynamic> draft;
   final bool canEdit;
 
-  Future<Map?> _serverItem() async {
+  Future<({Map? item, String? batchId})?> _serverItem() async {
     final operation = draft['operation_id'];
     final itemId = draft['client_item_id'];
     if (operation is! String || itemId is! String) return null;
@@ -29,15 +31,17 @@ class CertificationDraftDetailsSheet extends StatelessWidget {
     );
     if (upload == null) return null;
     final response = jsonDecode(upload['response_json'] as String? ?? '{}');
-    if (response is! Map || response['items'] is! List) return null;
-    for (final item in (response['items'] as List).whereType<Map>()) {
+    final batchId = upload['client_batch_id'] as String?;
+    final items = response is Map ? response['items'] : null;
+    if (items is! List) return (item: null, batchId: batchId);
+    for (final item in items.whereType<Map>()) {
       if (item['clientItemId'] == itemId &&
           item['supersededByItemId'] == null &&
           item['correctionStatus'] != 'RESUBMITTED') {
-        return item;
+        return (item: item, batchId: batchId);
       }
     }
-    return null;
+    return (item: null, batchId: batchId);
   }
 
   @override
@@ -47,14 +51,20 @@ class CertificationDraftDetailsSheet extends StatelessWidget {
       future: CertificationDraftReferenceNames.load(
         payload['operationId']?.toString(),
       ),
-      builder: (context, snapshot) => FutureBuilder<Map?>(
-        future: _serverItem(),
-        builder: (context, item) => _DraftDetails(
-          draft: {...draft, 'server_item': item.data},
-          canEdit: canEdit,
-          references: snapshot.data ?? const CertificationDraftReferenceNames(),
-        ),
-      ),
+      builder: (context, snapshot) =>
+          FutureBuilder<({Map? item, String? batchId})?>(
+            future: _serverItem(),
+            builder: (context, item) => _DraftDetails(
+              draft: {
+                ...draft,
+                'server_item': item.data?.item,
+                'saved_batch_id': item.data?.batchId,
+              },
+              canEdit: canEdit,
+              references:
+                  snapshot.data ?? const CertificationDraftReferenceNames(),
+            ),
+          ),
     );
   }
 }
@@ -82,10 +92,17 @@ class _DraftDetails extends StatelessWidget {
     final underReview = storedStatus == 'NEEDS REVIEW';
     final status = underReview ? 'Needs officer review' : storedStatus;
     final name = CertificationDraftDetailData.name(party, account);
+    final showReferences =
+        storedStatus == 'UPLOAD BLOCKED' ||
+        storedStatus == 'AWAITING CONFIRMATION';
+    final hasMessage = CertificationDraftDetailData.hasValue(
+      draft['error_detail'],
+    );
     final sections = <CertificationDraftDetailSection>[
       CertificationDraftDetailSection('Application', [
         MapEntry('Status', status),
-        if (CertificationDraftDetailData.hasValue(draft['client_batch_id']))
+        if (!showReferences &&
+            CertificationDraftDetailData.hasValue(draft['client_batch_id']))
           MapEntry('Upload reference', '${draft['client_batch_id']}'),
         if (CertificationDraftDetailData.hasValue(serverItem['applicationId']))
           MapEntry('Application ID', '${serverItem['applicationId']}'),
@@ -108,7 +125,7 @@ class _DraftDetails extends StatelessWidget {
         if (references.operationName != null)
           MapEntry('Operation', references.operationName!),
       ]),
-      if (CertificationDraftDetailData.hasValue(draft['error_detail']))
+      if (hasMessage)
         CertificationDraftDetailSection('Processing message', [
           MapEntry('Message', '${draft['error_detail']}'),
         ]),
@@ -174,16 +191,111 @@ class _DraftDetails extends StatelessWidget {
                 shrinkWrap: true,
                 itemCount: sections.length + (media.isEmpty ? 0 : 1),
                 separatorBuilder: (_, _) => const SizedBox(height: 20),
-                itemBuilder: (_, index) => index == sections.length
-                    ? CertificationDraftMediaList(media: media)
-                    : CertificationDraftDetailSectionView(
-                        section: sections[index],
+                itemBuilder: (_, index) {
+                  if (index == sections.length) {
+                    return CertificationDraftMediaList(media: media);
+                  }
+                  final section = sections[index];
+                  final view = CertificationDraftDetailSectionView(
+                    section: section,
+                  );
+                  if (!showReferences ||
+                      section.title !=
+                          (hasMessage ? 'Processing message' : 'Application')) {
+                    return view;
+                  }
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      view,
+                      const SizedBox(height: 16),
+                      _UploadReferences(
+                        batchId:
+                            draft['client_batch_id'] ?? draft['saved_batch_id'],
+                        itemId: draft['client_item_id'],
                       ),
+                    ],
+                  );
+                },
               ),
             ),
           ],
         ),
       ),
+    );
+  }
+}
+
+class _UploadReferences extends StatefulWidget {
+  const _UploadReferences({this.batchId, this.itemId});
+  final String? batchId;
+  final String? itemId;
+
+  @override
+  State<_UploadReferences> createState() => _UploadReferencesState();
+}
+
+class _UploadReferencesState extends State<_UploadReferences> {
+  String? feedback;
+
+  @override
+  void didUpdateWidget(_UploadReferences oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.batchId != widget.batchId ||
+        oldWidget.itemId != widget.itemId) {
+      feedback = null;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ids = {
+      'clientBatchId': widget.batchId?.trim() ?? '',
+      'clientItemId': widget.itemId?.trim() ?? '',
+    };
+    final text = ids.entries
+        .where((e) => e.value.isNotEmpty)
+        .map((e) => '${e.key}: ${e.value}')
+        .join('\n');
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final entry in ids.entries) ...[
+          Text(
+            entry.key == 'clientBatchId'
+                ? 'Upload reference (clientBatchId)'
+                : 'Application reference (clientItemId)',
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 4),
+          SelectableText(
+            entry.value.isEmpty ? 'Unavailable' : entry.value,
+            style: const TextStyle(fontSize: 13),
+          ),
+          const SizedBox(height: 12),
+        ],
+        OutlinedButton.icon(
+          icon: const Icon(Icons.copy, size: 18),
+          label: const Text('Copy references'),
+          onPressed: text.isEmpty
+              ? null
+              : () async {
+                  try {
+                    await Clipboard.setData(ClipboardData(text: text));
+                    if (mounted) setState(() => feedback = 'Copied');
+                  } on PlatformException {
+                    if (mounted) {
+                      setState(
+                        () => feedback =
+                            'Copy failed. Select the reference to copy it manually.',
+                      );
+                    }
+                  }
+                },
+        ),
+        if (feedback != null)
+          Semantics(liveRegion: true, child: Text(feedback!)),
+      ],
     );
   }
 }
