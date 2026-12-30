@@ -243,16 +243,14 @@ class _Avatar extends StatelessWidget {
     width: 48,
     height: 48,
     alignment: Alignment.center,
-    decoration: BoxDecoration(
-      gradient: LinearGradient(
-        colors: [AppTheme.primary.withValues(alpha: .8), AppTheme.primary],
-      ),
-      borderRadius: BorderRadius.circular(14),
+    decoration: const BoxDecoration(
+      shape: BoxShape.circle,
+      color: Color(0xFFFFF2D9),
     ),
     child: Text(
       initials,
       style: const TextStyle(
-        color: Colors.white,
+        color: AppTheme.primaryDark,
         fontSize: 18,
         fontWeight: FontWeight.w700,
       ),
